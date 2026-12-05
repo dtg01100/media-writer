@@ -95,9 +95,14 @@ struct ModeChooserView: View {
         switch hardware {
         case .unsupported(_, let reason):
             // The reason alone: a model identifier such as "Mac15,3" means
-            // nothing to the person reading it.
+            // nothing to the person reading it. The pointer to the USB
+            // installer is added only when the policy leaves that choice on.
             Label {
-                Text(reason)
+                if app.writeChoice == .available {
+                    Text(verbatim: reason + " ") + Text("You can still write a USB installer.")
+                } else {
+                    Text(verbatim: reason)
+                }
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)

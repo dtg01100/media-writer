@@ -33,7 +33,7 @@ struct OptionsView: View {
             Form {
                 Section {
                     LabeledContent("Computer name") {
-                        TextField("Computer name", text: $flow.config.hostname, prompt: Text(verbatim: "tunaos"))
+                        TextField("Computer name", text: $flow.config.hostname, prompt: Text(verbatim: "bluefin"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 260)

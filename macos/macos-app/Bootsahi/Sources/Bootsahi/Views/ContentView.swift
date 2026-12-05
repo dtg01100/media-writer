@@ -24,7 +24,7 @@ struct ContentView: View {
                     symbol: "checkmark.circle.fill",
                     tint: .green,
                     title: Text("Shut down to finish"),
-                    message: Text("Choose Apple menu > Shut Down. Then follow the steps on the last screen to finish the installation."))
+                    message: Text("Choose Apple menu > Shut Down. Then follow the steps from the previous screen to finish the installation."))
             case .failed(let reason):
                 // The reason is backend text for a bug report, not for the
                 // user to act on. It sits one click away, selectable.
