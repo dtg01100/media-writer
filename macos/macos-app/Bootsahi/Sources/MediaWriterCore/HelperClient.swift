@@ -30,7 +30,7 @@ public struct HelperResult: Equatable, Sendable {
     /// The last `error` event the helper emitted (or one synthesised by the
     /// app when the helper could not be started at all).
     public var error: ErrorEvent?
-    /// Human log (stderr). Shown behind "Show details".
+    /// Human log (stderr). Shown behind "Show Details".
     public var stderr: String
     /// The user dismissed the macOS password prompt.
     public var authorizationDenied: Bool = false

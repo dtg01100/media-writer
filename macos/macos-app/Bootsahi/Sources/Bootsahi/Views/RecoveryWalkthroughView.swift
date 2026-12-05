@@ -18,45 +18,46 @@ struct RecoveryWalkthroughView: View {
     /// QR generator below is real; only the destination is provisional.
     private let continuationURL = "https://github.com/tuna-os/bootc-installer-asahi"
 
-    private let steps = [
-        "Wait 25 seconds for the system to fully shut down.",
-        "Press and hold the power button to power on the system.",
-        "Release once you see \u{201C}Loading startup options\u{2026}\u{201D} or a spinner.",
-        "Wait for the volume list to appear, then choose the new install.",
-        "Follow the on-screen installer prompts.",
+    // `LocalizedStringKey`, not `String`: `Text(step)` then looks each step up
+    // in the localization table.
+    private let steps: [LocalizedStringKey] = [
+        "Shut down your Mac, then wait 25 seconds.",
+        "Press and hold the power button.",
+        "Let go when you see \u{201C}Loading startup options\u{2026}\u{201D} or a spinner.",
+        "When the list of start-up disks appears, choose Bluefin.",
+        "Follow the instructions on the screen.",
     ]
 
     var body: some View {
         WizardPage(
             symbol: "power",
             title: "One more step",
-            subtitle: "Your Mac needs to shut down and start up in recoveryOS to "
-                    + "finish the install."
+            subtitle: "Your Mac needs to shut down and start up in macOS Recovery to finish the installation."
         ) {
             HStack(alignment: .top, spacing: Metrics.margin) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Metrics.itemSpacing) {
                     ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: Metrics.itemSpacing) {
                             // A numbered token rather than "1." in body text:
                             // it survives being read at arm's length, which is
                             // the actual reading condition here.
                             Text("\(i + 1)")
                                 .font(.callout.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(.white)
-                                .frame(width: 22, height: 22)
+                                .frame(width: 24, height: 24)
                                 .background(Circle().fill(Color.accentColor))
                                 .accessibilityHidden(true)
                             Text(step)
                                 .font(.body)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        // One VoiceOver element per step, number first.
                         .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Step \(i + 1). \(step)")
+                        .accessibilityLabel(Text("Step \(i + 1)") + Text(verbatim: ". ") + Text(step))
                     }
 
                     Label {
-                        Text("Hold the power button down. A normal press just starts "
-                             + "macOS again.")
+                        Text("Hold the power button down. A short press starts macOS again.")
                     } icon: {
                         Image(systemName: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
@@ -69,7 +70,10 @@ struct RecoveryWalkthroughView: View {
                 continuationCard
             }
         } actions: {
-            Button("Shut Down") { flow.confirmRecoveryOSComplete() }
+            // "Continue", not "Shut Down": this button moves to the last
+            // screen and does not shut the Mac down. A button must do what
+            // its title says.
+            Button("Continue") { flow.confirmRecoveryOSComplete() }
                 .primaryAction()
         }
     }
@@ -81,7 +85,7 @@ struct RecoveryWalkthroughView: View {
                     .interpolation(.none) // keep the modules crisp
                     .resizable()
                     .frame(width: 132, height: 132)
-                    .accessibilityLabel("QR code linking to the recovery walkthrough")
+                    .accessibilityLabel("QR code that opens these steps on your phone")
             } else {
                 // Never a broken-image box: if generation fails the user still
                 // needs the destination, so fall back to the text of it.

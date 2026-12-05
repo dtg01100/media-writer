@@ -17,8 +17,7 @@ struct CatalogView: View {
         return WizardPage(
             symbol: "shippingbox",
             title: "Choose what to install",
-            subtitle: "Every option passed our tests on Apple Silicon Macs. "
-                    + "You can switch to a different one later without reinstalling."
+            subtitle: "Every option passed a full install test on Apple Silicon Macs. You can switch to a different one later without reinstalling."
         ) {
             VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
                 if !verified.isEmpty {
@@ -43,7 +42,7 @@ struct CatalogView: View {
         // focus-ring behaviour that a stack of custom tappable rows would each
         // have to reimplement, badly.
         List(entries, selection: $flow.selectedEntry) { entry in
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Metrics.itemSpacing) {
                 Image(systemName: "cube.transparent")
                     .font(.title2)
                     .symbolRenderingMode(.hierarchical)
@@ -51,7 +50,7 @@ struct CatalogView: View {
                     .frame(width: 26)
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     // Desktop first for Bluefin, the product name for any
                     // other (catalog/README.md "Display names").
                     HStack(spacing: 6) {
@@ -103,10 +102,7 @@ struct CatalogView: View {
         let filteredByPolicy = (flow.catalog?.entries ?? []).contains { $0.isOfferable }
         let message = filteredByPolicy
             ? ManagedPolicy.noAllowedImages
-            : "No tested systems are available right now. "
-            + "This app offers a system only after it passes a full install "
-            + "test on Apple Silicon Macs. An untested system can stop your "
-            + "Mac from starting up."
+            : String(localized: "No tested systems are available right now. This app offers a system only after it passes a full install test on Apple Silicon Macs. An untested system can stop your Mac from starting up.")
         if #available(macOS 14.0, *) {
             ContentUnavailableView {
                 Label("No systems available", systemImage: "shippingbox")
@@ -114,12 +110,13 @@ struct CatalogView: View {
                 Text(message)
             }
         } else {
-            VStack(spacing: 8) {
+            VStack(spacing: Metrics.rowSpacing) {
                 Image(systemName: "shippingbox")
-                    .font(.system(size: 34))
+                    .font(.system(size: 32))
+                    .accessibilityHidden(true)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.secondary)
-                Text("No images available").font(.headline)
+                Text("No systems available").font(.headline)
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -145,7 +142,7 @@ private struct StreamBadge: View {
             .padding(.vertical, 2)
             .background(tint.opacity(0.15), in: Capsule())
             .foregroundStyle(tint)
-            .accessibilityLabel("\(stream) stream")
+            .accessibilityLabel(Text("\(stream) release"))
     }
 
     private var tint: Color {
