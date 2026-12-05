@@ -1,0 +1,32 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+    paths: ["catalog/**", ".github/workflows/test.yml"]
+  pull_request:
+    paths: ["catalog/**", ".github/workflows/test.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: catalog
+
+jobs:
+  check:
+    name: catalog (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m venv "$RUNNER_TEMP/catalog-venv"
+      - run: '"$RUNNER_TEMP/catalog-venv/bin/python" -m pip install -r requirements.txt'
+      - run: '"$RUNNER_TEMP/catalog-venv/bin/python" scripts/validate-catalog.py'
+      - run: '"$RUNNER_TEMP/catalog-venv/bin/python" -m pytest -q tests'

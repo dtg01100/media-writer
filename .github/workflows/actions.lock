@@ -44,8 +44,6 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/brand.yml':
         - 'actions/checkout@v7.0.1'
-    '.github/workflows/catalog.yml':
-        - 'actions/checkout@v7.0.1'
     '.github/workflows/ci-alert.yml': []
     '.github/workflows/drop-bot-review-requests.yml': []
     '.github/workflows/helper.yml':
@@ -105,6 +103,8 @@ workflows:
     '.github/workflows/ste.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'
+    '.github/workflows/test.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/windows-bitlocker-fixture-controls.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/windows-boot-assets.yml':
