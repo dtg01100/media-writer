@@ -46,6 +46,9 @@ type NativeMaintenanceGrant struct {
 	VolumeLabel     string `json:"volumeLabel"`
 	Orphaned        bool   `json:"orphaned"`
 	BootState       string `json:"bootState"`
+	// LinuxRoomGB is the "Replace Windows" space an uninstall with
+	// RemovePartition gives back to C:. Absent when there is none.
+	LinuxRoomGB float64 `json:"linuxRoomGB,omitempty"`
 }
 
 type nativeMaintenanceObservation struct {
@@ -157,13 +160,17 @@ func admitNativeMaintenance(plan NativeMaintenancePlan, observed nativeMaintenan
 		if plan.DeleteRootDisk && info.Orphaned {
 			return "", fmt.Errorf("the Linux disk file is already gone, so there is no Linux data to delete")
 		}
-		if plan.RemovePartition && !(info.OnDedicatedVol && info.ReclaimGB > 0) {
+		room := info.LinuxRoom && info.LinuxRoomGB > 0
+		if plan.RemovePartition && !(info.OnDedicatedVol && info.ReclaimGB > 0) && !room {
 			if info.PartitionRemovalReason != "" {
 				return "", fmt.Errorf("%s", info.PartitionRemovalReason)
 			}
+			if info.LinuxRoomReason != "" {
+				return "", fmt.Errorf("%s", info.LinuxRoomReason)
+			}
 			return "", fmt.Errorf("the storage volume was not created for this installation, so it cannot be removed")
 		}
-		return fmt.Sprintf("uninstall|%t|%t|%s|%s|%t|%s", info.Found, info.Orphaned, info.DiskPath, info.StorageDrive, info.OnDedicatedVol, info.VolumeLabel), nil
+		return fmt.Sprintf("uninstall|%t|%t|%s|%s|%t|%s|%t|%g", info.Found, info.Orphaned, info.DiskPath, info.StorageDrive, info.OnDedicatedVol, info.VolumeLabel, room, info.LinuxRoomGB), nil
 	case nativeMaintenanceRepairBoot:
 		if !boot.CanRepairBoot {
 			return "", fmt.Errorf("repair refused, nothing was changed: %s", strings.Join(boot.Refusals, "; "))
@@ -224,6 +231,7 @@ func (host *nativeMaintenanceHost) prepare(plan NativeMaintenancePlan) (*nativeM
 		Action: plan.Action, DeleteRootDisk: plan.DeleteRootDisk, RemovePartition: plan.RemovePartition,
 		DiskPath: observed.Info.DiskPath, StorageDrive: observed.Info.StorageDrive, VolumeLabel: observed.Info.VolumeLabel,
 		Orphaned: observed.Info.Orphaned, BootState: observed.Boot.BootState,
+		LinuxRoomGB: linuxRoomGrantGB(plan, observed.Info),
 	}, nil
 }
 
@@ -301,4 +309,13 @@ func runNativeMaintenance(app *App, plan NativeMaintenancePlan) error {
 		return app.BootIntoLinux()
 	}
 	return fmt.Errorf("maintenance plan refused")
+}
+
+// linuxRoomGrantGB is the "Replace Windows" space the confirmation names: only
+// for an uninstall that gives space back, and only when it was verified.
+func linuxRoomGrantGB(plan NativeMaintenancePlan, info UninstallInfo) float64 {
+	if plan.Action != nativeMaintenanceUninstall || !plan.RemovePartition || !info.LinuxRoom {
+		return 0
+	}
+	return info.LinuxRoomGB
 }

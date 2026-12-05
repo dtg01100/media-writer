@@ -297,6 +297,18 @@ developer_bridge() {
     fi
 }
 
+# Game inventory (#79, stage 1): a read-only report of the non-Steam games on
+# Windows in ~/.config/wootc/bridge-games.json. Nothing is installed or moved.
+# games_bridge <windows-profile> <linux-user>
+games_bridge() {
+    command -v wootc-games-bridge >/dev/null || return 0
+    if sel_on "$2" games; then
+        wootc-games-bridge "$1" "$2" || log "games inventory failed for $1 → $2 (non-fatal)"
+    else
+        log "games: skipped for $2 (turned off in the migration chooser)"
+    fi
+}
+
 bound=0
 copied=0
 matched=0
@@ -754,6 +766,7 @@ if command -v wootc-detect-apps >/dev/null; then
             fi
         fi
         developer_bridge "$winuser" "$uname"
+        games_bridge "$winuser" "$uname"
         # Copy the account picture + full name over (never the password).
         if command -v wootc-identity >/dev/null; then
             if sel_on "$uname" identity; then

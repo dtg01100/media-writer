@@ -75,6 +75,10 @@
         <ComboBoxItem Content="Passphrase" Tag="luks-passphrase" /><ComboBoxItem Content="No encryption" Tag="none" />
       </ComboBox>
       <PasswordBox x:Name="LinuxLuksPassphrase" AutomationProperties.Name="Encryption passphrase" Header="Encryption passphrase" PasswordChanged="ConfigurationChanged" AutomationProperties.AutomationId="LinuxLuksPassphrase" />
+      <!-- "Replace Windows" (media-writer#35, stage 1): never preselected.
+           The engine sets aside space on C: and Windows stays. -->
+      <CheckBox x:Name="LinuxReplaceWindows" Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" AutomationProperties.AutomationId="LinuxReplaceWindows" />
+      <TextBlock x:Name="LinuxReplaceWindowsDetail" TextWrapping="Wrap" AutomationProperties.AutomationId="LinuxReplaceWindowsDetail" />
       <TextBlock x:Name="InstallBlockedReason" TextWrapping="Wrap" AutomationProperties.AutomationId="InstallBlockedReason" />
       <StackPanel Orientation="Horizontal" Spacing="12">
         <Button x:Name="AccountBackButton" Click="AccountBack_Click" AutomationProperties.AutomationId="AccountBack" />

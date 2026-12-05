@@ -108,6 +108,9 @@ FIRMWARE_DB="${WOOTC_E2E_FIRMWARE_DB:-}"
 GUI_FRONTEND="${WOOTC_E2E_GUI_FRONTEND:-native}"
 GUI_FRONTEND_EXPLICIT="${WOOTC_E2E_GUI_FRONTEND:+1}"
 OFFLINE=false
+# "Replace Windows" stage 1 proof (media-writer#35): see linux_room_made_check.
+REPLACE_WINDOWS=false
+[ "${WOOTC_E2E_REPLACE_WINDOWS:-0}" = 1 ] && REPLACE_WINDOWS=true
 for arg in "$@"; do
     case "$arg" in
         --skip-build)   SKIP_BUILD=true ;;
@@ -116,6 +119,7 @@ for arg in "$@"; do
         --phase3)       RUN_PHASE3=true ;;   # rung-3: graduate to a native disk
         --gui-install)  GUI_INSTALL=true ;;  # arm via the REAL native shell
         --uninstall-check) WOOTC_E2E_UNINSTALL=1 ;;  # after Windows returns: prove leaving works
+        --replace-windows) REPLACE_WINDOWS=true ;;  # #35 stage 1: make room after C:, then give it back
         --fault-inject=*) FAULT_INJECT="${arg#--fault-inject=}" ; RECOVERY_CHECK=true ;;
         --recovery-check) RECOVERY_CHECK=true ;;
         --offline)      OFFLINE=true ;;  # guest has no NIC; deploy from a pre-staged bundle (#217)
@@ -136,6 +140,29 @@ IMAGE_REF="${IMAGE_REF:-ghcr.io/tuna-os/yellowfin:gnome}"
 # target and aborted immediately after the safe status probe. 64G: fisherman
 # refuses a disk under 50 GiB (disk_too_small), and a 40G spare failed probe
 # 44807218628 that way after the whole image pull.
+# "Replace Windows" (media-writer#35, stage 1). The drive directive sets
+# replaceWindows, so the engine shrinks C: and leaves the two Linux partitions
+# through the same plan check as a person's choice. The proof needs:
+#   - the GUI path: only the engine makes the room, never setup-wootc.ps1;
+#   - a full Windows install on a larger sparse disk: the engine needs room
+#     plus root.disk plus working space plus 15 GiB for Windows on C:, about
+#     100 GiB for the 30 GB directive disk, and a restored 80G base image
+#     keeps its small C: even when the disk grows;
+#   - the uninstall stage, which gives the space back (-remove-partition).
+if [ "$REPLACE_WINDOWS" = true ]; then
+    if [ "$GUI_INSTALL" != true ]; then
+        echo "[FAIL] --replace-windows needs --gui-install: only the engine makes the room" >&2
+        exit 2
+    fi
+    if [ -n "${WOOTC_E2E_SNAPSHOT_IN:-}" ]; then
+        echo "[FAIL] --replace-windows needs a full Windows install, not a restored base image" >&2
+        exit 2
+    fi
+    export WOOTC_E2E_REPLACE_WINDOWS=1 WOOTC_E2E_UNINSTALL=1
+    # The migration suite stays advisory here: see migration_record.
+    export WOOTC_E2E_MIGRATION_ADVISORY=1
+    export WOOTC_E2E_DISK_SIZE="${WOOTC_E2E_DISK_SIZE:-160G}"
+fi
 if [ "${RUN_PHASE3:-false}" = true ]; then
     export WOOTC_E2E_DISK2_SIZE="${WOOTC_E2E_DISK2_SIZE:-64G}"
     # Only phase3 wants a second disk. See compose.yml: dockur keys off the
@@ -233,6 +260,9 @@ if [ "$GUI_INSTALL" = true ] && [ "$RECOVERY_CHECK" = false ] && [ "$RESULT_SCEN
     if [ "$GUI_FRONTEND" = native ] && [ "$NATIVE_UNELEVATED" = 1 ]; then
         RESULT_REQUIRED="$RESULT_REQUIRED,native-shell-unelevated,native-engine-elevated"
     fi
+    # The "Replace Windows" proof must observe both halves, or a run that
+    # skipped them would read as green.
+    if [ "$REPLACE_WINDOWS" = true ]; then RESULT_REQUIRED="$RESULT_REQUIRED,linux-room-made,linux-room-returned"; fi
 fi
 # The BitLocker cell boots Phase 2 twice: the bridge unlocks C: on every boot,
 # and a key that does not survive the first shutdown is invisible to one boot
@@ -1936,6 +1966,13 @@ heal_image_name_from_downloaded_iso() {
     info "  image: $derived"
     WIN_IMAGE_NAME="$derived"
     inject_image_name "$RENDERED_ANSWER" "$WIN_IMAGE_NAME"
+    # The stamp must name the answer file Setup ran. A reuse run injects
+    # this name before it hashes, so the stamp written before this heal
+    # refused every --skip-install after a fresh-runner install.
+    ANSWER_SHA=$( { sha256sum < "$RENDERED_ANSWER"; echo "$WIN_VERSION"; } | sha256sum | awk '{print $1}')
+    if [ "${ANSWER_REFRESH:-false}" = true ]; then
+        printf '%s\n' "$ANSWER_SHA" > "$STORAGE_DIR/.wootc-autounattend.sha256"
+    fi
     cache_downloaded_iso "$ISO_CACHE_DIR" "$WINDOWS_ISO_CACHE" "$STORAGE_DIR"
     # Dockur re-reads /custom.xml at start; the downloaded ISO stays in
     # /storage, so this costs a restart and not another multi-GB download.
@@ -2461,16 +2498,98 @@ Write-Output "demo-task-scheduled"' >/dev/null 2>&1 || true
 # should close on the untouched-Windows demo, not on the product removing
 # itself, and the stage adds a full Windows reboot. Every violated claim is
 # a fail() — the ledger collects them all rather than stopping at the first.
+# "Replace Windows" stage 1 (media-writer#35, --replace-windows). The guest
+# prints C:, every partition on its disk, the ProgramData receipt and the copy
+# for Linux; tests/e2e/linux-room-check.py holds them to the claims. Before
+# the install the size of C: is recorded; after the install the room must be
+# there; after the uninstall with -remove-partition it must be gone and C:
+# must have its earlier size.
+LINUX_ROOM_OBSERVE='$ErrorActionPreference = "Stop"
+$c = Get-Partition -DriveLetter C
+$parts = @(Get-Partition -DiskNumber $c.DiskNumber | ForEach-Object {
+    $letter = ""
+    if ([string]$_.DriveLetter -match "^[A-Za-z]$") { $letter = [string]$_.DriveLetter }
+    [pscustomobject]@{ guid = [string]$_.Guid; type = [string]$_.GptType; size = [uint64]$_.Size; offset = [uint64]$_.Offset; letter = $letter }
+})
+$receiptPath = Join-Path $env:ProgramData "wootc-partition-receipts\linux-room.json"
+$copyPath = "C:\wootc\install\linux-room.json"
+$receipt = ""
+if (Test-Path -LiteralPath $receiptPath) { $receipt = [IO.File]::ReadAllText($receiptPath) }
+$copy = ""
+if (Test-Path -LiteralPath $copyPath) { $copy = [IO.File]::ReadAllText($copyPath) }
+[pscustomobject]@{ cSize = [uint64]$c.Size; cGuid = [string]$c.Guid; cOffset = [uint64]$c.Offset; partitions = $parts; receipt = $receipt; copy = $copy } | ConvertTo-Json -Compress -Depth 4'
+
+linux_room_observe() {
+    local raw
+    raw=$(qga_powershell "$LINUX_ROOM_OBSERVE" 2>/dev/null | tr -d '\r' | grep '^{' | tail -1 || true)
+    [ -n "$raw" ] || return 1
+    printf '%s\n' "$raw" > "$1"
+}
+
+linux_room_record_before() {
+    [ "$REPLACE_WINDOWS" = true ] || return 0
+    local size
+    size=$(qga_powershell '[uint64](Get-Partition -DriveLetter C).Size' 2>/dev/null | tr -d '\r' | grep -E '^[0-9]+$' | tail -1 || true)
+    if [ -z "$size" ]; then
+        infra_fail "Replace Windows: could not read the size of C: before the install"
+        return 1
+    fi
+    printf '%s\n' "$size" > "$ARTIFACT_DIR/linux-room-c-before.txt"
+    info "  C: is $size bytes before the install (Replace Windows proof)"
+}
+
+linux_room_made_check() {
+    [ "$REPLACE_WINDOWS" = true ] || return 0
+    step "Replace Windows: asserting the room after C: against linux-room.json..."
+    local before disk_gb out
+    before=$(cat "$ARTIFACT_DIR/linux-room-c-before.txt" 2>/dev/null || true)
+    disk_gb=$(python3 "$SCRIPT_DIR/gui-drive-directive.py" --disk-gb 2>/dev/null || true)
+    if [ -z "$before" ] || [ -z "$disk_gb" ] || ! linux_room_observe "$ARTIFACT_DIR/linux-room-made.json"; then
+        product_fail "Replace Windows: the room after C: could not be observed"
+        return 0
+    fi
+    if out=$(python3 "$SCRIPT_DIR/linux-room-check.py" made "$before" "$ARTIFACT_DIR/linux-room-made.json" "$disk_gb" 2>&1); then
+        product_pass linux-room-made "Replace Windows: C: shrank by the room, and both Linux partitions match linux-room.json"
+    else
+        printf '%s\n' "$out" | sed 's/^/    linux-room: /'
+        product_fail "Replace Windows: the room after C: does not match its claims"
+    fi
+}
+
+linux_room_returned_check() {
+    [ "$REPLACE_WINDOWS" = true ] || return 0
+    step "Replace Windows: asserting the room is gone and C: has its earlier size..."
+    local before out
+    before=$(cat "$ARTIFACT_DIR/linux-room-c-before.txt" 2>/dev/null || true)
+    if [ -z "$before" ] || [ ! -s "$ARTIFACT_DIR/linux-room-made.json" ] \
+        || ! linux_room_observe "$ARTIFACT_DIR/linux-room-returned.json"; then
+        product_fail "Replace Windows: the space given back could not be observed"
+        return 0
+    fi
+    if out=$(python3 "$SCRIPT_DIR/linux-room-check.py" returned "$before" "$ARTIFACT_DIR/linux-room-made.json" "$ARTIFACT_DIR/linux-room-returned.json" 2>&1); then
+        product_pass linux-room-returned "Replace Windows: both Linux partitions are gone and C: has its earlier size"
+    else
+        printf '%s\n' "$out" | sed 's/^/    linux-room: /'
+        product_fail "Replace Windows: the uninstall did not give the space back"
+    fi
+}
+
 uninstall_check() {
     [ "${WOOTC_E2E_UNINSTALL:-0}" = "1" ] || return 0
     step "Uninstall: running the documented uninstaller and holding it to its claims..."
     local un_out
-    un_out=$(qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall 2>&1"' 2>&1 || true)
+    if [ "$REPLACE_WINDOWS" = true ]; then
+        # "Give the space back": the Linux room goes, root.disk stays.
+        un_out=$(qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall -remove-partition 2>&1"' 2>&1 || true)
+    else
+        un_out=$(qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall 2>&1"' 2>&1 || true)
+    fi
     printf '%s\n' "$un_out" | tail -4 | sed 's/^/    uninstall: /'
     if ! printf '%s' "$un_out" | grep -q 'uninstalled'; then
         fail "Uninstall: wootc.exe uninstall did not report success"
         return 0
     fi
+    linux_room_returned_check
     # Claim 1: no wootc boot entry survives anywhere in the firmware list.
     local fw
     fw=$(qga_powershell 'cmd.exe /d /c "bcdedit /enum firmware"' 2>/dev/null | tr -d '\r' || true)
@@ -2709,6 +2828,17 @@ fi
 heal_image_name_from_downloaded_iso
 
 qga_wait_windows "${WOOTC_E2E_WINDOWS_QGA_TIMEOUT:-2700}"
+# Dockur starts QEMU with -rtc base=localtime in a UTC container, so the
+# hardware clock starts at UTC. Windows reads it in its own zone, and a
+# reused disk is already in the seed's zone (Tokyo): Windows ran 9 hours
+# slow, the deployer took that clock, and the layer gate rejected its
+# evidence (#24). Set the guest clock from this host. Windows writes the
+# RTC in its zone from it, which the clock handoff then describes.
+if qga_call settime >/dev/null 2>&1; then
+    pass "Windows clock set from the host over QGA"
+else
+    warn "Could not set the Windows clock over QGA; deployer timestamps can be off by the Windows zone"
+fi
 wootc_layer_qga || { capture_vm_diagnostics; exit 1; }
 
 # Preflight: inspect Windows C: filesystem dirty status via QGA
@@ -3174,6 +3304,7 @@ else {
     local c_free_gib
     c_free_gib=$(qga_powershell '[math]::Floor((Get-PSDrive C).Free / 1GB)' 2>/dev/null | tr -d '\r' | tail -1 || true)
     info "  C: has ${c_free_gib:-?} GiB free before the install"
+    linux_room_record_before || { capture_vm_diagnostics; return 1; }
 
     step "Driving the REAL install through the live form (drive directive)..."
     local drive_directive_id drive_payload drive_ack
@@ -3523,6 +3654,7 @@ if (Test-Path $cfg) { Write-Output "grub.cfg first line:"; Write-Output ("  " + 
     BCD_FW=$(qga_powershell 'bcdedit /enum "{fwbootmgr}"' 2>/dev/null || true)
     if printf '%s\n' "$BCD_FW" | grep -qi 'bootsequence'; then
         pass "BCD one-shot armed after GUI install (bootsequence present)"
+        linux_room_made_check
     else
         product_fail "GUI install finished but {fwbootmgr} has NO bootsequence — the app's arm never landed"
         printf '%s\n' "$BCD_FW" | head -14

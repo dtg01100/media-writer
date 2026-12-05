@@ -3,6 +3,7 @@
 
 usage: gui-drive-directive.py <wails|native> <run-id> <directive-id> <image>
        gui-drive-directive.py --manifest <wails|native>
+       gui-drive-directive.py --disk-gb
 Prints the directive as base64 so the guest write can verify it byte for byte;
 --manifest prints the migration-manifest header lines (tests/e2e/lib/
 migration.sh) that record what this frontend's directive chose.
@@ -22,9 +23,16 @@ apps the engine detects from tests/e2e/oem/seed-profile.ps1 it keeps Audacity
 and Inkscape and unchecks GIMP, so the installed system must carry exactly
 the kept apps. The shared golden tests/unit/fixtures/e2e-drive/
 directive-install.json is these bytes.
+
+With WOOTC_E2E_REPLACE_WINDOWS=1 (run-e2e.sh --replace-windows) the native
+directive also sets replaceWindows: the "Replace Windows" proof of
+media-writer#35. The engine then makes the room through the same plan check
+as a person's choice. --disk-gb prints the Linux disk size, which is also
+the size of the root partition that the proof asserts.
 """
 import base64
 import json
+import os
 import re
 import sys
 
@@ -53,6 +61,8 @@ def install_directive(frontend, run_id, directive_id, image):
         value['diskSizeGb'] = NATIVE_DISK_GB
         value['windowsLook'] = NATIVE_WINDOWS_LOOK
         value['flatpaks'] = list(NATIVE_FLATPAKS)
+        if os.environ.get('WOOTC_E2E_REPLACE_WINDOWS') == '1':
+            value['replaceWindows'] = True
     return json.dumps(value, separators=(',', ':'))
 
 
@@ -70,6 +80,9 @@ def manifest_headers(frontend):
 
 if __name__ == '__main__':
     try:
+        if len(sys.argv) == 2 and sys.argv[1] == '--disk-gb':
+            print(NATIVE_DISK_GB)
+            sys.exit(0)
         if len(sys.argv) == 3 and sys.argv[1] == '--manifest':
             headers = manifest_headers(sys.argv[2])
             if headers:

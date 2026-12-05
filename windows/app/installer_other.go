@@ -129,3 +129,9 @@ func registerUninstallEntry() error { return nil }
 // The dev build has no Windows drives to measure: the space preflight is off.
 func storageFreeBytes(string) (uint64, bool) { return 0, false }
 func storageWootcDir(string) string          { return wootcDir() }
+
+// "Replace Windows" changes Windows partitions; the dev build has none.
+func linuxRoomRecorded() (bool, error) { return false, nil }
+func makeLinuxRoom(int) error {
+	return fmt.Errorf("setting aside space for Linux is only available on Windows")
+}

@@ -1,0 +1,16 @@
+#!/bin/bash
+# Read-only inventory of non-Steam Windows games (issue #79, stage 1).
+#   wootc-games-bridge <windows-profile> [linux-user]
+# Writes ~/.config/wootc/bridge-games.json for the Linux user. It installs,
+# copies and downloads nothing, and never writes to the Windows volume.
+set -Eeuo pipefail
+base="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+for library in "$base/lib/wootc_games.py" \
+    "$base/../lib/wootc/wootc_games.py" \
+    /usr/lib/wootc/migration/lib/wootc_games.py; do
+    if [[ -f "$library" ]]; then
+        exec python3 "$library" "$@"
+    fi
+done
+printf '%s\n' '[wootc-games-bridge] ERROR: game inventory library is not installed' >&2
+exit 1

@@ -197,7 +197,10 @@ pub(crate) fn staged_var_path(staging: VarStaging, live: &Path) -> PathBuf {
     }
 }
 
-pub(crate) fn migrate_var_state() -> Result<VarStaging> {
+/// Stage `/var` for the deployment. For [`VarStaging::Copied`] the second
+/// value is the record count of the `/var/home` identity manifest the copy
+/// wrote; otherwise `None`.
+pub(crate) fn migrate_var_state() -> Result<(VarStaging, Option<usize>)> {
     println!("=== Migrating /var data to ComposeFS state ===");
     let target_var = Path::new(STATEROOT_VAR);
     let completion_marker =
@@ -211,7 +214,7 @@ pub(crate) fn migrate_var_state() -> Result<VarStaging> {
             "[phase4] preserving /var in place ({}, UUID={}, options={}); Phase 5 will mount it at the composefs stateroot",
             var.fstype, var.uuid, var.options
         );
-        return Ok(VarStaging::InPlace);
+        return Ok((VarStaging::InPlace, None));
     }
 
     // A target /var can contain a directory skeleton before migration. Only our
@@ -221,7 +224,7 @@ pub(crate) fn migrate_var_state() -> Result<VarStaging> {
             "/var migration already completed at {}. Skipping.",
             target_var.display()
         );
-        return Ok(VarStaging::PreviouslyCopied);
+        return Ok((VarStaging::PreviouslyCopied, None));
     }
 
     fs::create_dir_all(target_var)?;
@@ -229,8 +232,15 @@ pub(crate) fn migrate_var_state() -> Result<VarStaging> {
     // Copy the mounted live tree. The old OSTree deployment path may exist but
     // is not necessarily the source backing the active /var mount.
     println!("Migrating /var data from /var to ComposeFS state...");
-    xattr::copy_dir_all_with_xattrs("/var", target_var)
-        .context("failed to migrate /var data to ComposeFS state")?;
+    let (_, records) = copy_var_with_progress(
+        Path::new("/var"),
+        target_var,
+        &target_var
+            .join(crate::firstboot_repair::STATE_DIR_REL)
+            .join(crate::firstboot_repair::IDENTITY_MANIFEST),
+        Path::new("/sysroot/state/os/default/.bootc-migrate-identity-manifest.tsv.tmp"),
+    )
+    .context("failed to migrate /var data to ComposeFS state")?;
     fs::write(
         completion_marker,
         "The live /var tree was copied by bootc-migrate-composefs.\n",
@@ -238,12 +248,132 @@ pub(crate) fn migrate_var_state() -> Result<VarStaging> {
     .context("failed to write /var migration completion marker")?;
     println!("/var data migrated successfully.");
 
-    Ok(VarStaging::Copied)
+    Ok((VarStaging::Copied, Some(records)))
+}
+
+/// How often Phase 4 prints a `/var` copy progress line.
+const VAR_PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Copy the live `/var` on the tree-copy worker pool, recording the
+/// `/var/home` identity manifest on the same walk (it used to be a second
+/// full walk after the copy). The manifest goes to `manifest`, through
+/// `manifest_tmp` outside the copied tree, so the copy cannot overwrite it.
+/// Progress goes out as `[phase4] N files, X GB, M identity records` lines
+/// (see [`var_progress_line`]) that the TUI and GUI can parse.
+fn copy_var_with_progress(
+    src: &Path,
+    dst: &Path,
+    manifest: &Path,
+    manifest_tmp: &Path,
+) -> Result<(xattr::CopyCounts, usize)> {
+    let workers = xattr::copy_workers();
+    match var_copy_estimate(src) {
+        Some(bytes) => println!(
+            "[phase4] estimate: at most {} to copy (space in use on the filesystem that holds {}), {workers} workers",
+            gb(bytes),
+            src.display()
+        ),
+        None => println!("[phase4] copying {} with {workers} workers", src.display()),
+    }
+    let writer = crate::firstboot_repair::ManifestWriter::create(manifest, manifest_tmp)?;
+    let sink = |batch: Vec<(PathBuf, fs::Metadata)>| writer.push(&batch);
+    let tap = xattr::CopyTap {
+        subdir: std::ffi::OsStr::new("home"),
+        sink: &sink,
+    };
+    let started = std::time::Instant::now();
+    let mut last = started;
+    let copied = xattr::copy_dir_all_with_xattrs_jobs(
+        src,
+        dst,
+        workers,
+        Some(&mut |c: xattr::CopyCounts| {
+            if last.elapsed() >= VAR_PROGRESS_EVERY {
+                last = std::time::Instant::now();
+                println!("{}", var_progress_line(&c, writer.count()));
+            }
+        }),
+        Some(&tap),
+    );
+    let counts = match copied {
+        Ok(c) => c,
+        Err(e) => {
+            drop(writer);
+            let _ = fs::remove_file(manifest_tmp);
+            return Err(e);
+        }
+    };
+    let records = writer.finish()?;
+    let skipped = if counts.specials_skipped > 0 {
+        format!(", {} special files skipped", counts.specials_skipped)
+    } else {
+        String::new()
+    };
+    println!(
+        "{} copied in {}s{skipped}",
+        var_progress_line(&counts, records),
+        started.elapsed().as_secs()
+    );
+    Ok((counts, records))
+}
+
+/// One progress line:
+/// `[phase4] <files> files, <GB, one decimal> GB, <records> identity records`.
+fn var_progress_line(c: &xattr::CopyCounts, records: usize) -> String {
+    format!(
+        "[phase4] {} files, {}, {records} identity records",
+        c.files,
+        gb(c.bytes)
+    )
+}
+
+fn gb(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / 1e9)
+}
+
+/// An upper bound on the bytes under `path` that costs one `statvfs`: the
+/// space in use on its filesystem. A btrfs root shares that space with
+/// `/usr` and the OSTree repository, so this is a ceiling, not a count.
+fn var_copy_estimate(path: &Path) -> Option<u64> {
+    let st = rustix::fs::statvfs(path).ok()?;
+    let used = st.f_blocks.checked_sub(st.f_bfree)?;
+    used.checked_mul(st.f_frsize).filter(|b| *b > 0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The TUI and GUI parse these lines: the prefix, the file count and
+    /// the GB figure must stay in this shape.
+    #[test]
+    fn var_progress_line_shape() {
+        let line = var_progress_line(
+            &xattr::CopyCounts {
+                files: 1_234_567,
+                bytes: 489_123_456_789,
+                specials_skipped: 3,
+            },
+            42,
+        );
+        let rest = line.strip_prefix("[phase4] ").expect("prefix");
+        let (files, rest) = rest.split_once(" files, ").expect("files field");
+        assert_eq!(files.parse::<u64>().unwrap(), 1_234_567);
+        let (gb, records) = rest.split_once(" GB, ").expect("GB field");
+        assert!((gb.parse::<f64>().unwrap() - 489.1).abs() < 1e-9, "{gb}");
+        let records = records.strip_suffix(" identity records").expect("records");
+        assert_eq!(records.parse::<usize>().unwrap(), 42);
+    }
+
+    #[test]
+    fn var_copy_estimate_reads_a_real_filesystem() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(var_copy_estimate(tmp.path()).is_some());
+        assert_eq!(
+            var_copy_estimate(Path::new("/nonexistent/bootc-migrate")),
+            None
+        );
+    }
 
     /// A copied stateroot /var gets the file; a /var kept in place keeps it
     /// at the live path (#306: `status` found no report after CoreMigration).

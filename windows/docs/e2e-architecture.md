@@ -135,6 +135,24 @@ Failed runs found each omission:
 | **`conmon` + `crun`** | `podman` exit 125: *could not find a working conmon binary* (also silently downgraded the overlay probe to VFS) |
 | `truncate`, `install`, `mountpoint`, `udevadm`, `jq`, `sync` | script-level failures / lost logs |
 
+### Clock handoff in the OEM harness (#24)
+
+The seed profile sets the guest to Tokyo time, and Windows keeps the
+hardware clock in local time. The deployer can only read correct UTC
+timestamps if it knows that offset, so the harness handles the clock in two
+places:
+
+- **Before the first OEM step.** Dockur restarts QEMU with the RTC in UTC.
+  On a reused disk, Windows then starts nine hours late. The harness runs `qga.py
+  settime` (`guest-set-time`) to set the Windows clock from the host.
+- **Before the deployer reboot.** `run-wootc-e2e.ps1` writes `clock.json`
+  (see `SPEC.md`) next to `vault.json`. It clears .NET's cached time zone
+  first, because its PowerShell process started before the seed changed the
+  zone.
+
+Without either step, the layer-evidence gate rejects the deploy because its
+timestamps fall outside `earliest <= began <= updated <= now`.
+
 ## Failure & recovery loop (E2E debugging)
 
 ```mermaid

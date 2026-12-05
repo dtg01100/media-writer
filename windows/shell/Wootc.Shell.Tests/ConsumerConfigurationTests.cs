@@ -439,4 +439,41 @@ public sealed class ConsumerConfigurationTests
         Assert.Throws<InvalidDataException>(() => model.ApplyDriveMapping(Directive(), "hosted-current"));
         Assert.Equal("user_choice", model.Username);
     }
+
+    // "Replace Windows" is never chosen for the person, reaches the plan only
+    // when chosen, and a new catalogue clears it.
+    [Fact]
+    public void ReplaceWindowsIsOffByDefaultAndReachesThePlan()
+    {
+        var model = Complete();
+        Assert.False(model.ReplaceWindows);
+        Assert.False(model.CreateDraft().ReplaceWindows);
+        model.ReplaceWindows = true;
+        Assert.True(model.CreateDraft().ReplaceWindows);
+        model.ApplyCatalogue(Catalogue());
+        Assert.False(model.ReplaceWindows);
+    }
+
+    // A drive directive sets "Replace Windows" as a person's checkbox does,
+    // and one that does not name it leaves it off.
+    [Fact]
+    public void ADriveDirectiveSetsReplaceWindows()
+    {
+        var absent = CompleteWithApps();
+        absent.ReplaceWindows = true;
+        Assert.True(absent.ApplyDriveMapping(Directive(), "hosted-current").Mapped);
+        Assert.False(absent.ReplaceWindows);
+        Assert.False(absent.CreateDraft().ReplaceWindows);
+
+        var named = CompleteWithApps();
+        var directive = Directive();
+        Assert.True(named.ApplyDriveMapping(new InstallDriveMapping
+        {
+            SchemaVersion = 1, RunId = directive.RunId, DirectiveId = directive.DirectiveId, Action = "install", ImageRef = Reference,
+            Username = "fixture", Password = "public fixture password", Hostname = "fixture-pc", StorageId = StorageId,
+            ReplaceWindows = true,
+        }, "hosted-current").Mapped);
+        Assert.True(named.ReplaceWindows);
+        Assert.True(named.CreateDraft().ReplaceWindows);
+    }
 }

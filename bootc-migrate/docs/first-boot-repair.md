@@ -13,6 +13,8 @@ The `CoreMigration` route (OSTree to composefs) and the `OstreeInstall` route
 - An identity manifest at `/var/lib/bootc-migrate/identity-manifest.tsv`.
   It records the owner, group, mode and modification time of each entry
   under the live `/var/home`. The migration writes it before the reboot.
+  On the `CoreMigration` route, the `/var` copy records the manifest in
+  the same pass. Thus the migration reads the tree one time only.
 - A copy of the bootc-migrate binary at `/etc/bootc-migrate/bootc-migrate-repair`.
   The target image does not include bootc-migrate.
 - The unit `bootc-migrate-repair-firstboot.service` and the marker

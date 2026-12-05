@@ -85,3 +85,15 @@ setup() {
     run bash -c "sed -n '/^heal_image_name_from_downloaded_iso() {/,/^}/p' '$f'"
     echo "$output" | grep -q 'if \[ -z "\$derived" \]'
 }
+
+@test "the in-run heal restamps the answer file it injected, so --skip-install can reuse the disk" {
+    f="$BATS_TEST_DIRNAME/../e2e/run-e2e.sh"
+    body=$(sed -n '/^heal_image_name_from_downloaded_iso() {/,/^}/p' "$f")
+    # The hash is taken after the injection, and written to the stamp.
+    inject=$(printf '%s\n' "$body" | grep -n 'inject_image_name "\$RENDERED_ANSWER"' | cut -d: -f1)
+    rehash=$(printf '%s\n' "$body" | grep -n 'ANSWER_SHA=\$( { sha256sum < "\$RENDERED_ANSWER"' | cut -d: -f1)
+    stamp=$(printf '%s\n' "$body" | grep -n '"\$ANSWER_SHA" > "\$STORAGE_DIR/.wootc-autounattend.sha256"' | cut -d: -f1)
+    [ -n "$inject" ] && [ -n "$rehash" ] && [ -n "$stamp" ]
+    [ "$inject" -lt "$rehash" ]
+    [ "$rehash" -lt "$stamp" ]
+}

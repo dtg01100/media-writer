@@ -100,5 +100,26 @@ class GuiDriveDirectiveTests(unittest.TestCase):
         self.assertNotIn('cannot launch the native shell', RUNNER.read_text())
 
 
+class ReplaceWindowsDirectiveTests(unittest.TestCase):
+    """The "Replace Windows" proof (media-writer#35) adds one key, only on request."""
+
+    def test_replace_windows_is_set_only_by_the_proof_cell(self):
+        env = {k: v for k, v in os.environ.items() if k != 'WOOTC_E2E_REPLACE_WINDOWS'}
+        plain = subprocess.run(['python3', str(BUILDER), 'native', RUN, DIRECTIVE, IMAGE], text=True, capture_output=True, env=env)
+        self.assertNotIn('replaceWindows', json.loads(base64.b64decode(plain.stdout.strip())))
+        proof = subprocess.run(['python3', str(BUILDER), 'native', RUN, DIRECTIVE, IMAGE], text=True, capture_output=True,
+                               env={**env, 'WOOTC_E2E_REPLACE_WINDOWS': '1'})
+        value = json.loads(base64.b64decode(proof.stdout.strip()))
+        self.assertIs(value['replaceWindows'], True)
+        wails = subprocess.run(['python3', str(BUILDER), 'wails', RUN, DIRECTIVE, IMAGE], text=True, capture_output=True,
+                               env={**env, 'WOOTC_E2E_REPLACE_WINDOWS': '1'})
+        self.assertNotIn('replaceWindows', json.loads(base64.b64decode(wails.stdout.strip())))
+
+    def test_disk_size_is_the_directive_size(self):
+        result = build('--disk-gb')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(int(result.stdout), json.loads(module.install_directive('native', RUN, DIRECTIVE, IMAGE))['diskSizeGb'])
+
+
 if __name__ == '__main__':
     unittest.main()

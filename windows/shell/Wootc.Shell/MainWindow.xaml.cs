@@ -66,6 +66,9 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         PreviewStatus.Text = MigrateFlow.Intro;
         SystemIntro.Text = MigrateFlow.SystemIntro;
         AccountIntro.Text = MigrateFlow.AccountIntro;
+        LinuxReplaceWindows.Content = MigrateFlow.ReplaceWindowsChoice;
+        AutomationProperties.SetName(LinuxReplaceWindows, MigrateFlow.ReplaceWindowsChoice);
+        LinuxReplaceWindowsDetail.Text = MigrateFlow.ReplaceWindowsDetail;
         foreach (var (step, title, page) in new[] { (SystemStep, SystemTitle, MigratePage.System), (AccountStep, AccountTitle, MigratePage.Account), (ReviewStep, ReviewTitle, MigratePage.Review) })
         { step.Text = MigrateFlow.Step(page); title.Text = MigrateFlow.Title(page); }
         SystemNextButton.Content = MigrateFlow.Next;
@@ -236,7 +239,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             BrandCard.Background = Brush(theme.Card!.Value);
             var text = Brush(theme.Text!.Value);
             foreach (var block in new[] { ProductName, DistributionName, PolicyNotice, PolicyTurnedOff, PolicyLinkRefusal, PreviewStatus, StatusTitle, StatusBody,
-                SystemStep, SystemTitle, SystemIntro, SystemProblem, AccountStep, AccountTitle, AccountIntro, InstallBlockedReason, ReviewStep, ReviewTitle, InstallGateStatus,
+                SystemStep, SystemTitle, SystemIntro, SystemProblem, AccountStep, AccountTitle, AccountIntro, LinuxReplaceWindowsDetail, InstallBlockedReason, ReviewStep, ReviewTitle, InstallGateStatus,
                 ManageNote, InstallRecoveryText, ConnectionStatus, StartupRouteText, StartupObservations })
                 block.Foreground = text;
         }
@@ -338,6 +341,12 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             FixedDiskSizeText.Visibility = observed.FixedDiskSizeGb is null ? Visibility.Collapsed : Visibility.Visible;
             LinuxEncryption.SelectedItem = LinuxEncryption.Items.OfType<Microsoft.UI.Xaml.Controls.ComboBoxItem>().Single(item => (string)item.Tag == observed.Encryption);
             LinuxWindowsLook.IsChecked = observed.WindowsLook;
+            LinuxReplaceWindows.IsChecked = false;
+            // The engine offers "Replace Windows" only where its policy allows
+            // it (install_policy.go); it refuses the plan otherwise.
+            var replaceOffered = snapshot.Policy.ReplaceWindowsOffered ? Visibility.Visible : Visibility.Collapsed;
+            LinuxReplaceWindows.Visibility = replaceOffered;
+            LinuxReplaceWindowsDetail.Visibility = replaceOffered;
             RenderApps(observed);
             ConfigurationObservation.Text = $"Catalogue: {snapshot.CatalogueSource}; channel: {snapshot.Policy.Channel}; storage: {snapshot.StorageStatus}; installation authorization: unavailable";
             ConfigurationObservation.Visibility = Visibility.Visible;
@@ -383,7 +392,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         LinuxUsername.Text = ""; LinuxHostname.Text = "";
         LinuxPassword.Password = ""; LinuxPasswordConfirmation.Password = ""; LinuxLuksPassphrase.Password = "";
 
-        LinuxEncryption.SelectedItem = null; LinuxDiskSize.Value = double.NaN; LinuxWindowsLook.IsChecked = false;
+        LinuxEncryption.SelectedItem = null; LinuxDiskSize.Value = double.NaN; LinuxWindowsLook.IsChecked = false; LinuxReplaceWindows.IsChecked = false;
         ImageFacts.Text = ""; StorageFacts.Text = ""; InstallBlockedReason.Text = "";
         _ = DiscardInstallGrantAsync();
     }
@@ -413,6 +422,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         configuration.Encryption = (LinuxEncryption.SelectedItem as Microsoft.UI.Xaml.Controls.ComboBoxItem)?.Tag as string ?? "";
         configuration.LuksPassphrase = LinuxLuksPassphrase.Password;
         configuration.WindowsLook = LinuxWindowsLook.IsChecked == true;
+        configuration.ReplaceWindows = LinuxReplaceWindows.IsChecked == true;
         foreach (var box in AppChoices.Children.OfType<CheckBox>())
             configuration.SelectApp((string)box.Tag, box.IsChecked == true);
         ImageFacts.Text = configuration.SelectedImage is null ? "Choose an observed image" :
@@ -1155,6 +1165,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             LinuxDiskSize.Value = model.DiskSizeGb;
             LinuxEncryption.SelectedItem = LinuxEncryption.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == model.Encryption);
             LinuxWindowsLook.IsChecked = model.WindowsLook;
+            LinuxReplaceWindows.IsChecked = model.ReplaceWindows;
             foreach (var box in AppChoices.Children.OfType<CheckBox>())
                 box.IsChecked = model.IsAppSelected((string)box.Tag);
         }

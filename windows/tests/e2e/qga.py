@@ -274,6 +274,9 @@ def main():
     sub.add_parser("info")
     sub.add_parser("freeze")
     sub.add_parser("thaw")
+    # Set the guest clock to this host's clock (guest-set-time, nanoseconds
+    # since the epoch in UTC). The guest writes its hardware clock from it.
+    sub.add_parser("settime")
     ps = sub.add_parser("powershell")
     ps.add_argument("script")
     execute = sub.add_parser("exec")
@@ -328,6 +331,9 @@ def main():
             return 0
         if args.command == "thaw":
             print(agent.request("guest-fsfreeze-thaw"))
+            return 0
+        if args.command == "settime":
+            agent.request("guest-set-time", {"time": time.time_ns()})
             return 0
         if args.command == "read":
             sys.stdout.buffer.write(agent.read_file(args.path))

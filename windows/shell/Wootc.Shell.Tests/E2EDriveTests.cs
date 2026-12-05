@@ -71,6 +71,9 @@ public sealed class E2EDriveTests
     [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"windowsLook\":\"true\"}")]
     [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"windowsLook\":1}")]
     [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"windowsLook\":null}")]
+    [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"replaceWindows\":\"true\"}")]
+    [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"replaceWindows\":null}")]
+    [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"replaceWindows\":true,\"replaceWindows\":true}")]
     [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"flatpaks\":\"org.gimp.GIMP\"}")]
     [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"flatpaks\":[7]}")]
     [InlineData("{\"schemaVersion\":1,\"runId\":\"r\",\"directiveId\":\"0123456789abcdef0123456789abcdef\",\"action\":\"install\",\"flatpaks\":[null]}")]
@@ -340,5 +343,20 @@ public sealed class E2EDriveTests
         var observed = new DriveObservation(DriveScreen.Launchpad, true, "", "", null, "");
         Assert.Equal(DriveCommand.None, session.Next(prepare, observed));
         Assert.Null(session.Report(prepare, observed));
+    }
+
+    // "Replace Windows" (media-writer#35): the proof cell's directive sets the
+    // choice; the golden directive does not, so it stays off.
+    [Fact]
+    public void TheReplaceWindowsKeyIsOptionalAndReachesTheMapping()
+    {
+        var golden = E2EDriveDirective.Parse(Golden("directive-install.json"));
+        Assert.Null(golden.ReplaceWindows);
+        Assert.Null(golden.ToInstallMapping().ReplaceWindows);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(Golden("directive-install.json"))!.AsObject();
+        node["replaceWindows"] = true;
+        var chosen = E2EDriveDirective.Parse(node.ToJsonString());
+        Assert.True(chosen.ReplaceWindows);
+        Assert.True(chosen.ToInstallMapping().ReplaceWindows);
     }
 }

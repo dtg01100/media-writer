@@ -167,4 +167,21 @@ public sealed class InstallSessionProtocolTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.ConfirmInstallAsync(new NativeInstallGrant { Session = Session }, CancellationToken.None));
         toShell.Dispose();
     }
+
+    // "Replace Windows" (media-writer#35): an optional grant field, so a grant
+    // from an engine without it still decodes as "beside Windows".
+    [Fact]
+    public void TheReplaceWindowsChoiceIsAnOptionalBooleanOfTheGrant()
+    {
+        Assert.False(Decode(Grant().ToJsonString()).ReplaceWindows);
+        var chosen = Grant();
+        chosen["replaceWindows"] = true;
+        Assert.True(Decode(chosen.ToJsonString()).ReplaceWindows);
+        var mistyped = Grant();
+        mistyped["replaceWindows"] = "yes";
+        Assert.Throws<InvalidDataException>(() => Decode(mistyped.ToJsonString()));
+        var unknown = Grant();
+        unknown["replaceWindowsNow"] = true;
+        Assert.Throws<InvalidDataException>(() => Decode(unknown.ToJsonString()));
+    }
 }

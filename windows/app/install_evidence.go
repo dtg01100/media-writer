@@ -19,7 +19,7 @@ func hasInstallAttempt(root string) bool {
 		"disks/root.disk", "disks/root.vhdx",
 		"install/prior-power.txt", "install/vault.json", "install/grub.install.cfg",
 		"install/bcd-before.bak", "install/bcd-guid.txt", "install/armed.json", "install/boot-txn.json",
-		"install/deployer-started.json", "install/recovery-verdict.json",
+		"install/deployer-started.json", "install/recovery-verdict.json", "install/" + linuxRoomHandoffName,
 		"install/" + firstBootEvidenceName,
 		"logs/deployer.log", "logs/deployer-last-journal.log",
 	} {

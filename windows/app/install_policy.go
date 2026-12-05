@@ -14,7 +14,10 @@ type installPolicy struct {
 	systemInfo    func() SystemInfo
 	checkPlatform func(InstallConfig) error
 	checkSpace    func(context.Context, InstallConfig) error
-	profiles      func(string, []ProfileAccount) ([]ProfileAccount, error)
+	// checkRoom is the "Replace Windows" space gate (checkLinuxRoom). It runs
+	// only for a plan that asks to replace Windows; nil refuses such a plan.
+	checkRoom func(context.Context, InstallConfig) error
+	profiles  func(string, []ProfileAccount) ([]ProfileAccount, error)
 	// detectedApps is the engine's own app detection. A plan may name only
 	// Flatpaks it found on this computer; nil means none were detected.
 	detectedApps func() []DetectedApp
@@ -72,8 +75,15 @@ func supportPolicyFor(channel string, brand Branding, driveMode bool) SupportPol
 	// default instead (run 32581422435: "bazzite" installed bluefin-lts —
 	// the drive loop now also refuses on mismatch, this is the enabling
 	// half). Real users never run with this environment variable set.
+	// "Replace Windows" (#35) is offered on no channel yet. Stage 1 only
+	// takes room from C:; the stages that move Linux into that room and
+	// remove Windows are not built. A person who ticks it today gives up
+	// space and gets nothing for it. The E2E harness keeps the round trip
+	// (make room, give it back on uninstall) under test until they land.
+	pol.ReplaceWindowsOffered = false
 	if driveMode {
 		pol.ExperimentalImages = true
+		pol.ReplaceWindowsOffered = true
 	}
 	return pol
 }
@@ -164,6 +174,18 @@ func (p installPolicy) validate(ctx context.Context, cfg InstallConfig) (Install
 	// storage drive. The deployer checks too, but only after the reboot.
 	if err := p.checkSpace(ctx, cfg); err != nil {
 		return InstallConfig{}, err
+	}
+	// "Replace Windows" also takes space from C: for the Linux partitions.
+	if cfg.ReplaceWindows {
+		if !p.support.ReplaceWindowsOffered {
+			return InstallConfig{}, fmt.Errorf("replacing Windows is not offered in the %s yet", p.support.Channel)
+		}
+		if p.checkRoom == nil {
+			return InstallConfig{}, fmt.Errorf("replacing Windows is not available in this installer")
+		}
+		if err := p.checkRoom(ctx, cfg); err != nil {
+			return InstallConfig{}, err
+		}
 	}
 	accounts, err := p.profiles(cfg.Username, cfg.ProfileAccounts)
 	if err != nil {

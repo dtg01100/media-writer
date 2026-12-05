@@ -90,6 +90,30 @@ The plan is to write the CI-qualified installer medium (tunaOS ADR 0018) into
 Start the spike when one installer image for `bonito:gnome` is on ghcr.io.
 Until then, the deployer and fisherman stay the only payload.
 
+## "Replace Windows", stage 1 — unproven, 2026-12-04
+
+The plan in media-writer#35 is "keep, then reclaim". Stage 1 is in the source.
+The app shows a new choice on the account page. When the person selects it,
+the install shrinks C: and makes two empty partitions for Linux after C:. The
+partitions are a 1 GiB `/boot` and a root of the same size as `root.disk`.
+Windows stays, and `root.disk` stays on its drive.
+
+- The receipt is `linux-room.json` in the protected receipt folder of
+  ProgramData. A copy for Linux is at `<storage>\wootc\install\linux-room.json`. Stage 3
+  reads the two partition GUIDs from this copy.
+- Uninstall with "give the space back" deletes the two partitions and extends
+  C: to its earlier size.
+- Status: unproven. Only the tests ran, and they replace the storage commands
+  with mocks. No `windows-e2e` cell has measured C: before and after on a real
+  Windows VM.
+- The proof cell is the `replace_windows` input of `windows-e2e-nightly.yml`,
+  with `gui_install`. The cell does a full Windows install on a 160G disk. It
+  checks C: and the two partitions after the install. Then it runs the
+  uninstaller with `-remove-partition` and checks that C: has its earlier size.
+  In this cell, the failed checks of the migration suite are warnings. A fresh
+  install signs in to Windows as "Docker", but the account for Linux is
+  "wootc". The GUI nightly on main checks the migration.
+
 ## Historical native-cycle evidence (KVM E2E rig: Windows 11 + TPM 2.0 + Secure Boot)
 
 These runs armed native installation from Windows. Earlier reports called that

@@ -25,7 +25,7 @@ function Get-WootcPartitionProductFiles {
         'wootc/install/shimx64.efi', 'wootc/install/grubx64.efi', 'wootc/install/mmx64.efi',
         'wootc/install/systemd-bootx64.efi', 'wootc/install/shim-authorities.json',
         'wootc/install/grub.install.cfg', 'wootc/install/wubildr.cfg', 'wootc/install/wubildr-bootstrap.cfg',
-        'wootc/install/programs.json', 'wootc/install/slurp/slurp.json',
+        'wootc/install/programs.json', 'wootc/install/linux-room.json', 'wootc/install/slurp/slurp.json',
         'wootc/install/slurp/wallpaper.jpg', 'wootc/install/slurp/wallpaper.jpeg',
         'wootc/install/slurp/wallpaper.png', 'wootc/install/slurp/wallpaper.bmp',
         'wootc/install/slurp/session/exports.json', 'wootc/logs/deployer.log',

@@ -31,6 +31,9 @@ type NativeInstallGrant struct {
 	SecureBootChainWarning      string           `json:"secureBootChainWarning"`
 	ProfileAccounts             []ProfileAccount `json:"profileAccounts"`
 	ProfileWarnings             []string         `json:"profileWarnings"`
+	// ReplaceWindows discloses the "Replace Windows" choice: the install also
+	// sets aside space on C: for Linux. Absent means install beside Windows.
+	ReplaceWindows bool `json:"replaceWindows,omitempty"`
 }
 
 // nativeInstallAuthority is the one-shot consent boundary from #606
@@ -147,7 +150,7 @@ func decodeNativeInstallPlan(raw json.RawMessage) (InstallConfig, error) {
 	if err != nil || token != json.Delim('{') {
 		return config, fmt.Errorf("install plan refused")
 	}
-	allowed := map[string]bool{"imageRef": true, "diskSizeGB": true, "username": true, "password": true, "hostname": true, "bootloader": true, "composeFs": true, "storageDrive": true, "encryption": true, "luksPassphrase": true, "windowsLook": true, "profileAccounts": true, "flatpaks": true}
+	allowed := map[string]bool{"imageRef": true, "diskSizeGB": true, "username": true, "password": true, "hostname": true, "bootloader": true, "composeFs": true, "storageDrive": true, "encryption": true, "luksPassphrase": true, "windowsLook": true, "profileAccounts": true, "flatpaks": true, "replaceWindows": true}
 	seen := map[string]bool{}
 	for keys.More() {
 		token, err = keys.Token()

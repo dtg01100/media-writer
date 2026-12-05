@@ -184,13 +184,27 @@ PS
 }
 
 # One RESULT line per observation → the run's result ledger.
+#
+# WOOTC_E2E_MIGRATION_ADVISORY=1 (set only by run-e2e.sh --replace-windows)
+# keeps each failed check visible as a WARN line and in
+# migration-advisory.tsv, but out of the failure ledger. That cell proves
+# "Replace Windows" stage 1 on a fresh full install, where the dockur guest
+# signs in as the Windows account "Docker" while the Linux account is
+# "wootc"; the per-user imports then fail there for that reason, on main as
+# on the branch. Every other cell, the default, counts them as failures.
 migration_record() { # <phase label> <checker output>
     local label="$1" output="$2" verdict category message
     printf '%s\n' "$output" > "$ARTIFACT_DIR/migration-$label.log"
     while IFS=$'\t' read -r _ verdict category message; do
         case "$verdict" in
             PASS) product_pass "migration-$label-$category" "Migration ($label) $category: $message" ;;
-            FAIL) product_fail "Migration ($label) $category: $message" ;;
+            FAIL)
+                if [ "${WOOTC_E2E_MIGRATION_ADVISORY:-0}" = 1 ]; then
+                    warn "Migration ($label) $category [advisory in this cell, not counted]: $message"
+                    printf '%s\t%s\t%s\n' "$label" "$category" "$message" >> "$ARTIFACT_DIR/migration-advisory.tsv"
+                else
+                    product_fail "Migration ($label) $category: $message"
+                fi ;;
             SKIP) info "Migration ($label) skipped $category: $message" ;;
             ADVISORY) info "Migration ($label) advisory $category: $message" ;;
         esac

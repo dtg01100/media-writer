@@ -288,4 +288,22 @@ public sealed class MaintenanceTextTests
         Assert.Null(MaintenanceText.Confirmation(new NativeMaintenanceGrant { Action = MaintenanceActions.RepairBoot }, recovery: true, Brand));
     }
 
+    // The space set aside to replace Windows (media-writer#35) is offered
+    // back alone, and its confirmation names no drive that is not there.
+    [Fact]
+    public void TheSpaceSetAsideToReplaceWindowsIsOfferedBack()
+    {
+        var room = new UninstallInfo { Found = true, Orphaned = true, StorageDrive = "C", LinuxRoom = true, LinuxRoomGB = 41 };
+        Assert.True(MaintenanceText.OffersPartition(room));
+        Assert.Contains("41", MaintenanceText.GiveBack(room));
+        Assert.NotEqual("", MaintenanceText.GiveBackDetail(room));
+        Assert.False(MaintenanceText.OffersPartition(new UninstallInfo { Found = true, StorageDrive = "C", LinuxRoom = false, LinuxRoomGB = 41 }));
+        var grant = new NativeMaintenanceGrant { Action = "uninstall", RemovePartition = true, StorageDrive = "C", VolumeLabel = "", LinuxRoomGB = 41 };
+        string confirmation = MaintenanceText.ConfirmRemovePartition(grant);
+        Assert.Contains("41", confirmation);
+        Assert.DoesNotContain("wootc-data", confirmation);
+        var both = new NativeMaintenanceGrant { Action = "uninstall", RemovePartition = true, StorageDrive = "D", VolumeLabel = "wootc-data", LinuxRoomGB = 41 };
+        Assert.Contains("wootc-data", MaintenanceText.ConfirmRemovePartition(both));
+        Assert.Contains("41", MaintenanceText.ConfirmRemovePartition(both));
+    }
 }

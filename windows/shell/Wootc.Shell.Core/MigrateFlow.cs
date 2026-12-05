@@ -134,12 +134,20 @@ public static class MigrateFlow
             _ => "The Linux disk is not encrypted.",
         });
         if (model.WindowsLook) lines.Add("Linux uses a familiar Windows appearance.");
+        if (model.ReplaceWindows) lines.Add(ReplaceWindowsReview(model.DiskSizeGb));
         var apps = model.DetectedApps.Where(app => model.IsAppSelected(app.Flatpak)).Select(app => app.Name).ToArray();
         if (apps.Length == 1) lines.Add($"The app installs 1 app from Flathub: {apps[0]}.");
         else if (apps.Length > 1) lines.Add($"The app installs {apps.Length} apps from Flathub: {string.Join(", ", apps)}.");
         lines.Add("Windows and your files stay on this PC.");
         return lines;
     }
+
+    // "Replace Windows": the choice on the account page and its review line.
+    // Plain words only: Windows stays until the person is sure.
+    public const string ReplaceWindowsChoice = "Get ready to replace Windows later";
+    public const string ReplaceWindowsDetail = "Windows stays until you are sure. The app also sets aside space on drive C: now, so that Linux can move there later. If you uninstall, you can give the space back to Windows.";
+    public static string ReplaceWindowsReview(int diskSizeGb) =>
+        $"The app sets aside {diskSizeGb + 1} GB on drive C: for when you replace Windows. Windows stays until you are sure.";
 
     // The manage page's line for a startup route without its own screen.
     public static string ManageNote(StartupRoute route) => route == StartupRoute.Progress

@@ -158,6 +158,9 @@ internal static class NativeProtocol
     }
 
     private static readonly string[] InstallGrantFields = ["schemaVersion", "session", "brandId", "intentId", "imageRef", "storageDrive", "diskSizeGB", "encryption", "bitLockerOn", "bitLockerRecoveryKeyWarning", "fastStartupOn", "secureBootChainWarning", "profileAccounts", "profileWarnings"];
+    // "Replace Windows" (media-writer#35): present only when the plan sets
+    // aside space on C: for Linux, so an older engine's grant still decodes.
+    private static readonly string[] InstallGrantOptionalFields = ["replaceWindows"];
 
     internal static T DecodeResult<T>(string method, JsonElement result, string? expectedBrand)
     {
@@ -226,9 +229,8 @@ internal static class NativeProtocol
     internal static NativeInstallGrant DecodeInstallGrant(JsonElement result, string? expectedBrand)
     {
         if (result.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Install grant must be an object");
-        RejectDuplicates(result);
-        if (result.EnumerateObject().Count() != InstallGrantFields.Length || InstallGrantFields.Any(field => !result.TryGetProperty(field, out _)))
-            throw new InvalidDataException("Install grant has an unsupported field set");
+        Exactly(result, "Install grant", InstallGrantFields, InstallGrantOptionalFields);
+        if (result.TryGetProperty("replaceWindows", out _)) Require(result, "replaceWindows", JsonValueKind.True);
         foreach (string field in new[] { "session", "brandId", "intentId", "imageRef", "storageDrive", "encryption", "secureBootChainWarning" }) Require(result, field, JsonValueKind.String);
         foreach (string field in new[] { "bitLockerOn", "bitLockerRecoveryKeyWarning", "fastStartupOn" }) Require(result, field, JsonValueKind.True);
         string Text(string field) => result.GetProperty(field).GetString()!;
@@ -289,7 +291,10 @@ internal static class NativeProtocol
     // action, with the facts the engine observed for the confirmation.
     internal static NativeMaintenanceGrant DecodeMaintenanceGrant(JsonElement result, string? expectedBrand)
     {
-        Exactly(result, "Maintenance grant", MaintenanceGrantFields, []);
+        Exactly(result, "Maintenance grant", MaintenanceGrantFields, ["linuxRoomGB"]);
+        if (result.TryGetProperty("linuxRoomGB", out var room) &&
+            (room.ValueKind != JsonValueKind.Number || !room.TryGetDouble(out double roomGb) || !double.IsFinite(roomGb) || roomGb < 0))
+            throw new InvalidDataException("Maintenance grant carries an invalid size");
         foreach (var (field, limit) in new[] { ("session", 32), ("brandId", 64), ("intentId", 32), ("action", 32), ("diskPath", 1024), ("storageDrive", 1), ("volumeLabel", 256), ("bootState", 64) }) BoundedText(result, field, limit);
         foreach (string field in new[] { "deleteRootDisk", "removePartition", "orphaned" }) Require(result, field, JsonValueKind.True);
         string Text(string field) => result.GetProperty(field).GetString()!;
@@ -327,8 +332,14 @@ internal static class NativeProtocol
 
     internal static UninstallInfo DecodeUninstallInfo(JsonElement result)
     {
-        Exactly(result, "Installation details", ["found", "storageDrive", "diskPath", "diskSizeGB", "onDedicatedVol", "reclaimGB", "orphaned", "deployed", "bootPending"], ["partitionRemovalReason", "volumeLabel", "bootEvidence"]);
+        Exactly(result, "Installation details", ["found", "storageDrive", "diskPath", "diskSizeGB", "onDedicatedVol", "reclaimGB", "orphaned", "deployed", "bootPending"],
+            ["partitionRemovalReason", "volumeLabel", "bootEvidence", "linuxRoom", "linuxRoomGB", "linuxRoomReason"]);
         foreach (string field in new[] { "found", "onDedicatedVol", "orphaned", "deployed", "bootPending" }) Require(result, field, JsonValueKind.True);
+        if (result.TryGetProperty("linuxRoom", out _)) Require(result, "linuxRoom", JsonValueKind.True);
+        BoundedText(result, "linuxRoomReason", 1024, optional: true);
+        if (result.TryGetProperty("linuxRoomGB", out var room) &&
+            (room.ValueKind != JsonValueKind.Number || !room.TryGetDouble(out double roomGb) || !double.IsFinite(roomGb) || roomGb < 0))
+            throw new InvalidDataException("Installation details carry an invalid size");
         if (result.TryGetProperty("bootEvidence", out var evidence)) DecodeBootEvidence(evidence);
         BoundedText(result, "storageDrive", 1); BoundedText(result, "diskPath", 1024);
         BoundedText(result, "partitionRemovalReason", 1024, optional: true); BoundedText(result, "volumeLabel", 256, optional: true);

@@ -106,6 +106,34 @@ try {
         }
         Start-Sleep -Seconds 2
     }
+    # clock.json, as the app's install engine writes it (app/clock_handoff.go).
+    # The deployer reads it to correct a hardware clock that Windows keeps in
+    # local time. setup-wootc.ps1 never wrote it, and the migration seed sets
+    # Tokyo time after setup, so the deployer read UTC+9 as UTC and the layer
+    # gate rejected its evidence as written in the future (#24). Write it now,
+    # with the zone that Windows writes to the RTC at this reboot.
+    $clockDir = Get-PSDrive -PSProvider FileSystem |
+        ForEach-Object { Join-Path $_.Root 'wootc\install' } |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'vault.json') } |
+        Select-Object -First 1
+    if ($clockDir) {
+        $tzKey = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation'
+        $rtcLocal = -not ($tzKey.RealTimeIsUniversal -eq 1)
+        # .NET caches the local zone per process, and this process started
+        # before the seed set Tokyo time: without this it wrote offset 0.
+        [System.TimeZoneInfo]::ClearCachedData()
+        $offset = [int][System.TimeZoneInfo]::Local.GetUtcOffset([DateTime]::Now).TotalSeconds
+        $iana = ''
+        try {
+            $null = [Windows.Globalization.Calendar, Windows.Globalization, ContentType = WindowsRuntime]
+            $iana = [Windows.Globalization.Calendar]::new().GetTimeZone()
+        } catch { $iana = '' }
+        $clock = [ordered]@{ schemaVersion = 1; rtcLocal = $rtcLocal; utcOffsetSeconds = $offset; timezone = $iana } | ConvertTo-Json -Compress
+        Set-Content -Force -Path (Join-Path $clockDir 'clock.json') -Value $clock -Encoding ASCII
+        Write-E2ELog "Clock handoff: $clock"
+    } else {
+        Write-E2ELog "Clock handoff: no wootc install directory found; the deployer keeps the hardware clock as read"
+    }
     Write-E2ELog "Host snapshot acknowledged; rebooting into the one-shot deployer entry"
     shutdown.exe /r /t 5 /f
 } catch {

@@ -103,7 +103,7 @@ pub fn phase4_stage_deploy(
     layout.write_origin(target_image, verity, &pulled_image.manifest_digest)?;
     layout.write_imginfo(&pulled_image.config_digest);
 
-    let var_staging = deploy_layout::migrate_var_state()?;
+    let (var_staging, manifest_records) = deploy_layout::migrate_var_state()?;
 
     // #256: the identity merge above renumbered shared accounts to the
     // target's ids; make the files agree, and schedule what can only run
@@ -181,7 +181,15 @@ pub fn phase4_stage_deploy(
         VarStaging::InPlace => None,
     };
     // The /etc merge keeps the machine-id here on purpose: not breakage.
-    crate::firstboot_repair::stage_repair(&layout.etc_dir, staged_var, false, Path::new("/var"))?;
+    // The /var copy recorded the identity manifest on its walk; a resumed
+    // run (`PreviouslyCopied`) walks /var/home again here.
+    crate::firstboot_repair::stage_repair_with_manifest(
+        &layout.etc_dir,
+        staged_var,
+        false,
+        Path::new("/var"),
+        manifest_records,
+    )?;
 
     layout.install_runtime_composefs_mount();
 

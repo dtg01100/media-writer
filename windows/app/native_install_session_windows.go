@@ -73,6 +73,7 @@ func newWindowsNativeInstallPrepare(ctx context.Context, app *App, user *nativeO
 			FastStartupOn: info.FastStartupOn, SecureBootChainWarning: info.SecureBootChainWarning,
 			ProfileAccounts: append([]ProfileAccount{}, validated.ProfileAccounts...),
 			ProfileWarnings: append([]string{}, profileAccountWarnings(validated.ProfileAccounts)...),
+			ReplaceWindows:  validated.ReplaceWindows,
 		}, nil
 	}
 }

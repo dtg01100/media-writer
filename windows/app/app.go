@@ -279,11 +279,12 @@ func (a *App) shutdown(ctx context.Context) {
 // reads it to gate the UI to green-only scenarios (docs/RELEASING.md); the
 // backend enforces the same rules in StartInstall (defense in depth).
 type SupportPolicy struct {
-	Channel            string `json:"channel"`            // alpha | beta | stable
-	ExperimentalImages bool   `json:"experimentalImages"` // offer non-green images?
-	BitLockerSupported bool   `json:"bitlockerSupported"` // is the FDE path green yet? (#34)
-	CustomImageAllowed bool   `json:"customImageAllowed"` // arbitrary OCI ref?
-	Reason             string `json:"reason"`             // one-liner for the UI
+	Channel               string `json:"channel"`               // alpha | beta | stable
+	ExperimentalImages    bool   `json:"experimentalImages"`    // offer non-green images?
+	BitLockerSupported    bool   `json:"bitlockerSupported"`    // is the FDE path green yet? (#34)
+	CustomImageAllowed    bool   `json:"customImageAllowed"`    // arbitrary OCI ref?
+	ReplaceWindowsOffered bool   `json:"replaceWindowsOffered"` // offer "Replace Windows" (#35)?
+	Reason                string `json:"reason"`                // one-liner for the UI
 }
 
 // supportChannel resolves the active release channel. Default is the
@@ -422,7 +423,7 @@ var planSystemInfo = readPlanSystemInfo
 func (a *App) installPolicy(systemInfo func() SystemInfo) installPolicy {
 	return installPolicy{
 		support: a.GetSupportPolicy(), images: a.GetImages, systemInfo: systemInfo,
-		checkPlatform: validatePlatformConfig, checkSpace: checkInstallSpace,
+		checkPlatform: validatePlatformConfig, checkSpace: checkInstallSpace, checkRoom: checkLinuxRoom,
 		profiles: resolveProfileAccounts, detectedApps: detectInstalledApps,
 		managed:       managedPolicyReader,
 		policyCatalog: func() ([]Image, error) { return policyCatalogAt(wootcDir()) },
@@ -648,6 +649,12 @@ type UninstallInfo struct {
 	OnDedicatedVol         bool    `json:"onDedicatedVol"`        // wootc-created data partition
 	ReclaimGB              float64 `json:"reclaimGB"`             // space freed if the volume is removed
 	VolumeLabel            string  `json:"volumeLabel,omitempty"` // verified volume label (e.g. "wootc-data")
+	// LinuxRoom: the "Replace Windows" space after C: is verified against its
+	// receipt (linux_room.go), so "give the space back" may remove it.
+	// LinuxRoomGB is that space; LinuxRoomReason says why it is kept.
+	LinuxRoom       bool    `json:"linuxRoom,omitempty"`
+	LinuxRoomGB     float64 `json:"linuxRoomGB,omitempty"`
+	LinuxRoomReason string  `json:"linuxRoomReason,omitempty"`
 	// Orphaned: no root.disk anywhere, but leftover boot arming (bcd-guid /
 	// state.json) exists — the "user deleted the folder by hand" case, which
 	// previously had NO GUI path to clean up the boot entry.
@@ -684,7 +691,7 @@ func (a *App) GetUninstallInfo() UninstallInfo {
 // UninstallOptions controls how much the uninstaller removes (SPEC §5).
 type UninstallOptions struct {
 	DeleteRootDisk  bool `json:"deleteRootDisk"`  // delete root.disk (loses Linux data)
-	RemovePartition bool `json:"removePartition"` // remove the wootc data partition, extend C:
+	RemovePartition bool `json:"removePartition"` // give space back to C: (the wootc data partition and the "Replace Windows" space)
 }
 
 // UninstallWith performs a configurable uninstall.

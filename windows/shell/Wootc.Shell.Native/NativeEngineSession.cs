@@ -167,8 +167,11 @@ internal sealed class NativeEngineSession : IConfigurationEngineSession, IInstal
             ["flatpaks"] = plan.Flatpaks ?? new List<string>(),
         };
         if (plan.ProfileAccounts is not null) parameters["profileAccounts"] = plan.ProfileAccounts;
+        // Sent only when chosen: a plan without it installs beside Windows.
+        if (plan.ReplaceWindows) parameters["replaceWindows"] = true;
         var grant = await CallAsync<NativeInstallGrant>("PrepareNativeInstall", parameters, deadline.Token);
         if (grant.Session != installSession) throw new InvalidDataException("The install grant names another session");
+        if (grant.ReplaceWindows != plan.ReplaceWindows) throw new InvalidDataException("The install grant does not match the choice about Windows");
         return grant;
     }
 

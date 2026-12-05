@@ -179,4 +179,25 @@ public sealed class MigrateFlowTests
         Assert.NotEqual("", MigrateFlow.ManageNote(StartupRoute.Progress));
         Assert.Equal("", MigrateFlow.ManageNote(StartupRoute.Manage));
     }
+
+    // The review names the choice to replace Windows with one more line, and
+    // the account page explains it. No sentence is pinned here.
+    [Fact]
+    public void TheReviewNamesTheChoiceToReplaceWindows()
+    {
+        var model = Model(Image("a", "green"));
+        Assert.True(model.SelectImage("a"));
+        Assert.True(model.SelectStorage(StorageId));
+        model.Username = "maria";
+        model.DiskSizeGb = 64;
+        var beside = MigrateFlow.Review(model);
+        model.ReplaceWindows = true;
+        var replace = MigrateFlow.Review(model);
+        Assert.Equal(beside.Count + 1, replace.Count);
+        var added = Assert.Single(replace.Except(beside));
+        Assert.Contains("65", added);
+        Assert.NotEqual("", MigrateFlow.ReplaceWindowsChoice);
+        Assert.NotEqual("", MigrateFlow.ReplaceWindowsDetail);
+        Assert.DoesNotContain("partition", MigrateFlow.ReplaceWindowsDetail, StringComparison.OrdinalIgnoreCase);
+    }
 }

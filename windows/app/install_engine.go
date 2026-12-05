@@ -90,7 +90,16 @@ func productionInstallSteps(ctx context.Context, cfg InstallConfig, emit func(Pr
 		// with no redirection nothing is lost if this fails, and the Phase-2
 		// bridge falls back to the literal profile layout.
 		{StepInstallerFindingYourFiles, 9, func() error { recordKnownFolders(); return nil }},
-		{StepInstallerMakingRoomForLinux, 15, func() error { return createRootDisk(cfg.DiskSizeGB) }},
+		{StepInstallerMakingRoomForLinux, 15, func() error {
+			// "Replace Windows" (#35 stage 1): shrink C: and leave the empty
+			// Linux partitions first, so a refusal changes nothing else.
+			if cfg.ReplaceWindows {
+				if err := makeLinuxRoom(cfg.DiskSizeGB); err != nil {
+					return err
+				}
+			}
+			return createRootDisk(cfg.DiskSizeGB)
+		}},
 		{StepInstallerDownloadingLinux, 50, func() error {
 			return downloadDeployer(ctx, func(p float64) {
 				emit(ProgressEvent{

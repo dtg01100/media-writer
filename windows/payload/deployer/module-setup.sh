@@ -180,6 +180,7 @@ install() {
     inst /usr/lib/wootc/migration/wootc-office-bridge
     inst /usr/lib/wootc/migration/wootc-wsl-bridge
     inst /usr/lib/wootc/migration/wootc-developer-bridge
+    inst /usr/lib/wootc/migration/wootc-games-bridge
     inst /usr/lib/wootc/migration/wootc-wifi-bridge
     inst /usr/lib/wootc/migration/wootc-wifi-import.service
     inst /usr/lib/wootc/migration/wootc-printer-import

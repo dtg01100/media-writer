@@ -27,6 +27,9 @@ namespace Wootc.Shell.Core;
 // checked; absent keeps every detected app checked, as a person's form
 // starts. An ID the engine did not detect, or one named twice, is refused
 // like an unknown target (E2EDriveApps): reported, never mapped.
+// replaceWindows (true or false) sets the "Replace Windows" checkbox
+// (media-writer#35); absent keeps it off, as a person's form starts. The
+// engine checks the plan as it checks a person's.
 
 public sealed class E2EDriveDirective
 {
@@ -53,6 +56,7 @@ public sealed class E2EDriveDirective
     // Null when the directive did not name the key.
     public bool? WindowsLook { get; private init; }
     public IReadOnlyList<string>? Flatpaks { get; private init; }
+    public bool? ReplaceWindows { get; private init; }
 
     private E2EDriveDirective() { }
 
@@ -70,7 +74,7 @@ public sealed class E2EDriveDirective
         var seen = new HashSet<string>(StringComparer.Ordinal);
         string runId = "", directiveId = "", action = "";
         int schema = 0, diskSize = 0;
-        bool? windowsLook = null;
+        bool? windowsLook = null, replaceWindows = null;
         List<string>? flatpaks = null;
         var text = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var property in document.RootElement.EnumerateObject())
@@ -99,6 +103,14 @@ public sealed class E2EDriveDirective
                         _ => throw new InvalidDataException("Invalid drive Windows appearance"),
                     };
                     break;
+                case "replaceWindows":
+                    replaceWindows = value.ValueKind switch
+                    {
+                        JsonValueKind.True => true,
+                        JsonValueKind.False => false,
+                        _ => throw new InvalidDataException("Invalid drive Windows choice"),
+                    };
+                    break;
                 case "flatpaks":
                     if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > MaximumFlatpaks)
                         throw new InvalidDataException("Invalid drive app list");
@@ -120,6 +132,7 @@ public sealed class E2EDriveDirective
             Image = Text("image"), Username = Text("username"), Password = Text("password"),
             Hostname = Text("hostname"), Encryption = Text("encryption"), StorageId = Text("storageId"),
             DiskSizeGb = diskSize, WindowsLook = windowsLook, Flatpaks = flatpaks?.AsReadOnly(),
+            ReplaceWindows = replaceWindows,
         };
     }
 
@@ -133,7 +146,7 @@ public sealed class E2EDriveDirective
             SchemaVersion = SchemaVersion, RunId = RunId, DirectiveId = DirectiveId, Action = Action,
             ImageRef = Image, Username = Username, Password = Password, Hostname = Hostname,
             DiskSizeGb = DiskSizeGb, Encryption = Encryption, StorageId = StorageId,
-            WindowsLook = WindowsLook, Flatpaks = Flatpaks,
+            WindowsLook = WindowsLook, Flatpaks = Flatpaks, ReplaceWindows = ReplaceWindows,
         };
 
     public override string ToString() => $"E2E drive directive {Action} {DirectiveId} (private configuration omitted)";

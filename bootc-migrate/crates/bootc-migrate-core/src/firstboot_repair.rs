@@ -286,9 +286,84 @@ fn record_for(rel: PathBuf, meta: &std::fs::Metadata) -> IdentityRecord {
     }
 }
 
+/// Streams identity records into a manifest from many threads.
+///
+/// Records go to `tmp` one batch (one directory) per lock, so a
+/// directory's entries stay together, which [`repair_ownership`] relies on
+/// to resolve each parent once. [`ManifestWriter::finish`] renames `tmp` to
+/// `out`; both must be on one filesystem.
+#[derive(Debug)]
+pub struct ManifestWriter {
+    out: PathBuf,
+    tmp: PathBuf,
+    w: std::sync::Mutex<BufWriter<std::fs::File>>,
+    count: std::sync::atomic::AtomicUsize,
+}
+
+impl ManifestWriter {
+    pub fn create(out: &Path, tmp: &Path) -> Result<Self> {
+        if let Some(parent) = tmp.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create {}", parent.display()))?;
+        }
+        let file = std::fs::File::create(tmp)
+            .with_context(|| format!("failed to create {}", tmp.display()))?;
+        Ok(Self {
+            out: out.to_path_buf(),
+            tmp: tmp.to_path_buf(),
+            w: std::sync::Mutex::new(BufWriter::new(file)),
+            count: Default::default(),
+        })
+    }
+
+    /// Append one record per `(path relative to the /var root, lstat)`.
+    pub fn push(&self, batch: &[(PathBuf, std::fs::Metadata)]) -> Result<()> {
+        let mut buf = Vec::with_capacity(batch.len() * 96);
+        for (rel, meta) in batch {
+            buf.extend(format_record(&record_for(rel.clone(), meta)));
+        }
+        self.w
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .write_all(&buf)
+            .with_context(|| format!("failed to write {}", self.tmp.display()))?;
+        self.count
+            .fetch_add(batch.len(), std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Records pushed so far.
+    pub fn count(&self) -> usize {
+        self.count.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Flush, move the manifest into place, and return its record count.
+    pub fn finish(self) -> Result<usize> {
+        let count = self.count();
+        let mut w = self
+            .w
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        w.flush()
+            .with_context(|| format!("failed to write {}", self.tmp.display()))?;
+        drop(w);
+        if let Some(parent) = self.out.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create {}", parent.display()))?;
+        }
+        std::fs::rename(&self.tmp, &self.out)
+            .with_context(|| format!("failed to write {}", self.out.display()))?;
+        Ok(count)
+    }
+}
+
 /// Record the identity of every entry under `<var_root>/home` into
 /// `out`. Symlinks are recorded, never followed; the walk stays on the
 /// filesystem `home` is on. Returns the number of records.
+///
+/// The walk runs on the tree-copy worker pool ([`crate::xattr::copy_workers`]).
+/// Phase 4 does not call this after its own `/var` copy: that copy records
+/// the same manifest on the way ([`crate::xattr::CopyTap`]).
 pub fn write_identity_manifest(var_root: &Path, out: &Path) -> Result<usize> {
     let home = var_root.join("home");
     let home_meta = match std::fs::symlink_metadata(&home) {
@@ -304,35 +379,38 @@ pub fn write_identity_manifest(var_root: &Path, out: &Path) -> Result<usize> {
         }
     };
     let dev = home_meta.dev();
-    if let Some(parent) = out.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create {}", parent.display()))?;
+    let writer = ManifestWriter::create(out, &out.with_extension("tsv.tmp"))?;
+    writer.push(&[(PathBuf::from("home"), home_meta)])?;
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(crate::xattr::copy_workers())
+        .thread_name(|i| format!("bm-manifest-{i}"))
+        .stack_size(16 << 20)
+        .build()
+        .context("failed to start the manifest worker pool")?;
+    pool.install(|| manifest_walk(var_root, Path::new("home"), dev, &writer))?;
+    writer.finish()
+}
+
+/// Record the children of the directory `rel` and recurse into those on
+/// `dev`. An unreadable directory or entry is left out, as before.
+fn manifest_walk(var_root: &Path, rel: &Path, dev: u64, w: &ManifestWriter) -> Result<()> {
+    use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+    let Ok(entries) = std::fs::read_dir(var_root.join(rel)) else {
+        return Ok(());
+    };
+    let entries: Vec<_> = entries.flatten().collect();
+    let batch: Vec<(PathBuf, std::fs::Metadata)> = entries
+        .into_par_iter()
+        .filter_map(|e| Some((rel.join(e.file_name()), e.metadata().ok()?)))
+        .collect();
+    if batch.is_empty() {
+        return Ok(());
     }
-    let tmp = out.with_extension("tsv.tmp");
-    let file = std::fs::File::create(&tmp)
-        .with_context(|| format!("failed to create {}", tmp.display()))?;
-    let mut w = BufWriter::new(file);
-    let mut count = 0usize;
-    let mut stack = vec![(PathBuf::from("home"), home_meta)];
-    while let Some((rel, meta)) = stack.pop() {
-        w.write_all(&format_record(&record_for(rel.clone(), &meta)))?;
-        count += 1;
-        if !meta.is_dir() || meta.dev() != dev {
-            continue;
-        }
-        let Ok(entries) = std::fs::read_dir(var_root.join(&rel)) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            if let Ok(m) = entry.metadata() {
-                stack.push((rel.join(entry.file_name()), m));
-            }
-        }
-    }
-    w.flush()?;
-    drop(w);
-    std::fs::rename(&tmp, out).with_context(|| format!("failed to write {}", out.display()))?;
-    Ok(count)
+    w.push(&batch)?;
+    batch
+        .par_iter()
+        .filter(|(_, m)| m.is_dir() && m.dev() == dev)
+        .try_for_each(|(child, _)| manifest_walk(var_root, child, dev, w))
 }
 
 // ---- Ownership/mtime repair ------------------------------------------------
@@ -1494,11 +1572,34 @@ pub fn stage_repair(
     machine_id_is_breakage: bool,
     home_parent: &Path,
 ) -> Result<()> {
+    stage_repair_with_manifest(
+        etc_dir,
+        staged_var,
+        machine_id_is_breakage,
+        home_parent,
+        None,
+    )
+}
+
+/// [`stage_repair`] for a caller that already wrote the manifest into
+/// `staged_var` while it copied `/var` (`recorded` holds its record count),
+/// so the tree is not walked a second time. `None` walks it as
+/// [`stage_repair`] does.
+pub fn stage_repair_with_manifest(
+    etc_dir: &Path,
+    staged_var: Option<&Path>,
+    machine_id_is_breakage: bool,
+    home_parent: &Path,
+    recorded: Option<usize>,
+) -> Result<()> {
     let recorded = match staged_var {
         Some(staged_var) => {
             let manifest = staged_var.join(STATE_DIR_REL).join(IDENTITY_MANIFEST);
-            let n = write_identity_manifest(home_parent, &manifest)
-                .context("failed to record the /var/home identity manifest")?;
+            let n = match recorded {
+                Some(n) => n,
+                None => write_identity_manifest(home_parent, &manifest)
+                    .context("failed to record the /var/home identity manifest")?,
+            };
             format!("{n} /var/home identity record(s) in {}", manifest.display())
         }
         None => {
@@ -1660,7 +1761,7 @@ pub fn cli_action(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use tempfile::tempdir;
 
@@ -1829,6 +1930,139 @@ mod tests {
         std::fs::write(&manifest, body).unwrap();
         let out = repair_ownership(root.path(), &manifest, false).unwrap();
         assert_eq!((out.missing, out.malformed, out.records), (1, 1, 1));
+    }
+
+    /// The manifest walk as it was before it ran in parallel: the reference
+    /// the parallel walk and the copy tap are compared against.
+    pub(crate) fn write_identity_manifest_serial(var_root: &Path, out: &Path) -> usize {
+        let home = var_root.join("home");
+        let Ok(home_meta) = std::fs::symlink_metadata(&home) else {
+            std::fs::write(out, b"").unwrap();
+            return 0;
+        };
+        let dev = home_meta.dev();
+        let mut w = BufWriter::new(std::fs::File::create(out).unwrap());
+        let mut count = 0usize;
+        let mut stack = vec![(PathBuf::from("home"), home_meta)];
+        while let Some((rel, meta)) = stack.pop() {
+            w.write_all(&format_record(&record_for(rel.clone(), &meta)))
+                .unwrap();
+            count += 1;
+            if !meta.is_dir() || meta.dev() != dev {
+                continue;
+            }
+            let Ok(entries) = std::fs::read_dir(var_root.join(&rel)) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                if let Ok(m) = entry.metadata() {
+                    stack.push((rel.join(entry.file_name()), m));
+                }
+            }
+        }
+        w.flush().unwrap();
+        count
+    }
+
+    /// A manifest's lines in sorted order: the walks emit them in
+    /// different orders, and the repair does not depend on the order.
+    pub(crate) fn sorted_lines(path: &Path) -> Vec<Vec<u8>> {
+        let mut lines: Vec<Vec<u8>> = std::fs::read(path)
+            .unwrap()
+            .split(|b| *b == b'\n')
+            .filter(|l| !l.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect();
+        lines.sort();
+        lines
+    }
+
+    /// The parallel manifest walk and the copy tap (serial and parallel)
+    /// record exactly what the old serial walk recorded.
+    #[test]
+    fn parallel_manifest_and_copy_tap_match_the_serial_walk() {
+        let root = tempdir().unwrap();
+        let var = root.path().join("var");
+        for d in [
+            "home/alice/.config/app",
+            "home/alice/.cache",
+            "home/bob",
+            "lib/x",
+        ] {
+            std::fs::create_dir_all(var.join(d)).unwrap();
+        }
+        for i in 0..50 {
+            std::fs::write(var.join(format!("home/alice/.cache/f{i}")), "x").unwrap();
+        }
+        std::fs::write(var.join("home/bob/notes"), "n").unwrap();
+        std::fs::write(var.join("lib/x/outside-home"), "o").unwrap();
+        std::os::unix::fs::symlink("../bob", var.join("home/alice/bob-link")).unwrap();
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            var.join("home/alice/fifo"),
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .unwrap();
+
+        let reference = root.path().join("reference.tsv");
+        let n = write_identity_manifest_serial(&var, &reference);
+        // home, alice, .config, app, .cache, 50 files, bob-link, fifo, bob, notes
+        assert_eq!(n, 59);
+        let want = sorted_lines(&reference);
+
+        let parallel = root.path().join("parallel.tsv");
+        assert_eq!(write_identity_manifest(&var, &parallel).unwrap(), n);
+        assert_eq!(sorted_lines(&parallel), want, "parallel walk");
+
+        for jobs in [1, 4] {
+            let out = root.path().join(format!("tap{jobs}.tsv"));
+            let tmp = root.path().join(format!("tap{jobs}.tmp"));
+            let writer = ManifestWriter::create(&out, &tmp).unwrap();
+            let sink = |b: Vec<(PathBuf, std::fs::Metadata)>| writer.push(&b);
+            let tap = crate::xattr::CopyTap {
+                subdir: OsStr::new("home"),
+                sink: &sink,
+            };
+            crate::xattr::copy_dir_all_with_xattrs_jobs(
+                &var,
+                &root.path().join(format!("copy{jobs}")),
+                jobs,
+                None,
+                Some(&tap),
+            )
+            .unwrap();
+            assert_eq!(writer.finish().unwrap(), n, "jobs={jobs}");
+            assert_eq!(sorted_lines(&out), want, "copy tap, jobs={jobs}");
+            assert!(!tmp.exists());
+        }
+    }
+
+    /// A sink error fails the copy instead of leaving a short manifest.
+    #[test]
+    fn copy_tap_sink_error_fails_the_copy() {
+        let root = tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("var/home/alice")).unwrap();
+        let sink = |_: Vec<(PathBuf, std::fs::Metadata)>| -> Result<()> { bail!("disk full") };
+        let tap = crate::xattr::CopyTap {
+            subdir: OsStr::new("home"),
+            sink: &sink,
+        };
+        for jobs in [1, 4] {
+            let err = crate::xattr::copy_dir_all_with_xattrs_jobs(
+                &root.path().join("var"),
+                &root.path().join(format!("copy{jobs}")),
+                jobs,
+                None,
+                Some(&tap),
+            )
+            .unwrap_err();
+            assert!(
+                format!("{err:#}").contains("disk full"),
+                "jobs={jobs}: {err:#}"
+            );
+        }
     }
 
     #[test]

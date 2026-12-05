@@ -65,6 +65,12 @@ type InstallConfig struct {
 	// over on first login. Default false — we honor the image maker's desktop
 	// defaults unless the user asks to make it feel like Windows.
 	WindowsLook bool `json:"windowsLook"`
+	// ReplaceWindows is the "Replace Windows" choice (#35, stage 1 of keep,
+	// then reclaim). Default false: install beside Windows only. When true,
+	// the install also shrinks C: and leaves two empty Linux partitions after
+	// it, a 1 GiB /boot and a DiskSizeGB root, for a later move off root.disk
+	// (linux_room.go). Windows and root.disk stay as before.
+	ReplaceWindows bool `json:"replaceWindows"`
 	// Flatpaks are the Flathub IDs of detected Windows apps the person kept
 	// checked (SPEC §4.3). Each must be one the engine detected on this
 	// computer; the deployer pre-installs them. Empty installs none.
