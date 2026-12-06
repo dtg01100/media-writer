@@ -50,9 +50,7 @@ struct ModeChooserView: View {
                 ModeCard(
                     symbol: "laptopcomputer",
                     title: "Install Bluefin on this Mac",
-                    detail: "Shares this disk with macOS. A small bootstrap system is "
-                          + "installed now; the desktop you pick downloads the first time "
-                          + "it starts, so keep your Wi-Fi details handy.",
+                    detail: "Shares this disk with macOS. A small starter system goes on the disk now. The desktop you pick downloads the first time it starts, so keep your Wi-Fi details handy.",
                     selected: choice == .install,
                     action: { choice = .install }
                 )
@@ -67,8 +65,7 @@ struct ModeChooserView: View {
                 ModeCard(
                     symbol: "externaldrive",
                     title: "Write a USB installer",
-                    detail: "Erases a USB stick of 8 GB or more and writes the Bluefin "
-                          + "installer to it, for a PC.",
+                    detail: "Erases a USB stick of 8 GB or more and writes the Bluefin installer to it, for a PC.",
                     selected: choice == .write,
                     action: { choice = .write }
                 )
@@ -96,9 +93,11 @@ struct ModeChooserView: View {
     /// listed model's caution and its acknowledgement.
     @ViewBuilder private var hardwareNotice: some View {
         switch hardware {
-        case .unsupported(let model, let reason):
+        case .unsupported(_, let reason):
+            // The reason alone: a model identifier such as "Mac15,3" means
+            // nothing to the person reading it.
             Label {
-                Text("Model \(model): \(reason)")
+                Text(reason)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
@@ -108,9 +107,9 @@ struct ModeChooserView: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
         case .supported(let entry):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 Label {
-                    Text("\(entry.name): \(entry.caution)")
+                    Text(verbatim: "\(entry.name): \(entry.caution)")
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
@@ -161,8 +160,8 @@ private struct TurnedOffNotice: View {
 /// way the catalog's list does.
 private struct ModeCard: View {
     let symbol: String
-    let title: String
-    let detail: String
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
     let selected: Bool
     let action: () -> Void
 
@@ -170,14 +169,14 @@ private struct ModeCard: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: Metrics.itemSpacing) {
                 Image(systemName: symbol)
                     .font(.title)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.tint)
                     .frame(width: 34)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.headline)
                     Text(detail)
                         .font(.callout)
@@ -191,14 +190,14 @@ private struct ModeCard: View {
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
             }
-            .padding(14)
+            .padding(Metrics.sectionSpacing)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous)
                     .fill(selected ? Color.accentColor.opacity(0.10) : Color(nsColor: .controlBackgroundColor)))
             .overlay(
                 RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25),
+                    .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor),
                                   lineWidth: selected ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous))
             .opacity(isEnabled ? 1 : 0.5)

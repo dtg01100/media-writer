@@ -16,6 +16,9 @@ enum Metrics {
     static let margin: CGFloat = 20
     static let sectionSpacing: CGFloat = 16
     static let rowSpacing: CGFloat = 8
+    /// Between sibling controls and between an icon and its text. Every
+    /// metric here is a multiple of 4 pt, like the system's own spacing.
+    static let itemSpacing: CGFloat = 12
     static let cornerRadius: CGFloat = 12
 }
 
@@ -74,21 +77,40 @@ extension View {
 /// is why a long install log no longer pushes "Continue" off the window.
 struct WizardPage<Content: View, Actions: View>: View {
     private let symbol: String
-    private let title: String
-    private let subtitle: String?
+    private let title: Text
+    private let subtitle: Text?
     private let content: Content
     private let actions: Actions
 
+    /// Literal titles go through the localization table (`LocalizedStringKey`),
+    /// the same way `Text("…")` does.
     init(
         symbol: String,
-        title: String,
+        title: LocalizedStringKey,
+        subtitle: LocalizedStringKey? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.symbol = symbol
+        self.title = Text(title)
+        self.subtitle = subtitle.map { Text($0) }
+        self.content = content()
+        self.actions = actions()
+    }
+
+    /// Already-localized text, such as a `Strings` constant or a value from a
+    /// model. Disfavoured so that a literal picks the overload above.
+    @_disfavoredOverload
+    init<Title: StringProtocol>(
+        symbol: String,
+        title: Title,
         subtitle: String? = nil,
         @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions
     ) {
         self.symbol = symbol
-        self.title = title
-        self.subtitle = subtitle
+        self.title = Text(title)
+        self.subtitle = subtitle.map { Text($0) }
         self.content = content()
         self.actions = actions()
     }
@@ -105,19 +127,19 @@ struct WizardPage<Content: View, Actions: View>: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.itemSpacing) {
             // Hierarchical rendering is what makes a single-colour SF Symbol
             // look like a system icon rather than a pasted glyph.
             Image(systemName: symbol)
-                .font(.system(size: 30, weight: .regular))
+                .font(.system(size: 32, weight: .regular))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
+            VStack(alignment: .leading, spacing: 4) {
+                title
                     .font(.title.weight(.semibold))
-                Text(subtitle ?? "")
+                (subtitle ?? Text(verbatim: ""))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -131,17 +153,19 @@ struct WizardPage<Content: View, Actions: View>: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+        // VoiceOver's rotor jumps between headings; the page title is one.
+        .accessibilityAddTraits(.isHeader)
     }
 
     private var actionBar: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 12) {
+            HStack(spacing: Metrics.itemSpacing) {
                 Spacer(minLength: 0)
                 actions
             }
             .padding(.horizontal, Metrics.margin)
-            .padding(.vertical, 14)
+            .padding(.vertical, Metrics.itemSpacing)
         }
         // `.bar` is the system's own toolbar/inspector material: it picks up
         // vibrancy and the correct light/dark treatment for free.
