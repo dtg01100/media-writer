@@ -117,8 +117,8 @@ Then choose Bluefin from the list of start-up disks and follow the instructions.
 
 Select **Continue** on this screen to go to the last screen. The app does not
 shut down the Mac. The last screen tells you to shut it down from the Apple
-menu, and repeats the press-and-hold step, because there is no way back to
-this screen from there.
+menu. It also repeats the press-and-hold step. You cannot go back to this
+screen from there.
 
 The QR code on this screen points at the online version of these instructions.
 Scan it before you shut down: the Mac's screen is about to go dark, and the
