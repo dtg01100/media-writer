@@ -1,0 +1,238 @@
+{
+  "repository": "projectbluefin/media-writer",
+  "branch": "screenshots",
+  "sources": [
+    {
+      "id": "linux",
+      "title": "Linux app (GTK)",
+      "workflow": "linux.yml",
+      "artifact": "media-writer-linux-screenshots-x86_64",
+      "run": null,
+      "images": []
+    },
+    {
+      "id": "macos",
+      "title": "macOS app (SwiftUI)",
+      "workflow": "macos-bootsahi-app-build.yml",
+      "artifact": "gui-screenshots",
+      "run": {
+        "conclusion": "success",
+        "createdAt": "2026-12-04T21:19:45Z",
+        "databaseId": 47427511724,
+        "event": "push",
+        "headSha": "00433297d558bdd747e2f3b3ff032ef45f2728cd",
+        "url": "https://github.com/projectbluefin/media-writer/actions/runs/47427511724"
+      },
+      "images": [
+        {
+          "file": "01-welcome.png",
+          "caption": "What the app can do, before anything is touched."
+        },
+        {
+          "file": "02-choose-image.png",
+          "caption": "Pick a desktop. The image name is under Details."
+        },
+        {
+          "file": "03-settings.png",
+          "caption": "Account, computer name and Wi-Fi network."
+        },
+        {
+          "file": "04-disk-space.png",
+          "caption": "Choose the split. macOS keeps the rest."
+        },
+        {
+          "file": "05-installing.png",
+          "caption": "Progress, with the full log one click away."
+        },
+        {
+          "file": "06-recoveryos.png",
+          "caption": "The one step no software can do for you."
+        },
+        {
+          "file": "walkthrough.gif",
+          "caption": "6 frames of the fixtures above"
+        }
+      ]
+    },
+    {
+      "id": "windows",
+      "title": "Windows app (WinUI)",
+      "workflow": "windows-winui-preview.yml",
+      "artifact": "winui-native-gallery",
+      "run": {
+        "conclusion": "success",
+        "createdAt": "2026-12-05T04:44:25Z",
+        "databaseId": 47480228654,
+        "event": "schedule",
+        "headSha": "bc6a9d2472af6bfb6aaddd9886be0b936b5fda50",
+        "url": "https://github.com/projectbluefin/media-writer/actions/runs/47480228654"
+      },
+      "images": [
+        {
+          "file": "account.png",
+          "caption": "account (fresh)"
+        },
+        {
+          "file": "done.png",
+          "caption": "done (fresh)"
+        },
+        {
+          "file": "install-confirm.png",
+          "caption": "install-confirm (fresh)"
+        },
+        {
+          "file": "interrupted.png",
+          "caption": "interrupted (interrupted)"
+        },
+        {
+          "file": "linux-window.png",
+          "caption": "linux-window (fresh)"
+        },
+        {
+          "file": "manage-uninstall-confirm.png",
+          "caption": "manage-uninstall-confirm (manage)"
+        },
+        {
+          "file": "manage.png",
+          "caption": "manage (manage)"
+        },
+        {
+          "file": "progress.png",
+          "caption": "progress (fresh)"
+        },
+        {
+          "file": "recovery.png",
+          "caption": "recovery (recovery)"
+        },
+        {
+          "file": "review.png",
+          "caption": "review (fresh)"
+        },
+        {
+          "file": "startup-high-contrast.png",
+          "caption": "startup-high-contrast (fresh)"
+        },
+        {
+          "file": "startup.png",
+          "caption": "startup (fresh)"
+        },
+        {
+          "file": "system.png",
+          "caption": "system (fresh)"
+        }
+      ]
+    },
+    {
+      "id": "website",
+      "title": "Website (browser ISO builder)",
+      "workflow": "iso-builder-ci.yml",
+      "artifact": "e2e-screenshots",
+      "run": {
+        "conclusion": "success",
+        "createdAt": "2026-12-06T21:37:40Z",
+        "databaseId": 47705065049,
+        "event": "push",
+        "headSha": "4c0ce130278d2d3c41b42c4d191f46b0fc59da96",
+        "url": "https://github.com/projectbluefin/media-writer/actions/runs/47705065049"
+      },
+      "images": [
+        {
+          "file": "01-home.png",
+          "caption": "Home"
+        },
+        {
+          "file": "02-image-entered.png",
+          "caption": "Image entered"
+        },
+        {
+          "file": "03-inspected.png",
+          "caption": "Inspected"
+        },
+        {
+          "file": "04-advanced.png",
+          "caption": "Advanced"
+        },
+        {
+          "file": "05-build-stalled-skipjack-gnome.png",
+          "caption": "Build stalled skipjack gnome"
+        },
+        {
+          "file": "05-building.png",
+          "caption": "Building"
+        },
+        {
+          "file": "05-gated-albacore-cosmic-hwe.png",
+          "caption": "Gated albacore cosmic hwe"
+        },
+        {
+          "file": "config-bazzite-desktop.png",
+          "caption": "Config bazzite desktop"
+        },
+        {
+          "file": "config-bazzite-mobile.png",
+          "caption": "Config bazzite mobile"
+        },
+        {
+          "file": "config-bluefin-desktop.png",
+          "caption": "Config bluefin desktop"
+        },
+        {
+          "file": "config-bluefin-mobile.png",
+          "caption": "Config bluefin mobile"
+        },
+        {
+          "file": "guided-bazzite-fixture-cards-desktop.png",
+          "caption": "Guided bazzite fixture cards desktop"
+        },
+        {
+          "file": "guided-bazzite-fixture-cards-mobile.png",
+          "caption": "Guided bazzite fixture cards mobile"
+        },
+        {
+          "file": "guided-bluefin-fixture-cards-desktop.png",
+          "caption": "Guided bluefin fixture cards desktop"
+        },
+        {
+          "file": "guided-bluefin-fixture-cards-mobile.png",
+          "caption": "Guided bluefin fixture cards mobile"
+        },
+        {
+          "file": "guided-stock-desktop.png",
+          "caption": "Guided stock desktop"
+        },
+        {
+          "file": "guided-stock-mobile-expanded.png",
+          "caption": "Guided stock mobile expanded"
+        },
+        {
+          "file": "ux-01-desktop-defaults.png",
+          "caption": "Ux 01 desktop defaults"
+        },
+        {
+          "file": "ux-02-rich-app-selection.png",
+          "caption": "Ux 02 rich app selection"
+        },
+        {
+          "file": "ux-03-mobile-320-defaults.png",
+          "caption": "Ux 03 mobile 320 defaults"
+        },
+        {
+          "file": "ux-03-mobile-390-defaults.png",
+          "caption": "Ux 03 mobile 390 defaults"
+        },
+        {
+          "file": "ux-04-mobile-320-apps.png",
+          "caption": "Ux 04 mobile 320 apps"
+        },
+        {
+          "file": "ux-04-mobile-390-apps.png",
+          "caption": "Ux 04 mobile 390 apps"
+        },
+        {
+          "file": "ux-05-mobile-advanced.png",
+          "caption": "Ux 05 mobile advanced"
+        }
+      ]
+    }
+  ]
+}
