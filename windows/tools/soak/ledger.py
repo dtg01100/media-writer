@@ -221,8 +221,11 @@ def summarize(rows, config, issues, today):
 
 
 class GitHub:
-    def __init__(self, repo):
+    def __init__(self, repo, authority_repo=None):
         self.repo = repo
+        # Phase D, RC and M4 issues were filed before the move from
+        # tuna-os/wootc and stay there; runs and diagnoses live in repo.
+        self.authority_repo = authority_repo or repo
 
     def api(self, path, binary=False):
         output = subprocess.check_output(['gh', 'api', path], timeout=120)
@@ -241,13 +244,16 @@ class GitHub:
     def issue(self, number):
         return self.api(f'repos/{self.repo}/issues/{number}')
 
+    def authority(self, number):
+        return self.api(f'repos/{self.authority_repo}/issues/{number}')
+
 
 def collect(api, old, config, today):
     # Initial import is bounded to 90 days. Retained rows are never dropped.
     since = today - dt.timedelta(days=90)
     runs = api.pages(f'repos/{api.repo}/actions/workflows/windows-e2e-gui.yml/runs?created=>={since.isoformat()}', 'workflow_runs')
     rows = {(r['runId'], r['runAttempt']): r for r in old}
-    issues = {i: api.issue(i) for i in set(config['prerequisiteIssues']) | {345, 212}}
+    issues = {i: api.authority(i) for i in set(config['prerequisiteIssues']) | {345, 212}}
     for listed in runs:
         if listed['status'] != 'completed':
             continue
@@ -360,7 +366,7 @@ def main():
     config = json.loads(args.config.read_text())
     old = json.loads(args.state.read_text()) if args.state.exists() else []
     today = dt.datetime.now(dt.timezone.utc).date()
-    rows, issues = collect(GitHub(args.repo), old, config, today)
+    rows, issues = collect(GitHub(args.repo, config.get('authorityRepository')), old, config, today)
     summary = summarize(rows, config, issues, today)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / 'attempts.json').write_text(json.dumps(rows, indent=2) + '\n')

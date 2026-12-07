@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "authorityRepository": "tuna-os/wootc",
   "startDate": null,
   "phaseDIssue": 345,
   "rcIssue": 212,

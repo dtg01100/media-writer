@@ -37,6 +37,8 @@ jobs:
           else
             printf '[]\n' > /tmp/soak-old/attempts.json
           fi
+      - name: Test the collector
+        run: python3 -m unittest tests/unit/test_soak_ledger.py
       - name: Verify and summarize GitHub evidence
         env:
           GH_TOKEN: ${{ github.token }}

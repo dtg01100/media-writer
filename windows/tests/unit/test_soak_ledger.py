@@ -235,6 +235,20 @@ class SoakTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             soak.verify_product(data, run, artifact, identity)
 
+    def test_authority_issues_come_from_the_old_repository(self):
+        # Phase D, RC and M4 issues stayed in tuna-os/wootc after the move;
+        # runs and diagnoses are looked up where the GUI runs now happen.
+        cfg = json.loads((ROOT / 'tools/soak/config.json').read_text())
+        calls = []
+        api = soak.GitHub('projectbluefin/media-writer', cfg['authorityRepository'])
+        api.api = lambda path, binary=False: calls.append(path) or {}
+        api.authority(323)
+        api.issue(999)
+        self.assertEqual(calls, ['repos/tuna-os/wootc/issues/323',
+                                 'repos/projectbluefin/media-writer/issues/999'])
+        self.assertEqual(soak.GitHub('projectbluefin/media-writer').authority_repo,
+                         'projectbluefin/media-writer')
+
     def test_collector_retains_attempts_and_rejects_job_proxy(self):
         class API:
             repo = 'tuna-os/wootc'
@@ -257,6 +271,8 @@ class SoakTests(unittest.TestCase):
                 if '/compare/' in path:
                     return {'status': 'identical'}
                 raise AssertionError(path)
+            def authority(self, number):
+                return issues()[number]
             def issue(self, number):
                 if number == 999:
                     return {'body': 'Diagnosis without matching run URL'}
@@ -321,6 +337,7 @@ class SoakTests(unittest.TestCase):
                 if '/artifacts/99/zip' in path: return proof_data
                 if '/artifacts/88/zip' in path: return product_data
                 raise AssertionError(path)
+            def authority(self, number): return issues()[number]
             def issue(self, number): return issues()[number]
         rows, _ = soak.collect(API(), [], config(), dt.date(2026, 9, 22))
         self.assertTrue(rows[0]['eligible'])
@@ -348,6 +365,8 @@ class SoakTests(unittest.TestCase):
             repo = 'tuna-os/wootc'
             def pages(self, path, key):
                 return []
+            def authority(self, number):
+                return issues()[number]
             def issue(self, number):
                 if number == 999:
                     return {'body': 'Diagnosed: https://github.com/tuna-os/wootc/actions/runs/42'}
@@ -367,6 +386,8 @@ class SoakTests(unittest.TestCase):
             repo = 'tuna-os/wootc'
             def pages(self, path, key):
                 return []
+            def authority(self, number):
+                return issues()[number]
             def issue(self, number):
                 if number == 999:
                     return {'body': 'Diagnosed: https://github.com/tuna-os/wootc/actions/runs/42'}

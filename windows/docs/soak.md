@@ -3,7 +3,7 @@
 The soak has **not started**. We claim no 30-day streak.
 
 The [ledger workflow](../../.github/workflows/windows-soak-ledger.yml) updates
-[the live ledger](https://github.com/tuna-os/wootc/blob/soak-ledger/soak.md)
+[the live ledger](https://github.com/projectbluefin/media-writer/blob/soak-ledger/soak.md)
 after GUI runs and each day. Its separate branch retains each try and the SHA
 of the collector. It does not change main. The first update imports 90 days;
 later updates keep every stored row. A release tag supplies no proof by itself.
@@ -13,6 +13,10 @@ after phase D (#345), M4.1–M4.6 (#229–#234), the listed dependencies, and ev
 #212 pass. The check excludes the soak checkbox in #212. A date before dependency
 closure fails. Closure must precede the start at UTC midnight. The config has no start date now. Wails releases and old VM passes
 cannot supply a native streak.
+
+Those prerequisite issues stay in tuna-os/wootc, which held the project before
+the move. `authorityRepository` in the config names it. Runs and diagnosis
+issues are read from this repository.
 
 Only GUI runs that finish on the schedule from this repository's main history
 can count. The collector keeps each red even after a green retry. A red needs
