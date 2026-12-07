@@ -725,26 +725,50 @@ fn on_disk_location(logical: &Path, etc_root: &Path, target_root: &Path) -> Opti
     }
 }
 
-/// Whether `logical` exists on the booted system. Each symlink hop is
+/// Whether `logical` exists on the booted system. Every symlink hop is
 /// followed through the deployment (the merged etc and the target's /usr),
 /// never through the running host: Ubuntu's `/etc/vtrgb ->
 /// /etc/alternatives/vtrgb -> /usr/share/console-setup/vtrgb` resolves on
 /// Ubuntu, but `fs::metadata` followed the last hop on the Fedora host and
 /// pruned it, with 121 CA links in /etc/ssl/certs (nightly 47648068625).
+///
+/// The path is walked one component at a time for the same reason: a
+/// symlinked *directory* in the middle would otherwise be resolved by the
+/// kernel against the host `/`, so `/etc/foo ->
+/// /etc/alternatives/jre/bin/java` with `/etc/alternatives/jre ->
+/// /usr/lib/jvm/x` was pruned when the host lacked that JVM, though the
+/// target image had it.
 fn present_on_booted_system(logical: &Path, etc_root: &Path, target_root: &Path) -> bool {
     let mut logical = logical.to_path_buf();
     // The kernel's own limit on a chain of symlinks.
     for _ in 0..40 {
-        let Some(on_disk) = on_disk_location(&logical, etc_root, target_root) else {
-            return true;
-        };
-        match fs::symlink_metadata(&on_disk) {
-            Err(_) => return false,
-            Ok(meta) if meta.file_type().is_symlink() => match fs::read_link(&on_disk) {
-                Ok(next) => logical = fold_symlink(&logical, &next),
+        let mut present = PathBuf::from("/");
+        let mut next = None;
+        for comp in logical.components() {
+            let std::path::Component::Normal(name) = comp else {
+                continue;
+            };
+            let candidate = present.join(name);
+            let Some(on_disk) = on_disk_location(&candidate, etc_root, target_root) else {
+                // Populated at boot (/var, /run): assume it exists.
+                return true;
+            };
+            match fs::symlink_metadata(&on_disk) {
                 Err(_) => return false,
-            },
-            Ok(_) => return true,
+                Ok(meta) if meta.file_type().is_symlink() => match fs::read_link(&on_disk) {
+                    Ok(target) => {
+                        let rest = logical.strip_prefix(&candidate).unwrap_or(Path::new(""));
+                        next = Some(fold_symlink(&candidate, &target).join(rest));
+                        break;
+                    }
+                    Err(_) => return false,
+                },
+                Ok(_) => present = candidate,
+            }
+        }
+        match next {
+            Some(next) => logical = next,
+            None => return true,
         }
     }
     false
@@ -1252,6 +1276,47 @@ mod tests {
                 "{gone} must be pruned"
             );
         }
+    }
+
+    /// Regression (#286): a symlinked *directory* in the middle of the named
+    /// path must be followed through the deployment too. The kernel followed
+    /// `/etc/alternatives/jre` against the host `/`, so a link below it was
+    /// pruned when the host lacked that JVM though the target had it.
+    #[test]
+    fn prune_follows_intermediate_directory_symlinks_through_the_deployment() {
+        let etc = tempdir().unwrap();
+        let target = tempdir().unwrap();
+        fs::create_dir_all(target.path().join("usr/lib/hive-286-no-such-host-dir/bin")).unwrap();
+        fs::write(
+            target
+                .path()
+                .join("usr/lib/hive-286-no-such-host-dir/bin/java"),
+            "",
+        )
+        .unwrap();
+        fs::create_dir_all(etc.path().join("alternatives")).unwrap();
+        // The middle hop is a directory symlink into the target's /usr.
+        unix_fs::symlink(
+            "/usr/lib/hive-286-no-such-host-dir",
+            etc.path().join("alternatives/jre"),
+        )
+        .unwrap();
+        unix_fs::symlink("/etc/alternatives/jre/bin/java", etc.path().join("foo")).unwrap();
+        // The same shape, but ending in a file the target lacks: pruned.
+        unix_fs::symlink("/etc/alternatives/jre/bin/javac", etc.path().join("bar")).unwrap();
+
+        prune_dangling_symlinks(etc.path(), target.path()).unwrap();
+
+        for kept in ["foo", "alternatives/jre"] {
+            assert!(
+                fs::symlink_metadata(etc.path().join(kept)).is_ok(),
+                "{kept} must survive"
+            );
+        }
+        assert!(
+            fs::symlink_metadata(etc.path().join("bar")).is_err(),
+            "bar must be pruned"
+        );
     }
 
     #[test]
