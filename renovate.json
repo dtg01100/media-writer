@@ -97,7 +97,7 @@
       "enabled": false
     },
     {
-      "description": "From windows/renovate.json: these workflows pin the ubuntu-24.04 runner on purpose, because the package-runtime tests pin noble qemu/ovmf packages. Bump together with that host data, not alone.",
+      "description": "From windows/renovate.json: these workflows pin the ubuntu-24.04 runner on purpose, because the package-runtime tests pin noble qemu/ovmf packages. Bump together with that host data, not alone. iso-builder-ci.yml is held for a different reason: its full-gpu-build job runs `just e2e-install`, which only supports the ubuntu24 runner (iso-builder/justfile), and the qualification contract test checks that pin (#232).",
       "matchDatasources": [
         "github-runners"
       ],
@@ -108,7 +108,8 @@
         ".github/workflows/windows-linux-package-execute.yml",
         ".github/workflows/windows-linux-package-runtime.yml",
         ".github/workflows/windows-offline-image-bundle.yml",
-        ".github/workflows/windows-offline-release-plan.yml"
+        ".github/workflows/windows-offline-release-plan.yml",
+        ".github/workflows/iso-builder-ci.yml"
       ],
       "enabled": false
     },
