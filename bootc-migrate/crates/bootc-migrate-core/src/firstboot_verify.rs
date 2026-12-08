@@ -347,8 +347,9 @@ if [ -z "$DIALOG" ]; then
     exit 0
 fi
 
+# Only root-owned locations.
 BIN=""
-for c in bootc-migrate /usr/local/bin/bootc-migrate /var/lib/bootc-migrate/bin/bootc-migrate /var/tmp/bootc-migrate; do
+for c in bootc-migrate /usr/local/bin/bootc-migrate /var/lib/bootc-migrate/bin/bootc-migrate; do
     if command -v "$c" >/dev/null 2>&1; then BIN=$c; break; fi
 done
 
@@ -530,6 +531,21 @@ mod tests {
             assert!(PROMPT_SCRIPT.contains(needle), "script lost {needle}");
         }
         assert!(PROMPT_SCRIPT.starts_with("#!/bin/sh\n"));
+    }
+
+    #[test]
+    fn prompt_candidates_are_root_owned_locations() {
+        let candidates = PROMPT_SCRIPT
+            .lines()
+            .find(|line| line.starts_with("for c in "))
+            .expect("the script has a candidate list");
+        for shared in ["/var/tmp", "/tmp", "/dev/shm", "/run/user", "$HOME", "~"] {
+            assert!(
+                !candidates.contains(shared),
+                "candidate list names {shared}: {candidates}"
+            );
+        }
+        assert!(candidates.contains("/usr/local/bin/bootc-migrate"));
     }
 
     /// Run the prompt headless against a fixture state; return its stderr

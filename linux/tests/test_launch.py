@@ -1,6 +1,8 @@
+from urllib.parse import quote
+
 import pytest
 
-from tunaos_media_writer.launch import LinkError, cell_and_digest, target_from_uri, target_id
+from tunaos_media_writer.launch import LinkError, cell_and_digest, cell_in_namespace, target_from_uri, target_id
 
 
 @pytest.mark.parametrize(
@@ -89,3 +91,32 @@ def test_uri_bad_cell_or_digest(uri):
 def test_uri_empty_cell_is_absent():
     uri = "bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64&cell="
     assert cell_and_digest(uri) == ("", "")
+
+
+@pytest.mark.parametrize("cell", [
+    "/home/user/Downloads/layout",        # a folder on this computer
+    "--force-overwrite",                   # an option of the engine
+    "ghcr.io/tuna-os/../other/image:tag",  # leaves the organization
+    "GHCR.IO/tuna-os/image:tag",
+    "ghcr.io/tuna-os/image",               # no tag and no digest
+    "ghcr.io",
+    "user:pass@ghcr.io/tuna-os/image:tag",
+])
+def test_uri_cell_must_be_a_registry_reference(cell):
+    uri = "bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64&cell=" + quote(cell, safe="")
+    with pytest.raises(LinkError):
+        cell_and_digest(uri)
+
+
+@pytest.mark.parametrize("cell,image,expected", [
+    ("ghcr.io/tuna-os/example-installer:stable", "ghcr.io/tuna-os/yellowfin:gnome", True),
+    ("ghcr.io/tuna-os/a/b@sha256:" + "0" * 64, "ghcr.io/tuna-os/yellowfin:gnome", True),
+    ("ghcr.io/tuna-os-evil/example:stable", "ghcr.io/tuna-os/yellowfin:gnome", False),
+    ("ghcr.io/someone/example:stable", "ghcr.io/tuna-os/yellowfin:gnome", False),
+    ("registry.example.net/tuna-os/example:stable", "ghcr.io/tuna-os/yellowfin:gnome", False),
+    ("ghcr.io.example.net/tuna-os/example:stable", "ghcr.io/tuna-os/yellowfin:gnome", False),
+    ("ghcr.io/tuna-os/example:stable", "", False),
+    ("ghcr.io/tuna-os/example:stable", "yellowfin:gnome", False),
+])
+def test_cell_in_namespace(cell, image, expected):
+    assert cell_in_namespace(cell, image) is expected

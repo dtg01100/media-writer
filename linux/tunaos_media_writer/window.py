@@ -378,9 +378,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._fill_choose()
         elif step is Step.DESTINATION:
             self.destination_title.set_subtitle(flow.source.label if flow.source else "")
-            if flow.source is not None and flow.source.digest:
+            if flow.source is not None and flow.source.cell:
                 self.drives_group.set_description(
-                    strings.CELL_IMAGE.format(digest=flow.source.digest))
+                    strings.CELL_IMAGE.format(digest=flow.source.cell_text))
             else:
                 self.drives_group.set_description(strings.DRIVES_GROUP_DESCRIPTION)
             if flow.source != self._rendered_source:
@@ -640,8 +640,8 @@ class MainWindow(Adw.ApplicationWindow):
     def confirm_erase(self, choice: DriveChoice) -> None:
         source = self.flow.source
         body = strings.ERASE_BODY_CONTENTS.format(summary=choice.summary) if choice.summary else strings.ERASE_BODY
-        if source is not None and source.digest:
-            body = f"{body} {strings.ERASE_CELL.format(digest=source.digest)}"
+        if source is not None and source.cell:
+            body = f"{body} {strings.ERASE_CELL.format(digest=source.cell_text)}"
         dialog = Adw.AlertDialog(
             heading=strings.ERASE_HEADING.format(name=choice.label, size=format_size(choice.size_bytes)),
             body=body,

@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import protocol, strings
+from . import launch, protocol, strings
 from .catalog import Catalog, Target
 from .protocol import Drive
 
@@ -93,6 +93,12 @@ class Source:
         if self.cell:
             base += f"|cell:{self.cell}"
         return base
+
+    @property
+    def cell_text(self) -> str:
+        """The prepared image as the pages show it: where it comes from,
+        and its digest when the link or the request pins one."""
+        return f"{self.cell} ({self.digest})" if self.digest else self.cell
 
     def build_args(self) -> list[str]:
         if self.cell:
@@ -276,7 +282,8 @@ class Flow:
         pressing Continue, then wait on step 2 for the user to choose where
         it goes. Never starts a job. Unknown target: notice, nothing selected.
         A cell names the prepared image to fetch instead of building; a
-        digest pins its manifest."""
+        digest pins its manifest. A cell outside the target's catalog registry
+        and organization is refused the same way."""
         if self.step is Step.PROGRESS:
             self._notify(Notice.LINK_BUSY)
             return
@@ -286,6 +293,9 @@ class Flow:
         target = self.catalog.target(target_id)
         if target is None:
             self._notify(Notice.LINK_UNKNOWN_TARGET)
+            return
+        if cell and not launch.cell_in_namespace(cell, target.image):
+            self._notify(Notice.LINK_INVALID)
             return
         self.source = Source.from_target(self.catalog, target)
         if cell:

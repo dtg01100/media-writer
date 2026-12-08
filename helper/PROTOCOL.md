@@ -174,8 +174,13 @@ bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64
   `bluefin-media-writer://build` with exactly one `target`; an id not shaped
   `base:desktop:os/arch[/variant]` (lower-case `a-z 0-9 . _ -`); an id the
   catalog does not offer; any link while a build or write is running.
-- Cell links add three refusals: more than one `cell` or `digest`; a
-  `digest` without `cell`; a `digest` that is not `sha256:` plus 64 hex digits.
+- Cell links add these refusals: more than one `cell` or `digest`; a
+  `digest` without `cell`; a `digest` that is not `sha256:` plus 64 hex
+  digits; a `cell` that is not a registry reference (`host/path:tag` or
+  `host/path@sha256:…`, lower-case host, no `..`); a `cell` outside the
+  registry and organization of the catalog's own image for that target.
+  Step 2 and the erase prompt show the cell's name, then its digest when the
+  link pins one.
 
 | | Scheme registration | A link while the app runs |
 |---|---|---|

@@ -231,6 +231,25 @@ def test_open_target_with_cell_and_digest(catalog_event):
     assert flow.source is not None and (flow.source.cell, flow.source.digest) == (CELL, DIGEST)
 
 
+@pytest.mark.parametrize("cell", [
+    "registry.example.net/someone/else:latest",
+    "ghcr.io/someone/else:latest",
+    "ghcr.io/tuna-os-evil/example-installer:stable",
+])
+def test_open_target_refuses_cell_outside_the_catalog_namespace(catalog_event, cell):
+    flow = Flow()
+    flow.catalog_loaded(Catalog.from_event(catalog_event))
+    flow.open_target("yellowfin:gnome:linux/amd64", cell, DIGEST)
+    assert flow.source is None and flow.step is Step.CHOOSE
+    assert flow.take_notice() is Notice.LINK_INVALID
+
+
+def test_source_cell_text_names_the_image():
+    assert Source(label="L", save_name="x", target_id="t", cell=CELL).cell_text == CELL
+    text = Source(label="L", save_name="x", target_id="t", cell=CELL, digest=DIGEST).cell_text
+    assert CELL in text and DIGEST in text
+
+
 def test_open_target_cell_waits_for_catalog(catalog_event):
     flow = Flow()
     flow.open_target("yellowfin:gnome:linux/amd64", CELL, DIGEST)
