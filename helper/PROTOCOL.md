@@ -207,6 +207,7 @@ the app assets) and `signing.json`:
 `linux-aarch64` is present only when that bundle is. The website shows
 "first launch: right-click → Open" (macOS) / "More info → Run anyway"
 (Windows) only for `adhoc` / `unsigned`.
+The site tells users to check the download against the published SHA-256 checksum first.
 
 The values record what the platform jobs actually did, never secret presence:
 `macos-bootsahi-app-build.yml` uploads an artifact named `signing-macos` holding

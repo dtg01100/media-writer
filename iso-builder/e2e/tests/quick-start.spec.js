@@ -203,7 +203,7 @@ test("the first-launch hint follows the release's recorded signing, per OS", asy
   await expect(page.locator("#quick-app-hint")).toBeHidden();
   await open(page, { prebuilt: {}, mediaWriter: signed, platform: "Windows" });
   await settled(page);
-  await expect(page.locator("#quick-app-hint")).toHaveText("If Windows SmartScreen warns you, choose More info, then Run anyway.");
+  await expect(page.locator("#quick-app-hint")).toHaveText("If Windows SmartScreen warns you, choose More info, then Run anyway. First check the download against the published SHA-256 checksum.");
 });
 
 test("macOS: the unsigned app opens from Privacy & Security, and Apple Silicon is told the stick is for a PC", async ({ page }) => {

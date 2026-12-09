@@ -56,6 +56,7 @@ A signature identifies a publisher; it does not guarantee that SmartScreen will 
 [Microsoft describes the checks for file and publisher reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 
 If you trust the source and Windows offers the choice, click **More info**, then **Run anyway**.
+First check the download against the published SHA-256 checksum.
 Windows policy can prevent continuation.
 
 If you want to verify the download first (a good habit): the Releases page
