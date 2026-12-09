@@ -61,6 +61,9 @@ On macOS 15 and newer, an unsigned app opens only after you choose
 **Open Anyway** in **System Settings → Privacy & Security**. The app writes a
 USB stick for a PC. A Mac with Apple Silicon cannot start from that stick.
 
+If the release has a checksum file, the hint under the app also links
+`SHA256SUMS`. The user can compare the download with its hash first.
+
 The links to app releases come from `downloads.json`. The deploy job makes
 this file with `scripts/generate-downloads.py`. The script reads the GitHub
 releases. Its `prebuilt` section stays in the file and is always empty. If

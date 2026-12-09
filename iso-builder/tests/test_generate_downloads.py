@@ -75,6 +75,16 @@ def test_assets_hosted_outside_the_media_writer_repository_are_not_linked():
     assert gen.media_writer_from_releases([rel]) is None
 
 
+def test_the_release_checksum_file_is_passed_through_for_the_hint():
+    rel = release("media-writer-v1.0.0", ["Bluefin-Media-Writer-Windows-x64.msi", "SHA256SUMS"])
+    writer = gen.media_writer_from_releases([rel])
+    assert writer["sha256sums"] == ("https://github.com/projectbluefin/media-writer/"
+                                    "releases/download/media-writer-v1.0.0/SHA256SUMS")
+    without = gen.media_writer_from_releases(
+        [release("media-writer-v1.0.0", ["Bluefin-Media-Writer-Windows-x64.msi"])])
+    assert without["sha256sums"] is None
+
+
 def test_only_trusted_signing_hides_the_first_launch_hint():
     rel = release("media-writer-v1.0.0", ["Bluefin-Media-Writer-macOS.dmg", "Bluefin-Media-Writer-Windows-x64.msi",
                                           "Bluefin-Media-Writer-Linux-x86_64.flatpak", "signing.json"])

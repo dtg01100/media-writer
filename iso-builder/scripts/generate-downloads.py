@@ -7,7 +7,9 @@ each one from its GHCR image or hands it to Media Writer.
   - Bluefin Media Writer: the newest non-draft, non-prerelease GitHub release
     tagged media-writer-v*, keyed by platform. projectbluefin/media-writer is asked
     first; until it has published one, the releases tuna-os/iso-builder made
-    before the move are used, so the page never loses its app route.
+    before the move are used, so the page never loses its app route. The
+    release's SHA256SUMS link goes with it, because the Windows hint tells the
+    user to check the download against it.
 
 A release list that cannot be read leaves the app out and prints a GitHub
 Actions warning: the page then offers fewer routes, never a dead link.
@@ -41,6 +43,9 @@ MEDIA_WRITER_ASSETS = {
 # first-launch hint on the page.
 SIGNING_ASSET = "signing.json"
 TRUSTED_SIGNING = {"developer-id-notarized", "authenticode"}
+# SHA256SUMS, written by projectbluefin/media-writer release.yml, lists the hash of
+# every app download. The page links it beside the first-launch hint.
+CHECKSUMS_ASSET = "SHA256SUMS"
 
 
 def fetch_json(url: str, token: str | None = None):
@@ -56,13 +61,15 @@ def media_writer_from_releases(releases: list, fetch=fetch_json, host: str = REL
         tag = str(release.get("tag_name", ""))
         if release.get("draft") or release.get("prerelease") or not tag.startswith("media-writer-v"):
             continue
-        assets, signing_url = {}, None
+        assets, signing_url, checksums_url = {}, None, None
         for asset in release.get("assets", []):
             url = asset.get("browser_download_url")
             if not (isinstance(url, str) and url.startswith(host) and asset.get("state", "uploaded") == "uploaded"):
                 continue
             if asset.get("name") == SIGNING_ASSET:
                 signing_url = url
+            elif asset.get("name") == CHECKSUMS_ASSET:
+                checksums_url = url
             elif key := MEDIA_WRITER_ASSETS.get(asset.get("name")):
                 assets[key] = {"url": url, "size": asset.get("size")}
         if not assets:
@@ -75,7 +82,7 @@ def media_writer_from_releases(releases: list, fetch=fetch_json, host: str = REL
                 print(f"::warning::{SIGNING_ASSET} of {tag} unreadable ({error}); treating every app as unsigned")
         for key, asset in assets.items():
             asset["signed"] = signing.get(key) in TRUSTED_SIGNING
-        return {"version": tag.removeprefix("media-writer-v"), "assets": assets}
+        return {"version": tag.removeprefix("media-writer-v"), "assets": assets, "sha256sums": checksums_url}
     return None
 
 

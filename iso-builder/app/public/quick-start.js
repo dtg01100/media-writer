@@ -405,10 +405,17 @@
       ? 'Already installed? Open in Media Writer. Otherwise install it, then choose Open in Media Writer again.'
       : 'Install it, then pick this desktop in the app, or choose Open build request… with the file above.';
     appLinks(asset);
-    // Only the release's signing.json can say the OS trusts the app.
+    // Only the release's signing.json can say the OS trusts the app. The hint
+    // warns about an unsigned download, so it carries the release's checksums.
     const hint = asset.signed === true ? '' : FIRST_LAUNCH_HINTS[OS.id] || '';
-    $q('quick-app-hint').textContent = hint;
-    $q('quick-app-hint').hidden = !hint;
+    const checksums = downloads.mediaWriter?.sha256sums;
+    const hintLine = $q('quick-app-hint');
+    hintLine.replaceChildren(hint);
+    if (hint && checksums) {
+      hintLine.append(' See ',
+        Object.assign(document.createElement('a'), { href: checksums, textContent: 'SHA256SUMS' }), '.');
+    }
+    hintLine.hidden = !hint;
     $q('quick-app-linux').hidden = OS.id !== 'linux';
     // balenaEtcher writes an ISO file, so it is the fallback only where this
     // page hands out one.

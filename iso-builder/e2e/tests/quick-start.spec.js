@@ -36,11 +36,15 @@ const PREBUILT = {
   [`${DEFAULT_BASE}-gnome`]: { url: `https://download.tunaos.org/live-isos/${DEFAULT_BASE}-gnome-latest.iso`, size: 6_000_000_000 },
   [`${QUALIFIED_BASE}-gnome`]: { url: `https://download.tunaos.org/live-isos/${QUALIFIED_BASE}-gnome-latest.iso`, size: 7_000_000_000 },
 };
-const WRITER = { version: "1.0.0", assets: {
-  macos: { url: "https://github.com/projectbluefin/media-writer/releases/download/media-writer-v1.0.0/Bluefin-Media-Writer-macOS.dmg" },
-  "windows-x64": { url: "https://github.com/projectbluefin/media-writer/releases/download/media-writer-v1.0.0/Bluefin-Media-Writer-Windows-x64.msi" },
-  "linux-x86_64": { url: "https://github.com/projectbluefin/media-writer/releases/download/media-writer-v1.0.0/Bluefin-Media-Writer-Linux-x86_64.flatpak" },
-} };
+const WRITER = {
+  version: "1.0.0",
+  sha256sums: "https://github.com/projectbluefin/media-writer/releases/download/media-writer-v1.0.0/SHA256SUMS",
+  assets: {
+    macos: { url: "https://github.com/projectbluefin/media-writer/releases/download/media-writer-v1.0.0/Bluefin-Media-Writer-macOS.dmg" },
+    "windows-x64": { url: "https://github.com/projectbluefin/media-writer/releases/download/media-writer-v1.0.0/Bluefin-Media-Writer-Windows-x64.msi" },
+    "linux-x86_64": { url: "https://github.com/projectbluefin/media-writer/releases/download/media-writer-v1.0.0/Bluefin-Media-Writer-Linux-x86_64.flatpak" },
+  },
+};
 
 async function open(page, { prebuilt = PREBUILT, mediaWriter = null, deviceMemory = 16, freeGB = 100, url = "/", platform = "Linux", architecture = null, catalog = "unqualified", mobile = false } = {}) {
   if (catalog === "unqualified") await unqualifiedCatalog(page);
@@ -203,14 +207,23 @@ test("the first-launch hint follows the release's recorded signing, per OS", asy
   await expect(page.locator("#quick-app-hint")).toBeHidden();
   await open(page, { prebuilt: {}, mediaWriter: signed, platform: "Windows" });
   await settled(page);
-  await expect(page.locator("#quick-app-hint")).toHaveText("If Windows SmartScreen warns you, choose More info, then Run anyway. First check the download against the published SHA-256 checksum.");
+  await expect(page.locator("#quick-app-hint")).toContainText("First check the download against the published SHA-256 checksum");
+  await expect(page.locator("#quick-app-hint a")).toHaveText("SHA256SUMS");
+  await expect(page.locator("#quick-app-hint a")).toHaveAttribute("href", WRITER.sha256sums);
+  // A release with no checksum file shows the hint but never a dead link.
+  const noChecksums = structuredClone(signed);
+  delete noChecksums.sha256sums;
+  await open(page, { prebuilt: {}, mediaWriter: noChecksums, platform: "Windows" });
+  await settled(page);
+  await expect(page.locator("#quick-app-hint")).toContainText("First check the download against the published SHA-256 checksum");
+  await expect(page.locator("#quick-app-hint a")).toHaveCount(0);
 });
 
 test("macOS: the unsigned app opens from Privacy & Security, and Apple Silicon is told the stick is for a PC", async ({ page }) => {
   const warning = page.locator("#quick-arm"), note = page.locator("#quick-mac");
   await open(page, { mediaWriter: WRITER, platform: "macOS" });
   await settled(page);
-  await expect(page.locator("#quick-app-hint")).toHaveText("First launch: if macOS blocks the app, choose Open Anyway in System Settings → Privacy & Security.");
+  await expect(page.locator("#quick-app-hint")).toContainText("First launch: if macOS blocks the app, choose Open Anyway in System Settings → Privacy & Security.");
   await expect(page.locator("#quick-app-linux")).toBeHidden();
   // No processor hint (Safari, Firefox): every Mac gets the note under the action.
   await expect(note).toBeVisible();
