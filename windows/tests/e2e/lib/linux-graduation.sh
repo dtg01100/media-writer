@@ -12,9 +12,11 @@
 #   4. starts Linux again: the menu now boots the native entry, so root must
 #      be the room's root partition, with no loop= and no root.disk attached;
 #   5. returns to Windows, where uninstall -remove-partition must refuse to
-#      delete the partitions that now hold Linux, and leave both in place.
-# Records linux-graduated, linux-graduated-windows-return, linux-native-boot
-# and linux-room-kept. Returns non-zero only when Windows could not be
+#      delete the partitions that now hold Linux, and leave both in place;
+#   6. and a plain uninstall must refuse too and keep the boot entry and the
+#      native kernel, or Linux would no longer start.
+# Records linux-graduated, linux-graduated-windows-return, linux-native-boot,
+# linux-room-kept and linux-uninstall-kept. Returns non-zero only when Windows could not be
 # brought back; every other failure is a recorded product failure.
 #
 # Callers provide the run's QGA helpers, the result API, ARTIFACT_DIR,
@@ -185,5 +187,36 @@ PY
         product_pass linux-room-kept "Replace Windows: uninstall refused to delete the partitions that hold Linux, and both remain"
     else
         product_fail "Replace Windows: after the refused uninstall the partitions or their receipt are not all there"
+    fi
+
+    # 6. Any uninstall that does not give the space back (a plain uninstall, or
+    #    -remove-linux without -remove-partition) would delete the boot entry
+    #    and EFI\wootc while leaving the partitions full. Both must refuse with
+    #    exit 3 and leave the boot entry and native kernel in place.
+    step "Replace Windows: an uninstall without -remove-partition must not stop Linux from starting..."
+    for un_cmd in 'C:\wootc\wootc.exe uninstall' 'C:\wootc\wootc.exe uninstall -remove-linux'; do
+        # shellcheck disable=SC2016  # PowerShell variables
+        out=$(WOOTC_QGA_CALL_TIMEOUT=900 qga_powershell '& cmd.exe /d /c "'"$un_cmd"' 2>&1"; Write-Output "EXIT=$LASTEXITCODE"' 2>&1 || true)
+        printf '%s\n' "$out" | tail -4 | sed 's/^/    uninstall: /'
+        if ! printf '%s' "$out" | tr -d '\r' | grep -qx 'EXIT=3'; then
+            product_fail "Replace Windows: '$un_cmd' did not refuse while Linux runs from the space (exit 3)"
+            return 0
+        fi
+    done
+    # shellcheck disable=SC2016  # PowerShell variables
+    out=$(qga_powershell '$fw = (& bcdedit.exe /enum firmware | Out-String)
+$guid = "'"$guid"'"
+$sysDisk = (Get-Partition -DriveLetter C).DiskNumber
+$p = Get-Partition -DiskNumber $sysDisk | Where-Object { $_.GptType -eq "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}" } | Select-Object -First 1
+$path = ($p.AccessPaths | Where-Object { $_ -like "\\?\Volume*" } | Select-Object -First 1)
+$entry = [bool]($guid -and ($fw -match [regex]::Escape($guid)))
+$native = [bool]($path -and [IO.File]::Exists("${path}EFI\wootc\native-vmlinuz"))
+Write-Output "ENTRY=$entry"
+Write-Output "NATIVE=$native"' 2>&1 | tr -d '\r' || true)
+    printf '%s\n' "$out" | grep -E '^(ENTRY|NATIVE)=' | sed 's/^/    boot: /'
+    if printf '%s' "$out" | grep -qx 'ENTRY=True' && printf '%s' "$out" | grep -qx 'NATIVE=True'; then
+        product_pass linux-uninstall-kept "Replace Windows: a plain uninstall refused, and the boot entry and the native kernel remain"
+    else
+        product_fail "Replace Windows: after the refused plain uninstall the boot entry or the native kernel is gone"
     fi
 }

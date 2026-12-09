@@ -150,8 +150,10 @@ The move refuses composefs (no `/boot`).
   2 entry and Windows stay on the menu. Windows Boot Manager stays the firmware
   default.
 - A native boot mounts the Windows volume only, for the User Data Bridge.
-- Uninstall with `-remove-partition` refuses with exit code 3 while the record
-  says "graduated". `-remove-linux` is the explicit choice to delete Linux with
+- Every uninstall refuses with exit code 3 while the record says
+  "graduated", also one without `-remove-partition`. A plain uninstall would
+  delete the boot entry and `EFI\wootc`, so Linux would no longer start.
+  `-remove-partition -remove-linux` is the explicit choice to delete Linux with
   the space. The give-back then accepts a root that grew after graduation. Run
   47532598187 did not record the program that made the growth. The evidence
   supports `bootc-generic-growpart` as the most likely cause, but does not
@@ -164,7 +166,7 @@ The move refuses composefs (no `/boot`).
   `windows-e2e-nightly.yml`. After the first Phase 2 boot it arms the move
   and checks the record. It returns to Windows and boots the native entry.
   It checks that root is the partition with no `loop=`. Then it checks that uninstall
-  refuses and that the partitions stay. The last uninstall uses
+  refuses both with and without `-remove-partition`, and that the partitions and boot files stay. The last uninstall uses
   `-remove-partition -remove-linux`.
 
 ## Historical native-cycle evidence (KVM E2E rig: Windows 11 + TPM 2.0 + Secure Boot)

@@ -317,6 +317,37 @@ exit 0
                 self.assertEqual(records[-1]['verdict'], 'inconclusive')
                 self.assertFalse((tree / 'storage').exists())
 
+    def test_replace_windows_requires_linux_uninstall_kept(self):
+        tree = self.dir / 'replace-repo/tests/e2e'
+        tree.mkdir(parents=True)
+        for name in ['run-e2e.sh', 'steps.sh', 'phase-ledger.sh']:
+            shutil.copyfile(ROOT / 'tests/e2e' / name, tree / name)
+        shutil.copytree(ROOT / 'tests/e2e/lib', tree / 'lib', ignore=shutil.ignore_patterns('__pycache__'))
+        result = subprocess.run(['bash', str(tree / 'run-e2e.sh'), '--gui-install', '--replace-windows'],
+                                env={**os.environ, 'TMPDIR': str(self.dir), 'WOOTC_E2E_RUN_ID': 'replace-run',
+                                     'WOOTC_E2E_GUI_FRONTEND': 'none'},
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        evidence = list(self.dir.glob('wootc-e2e-results.*.jsonl'))
+        self.assertEqual(len(evidence), 1)
+        started = json.loads(evidence[0].read_text().splitlines()[0])
+        self.assertIn('linux-uninstall-kept', started['requiredAssertions'])
+
+        ledger = self.dir / 'replace-finish.jsonl'
+        base = {'deployed', 'linux-root', 'linux-proof', 'user-data', 'windows-return', 'healthy'}
+        required = ','.join(sorted(set(started['requiredAssertions']) - base))
+        self.assertEqual(self.call('init', '--scenario', 'full-cycle', '--required', required,
+                                   path=ledger, run='replace-finish').returncode, 0)
+        for identity in set(started['requiredAssertions']) - {'linux-uninstall-kept'}:
+            self.assertEqual(self.call('record', '--kind', 'assertion', '--domain', 'product',
+                                       '--assertion', identity, '--message', 'observed',
+                                       path=ledger, run='replace-finish').returncode, 0)
+        self.assertNotEqual(self.call('finish', '--legacy', str(self.legacy), '--image', 'test:image',
+                                      path=ledger, run='replace-finish').returncode, 0)
+        terminal = json.loads(ledger.read_text().splitlines()[-1])
+        self.assertIn('linux-uninstall-kept', terminal['missingAssertions'])
+
+
 
 
 if __name__ == '__main__':

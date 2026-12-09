@@ -376,6 +376,15 @@ func uninstallWith(ctx context.Context, opts UninstallOptions) error {
 	if info.Found && info.StorageDrive != "" {
 		drive = info.StorageDrive
 	}
+	// Every uninstall, not only the give-back, would stop a Linux that runs
+	// from the "Replace Windows" room from starting: refuse first. Deleting
+	// that Linux happens only when giving the space back (-remove-partition
+	// with -remove-linux).
+	if err := guardLinuxInRoom(readLinuxRoomReceipt, func(room LinuxRoomReceipt) error {
+		return checkLinuxRoomGiveBack(room, []string{drive, "C"}, false)
+	}, opts); err != nil {
+		return err
+	}
 	// "Give the space back" covers two receipts: the wootc data partition and
 	// the "Replace Windows" space after C: (linux_room.go). Each is removed
 	// only through its own receipt. A missing data receipt is accepted only

@@ -266,7 +266,7 @@ if [ "$GUI_INSTALL" = true ] && [ "$RECOVERY_CHECK" = false ] && [ "$RESULT_SCEN
     # back, the native boot and the refused give-back (linux-graduation.sh).
     if [ "$REPLACE_WINDOWS" = true ]; then
         RESULT_REQUIRED="$RESULT_REQUIRED,linux-room-made,linux-room-returned"
-        RESULT_REQUIRED="$RESULT_REQUIRED,linux-graduated,linux-graduated-windows-return,linux-native-boot,linux-room-kept"
+        RESULT_REQUIRED="$RESULT_REQUIRED,linux-graduated,linux-graduated-windows-return,linux-native-boot,linux-room-kept,linux-uninstall-kept"
     fi
 fi
 # The BitLocker cell boots Phase 2 twice: the bridge unlocks C: on every boot,

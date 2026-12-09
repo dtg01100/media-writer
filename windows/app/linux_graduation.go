@@ -86,8 +86,8 @@ func decodeLinuxGraduationRecord(data []byte) (LinuxGraduationRecord, error) {
 
 // ErrLinuxInRoom marks the refusal when the partitions hold the person's
 // Linux; `wootc.exe uninstall` exits with exitLinuxInRoom for it.
-var ErrLinuxInRoom = errors.New("Linux now runs from the space set aside for it, so that space was not given back. " +
-	"To delete Linux and give the space back to drive C:, choose to remove Linux as well")
+var ErrLinuxInRoom = errors.New("Linux now runs from the space set aside for it, so nothing was removed: " +
+	"uninstalling would stop Linux from starting. To delete Linux and give the space back to drive C:, choose to remove Linux as well")
 
 const exitLinuxInRoom = 3
 
@@ -156,6 +156,28 @@ func grubEnvBlock(vars [][2]string) ([]byte, error) {
 func grubConfigCanGraduate(cfg string) bool {
 	return strings.Contains(cfg, wootcGrubOwnership) && strings.Contains(cfg, grubGraduationHook) &&
 		strings.Contains(cfg, "${wootc_graduate_args}")
+}
+
+// guardLinuxInRoom runs before any uninstall changes anything. Once Linux
+// runs from the room, a plain uninstall is a trap as well as the give-back:
+// it removes the boot entry and EFI\wootc, which start that Linux, and it
+// leaves the partitions full. Deleting that Linux only happens when giving
+// the space back (-remove-partition with -remove-linux), so every other
+// uninstall refuses (ErrLinuxInRoom, exit 3) while Linux runs from the
+// room. readRoom reads the ProgramData room receipt; check is
+// checkLinuxRoomGiveBack for it.
+func guardLinuxInRoom(readRoom func() (LinuxRoomReceipt, error), check func(LinuxRoomReceipt) error, opts UninstallOptions) error {
+	if opts.RemovePartition && opts.RemoveLinux {
+		return nil
+	}
+	room, err := readRoom()
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("the record of the space set aside for Linux is unsafe, so nothing was removed: %w", err)
+	}
+	return check(room)
 }
 
 // recordShowsGraduated reports whether linux-graduation.json says the room's

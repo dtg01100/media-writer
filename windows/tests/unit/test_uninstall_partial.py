@@ -49,13 +49,20 @@ check("Remove-Partition -InputObject $binding.Partition" in policy_code, "remova
 check("partition-removal-and-extension-verified" in disk_code, "backend requires positively observed deletion and extension")
 check("markStoragePartitionRemoval" in installer_code, "explicit removal intent survives partial uninstall")
 
-# 2b. Refusal ordering (#173 review): once Linux runs from the room, the give-back
-# check must run before any marker is written, so a refused -remove-partition
-# (without -remove-linux) leaves no .removal marker on the data partition.
+# 2b. Refusal ordering (#173, #215 review): once Linux runs from the room,
+# guardLinuxInRoom and checkLinuxRoomGiveBack must run before any marker, boot
+# rollback, or ESP cleanup, and guardLinuxInRoom must not pass opts.RemoveLinux
+# alone to checkLinuxRoomGiveBack.
 body = installer_code.split("func uninstallWith(", 1)[1]
 body = body.split("\nfunc ", 1)[0]
+guard_pos = body.find("guardLinuxInRoom(")
 check_pos = body.find("checkLinuxRoomGiveBack(roomReceipt")
 mark_pos = body.find("markStoragePartitionRemoval(partitionReceipt)")
+boot_pos = body.find("rollbackBootChain()")
+check(guard_pos != -1 and guard_pos < check_pos and guard_pos < boot_pos,
+      "guardLinuxInRoom runs at the start of uninstallWith before any marker or boot mutation")
+check('checkLinuxRoomGiveBack(room, []string{drive, "C"}, false)' in body,
+      "guardLinuxInRoom check closure does not bypass on opts.RemoveLinux without RemovePartition")
 check(check_pos != -1 and mark_pos != -1 and check_pos < mark_pos,
       "linux-room give-back refusal runs before the data partition .removal marker is written")
 
