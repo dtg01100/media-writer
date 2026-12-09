@@ -141,3 +141,31 @@ block_device() {
     grep -q 'inst /usr/lib/wootc/99wootc-boot/wootc-graduate$' "$REPO_ROOT/payload/deployer/module-setup.sh"
     grep -q 'inst /usr/lib/wootc/99wootc-boot/wootc-graduate.service$' "$REPO_ROOT/payload/deployer/module-setup.sh"
 }
+
+@test "behavioral: the overlay carries the target's own e2fsprogs for an ext4 /boot" {
+    # Run 47502546559 (yellowfin): ext4 /boot, an initrd without tune2fs.
+    src="$T/src"; root="$T/root"
+    mkdir -p "$src" "$T/ovl" "$root/usr/sbin" "$root/usr/lib64"
+    for f in wootc-attach.service wootc-attach-loop.sh wootc-stage-shutdown.sh wootc-umount-host.sh wootc-graduate.service; do
+        cp "$D/$f" "$src/"
+    done
+    printf '#!/bin/sh\n' > "$src/wootc-graduate"; chmod +x "$src/wootc-graduate"
+    for t in e2fsck tune2fs; do printf '#!/bin/sh\necho %s\n' "$t" > "$root/usr/sbin/$t"; chmod +x "$root/usr/sbin/$t"; done
+    echo lib > "$root/usr/lib64/libext2fs.so.2.4"; ln -s libext2fs.so.2.4 "$root/usr/lib64/libext2fs.so.2"
+    echo lib > "$root/usr/lib64/libcom_err.so.2.1"
+    echo other > "$root/usr/lib64/libssl.so.3"
+    sed "s|/usr/lib/wootc/99wootc-boot|$src|g" "$REPO_ROOT/payload/deployer/phase2-overlay.sh" > "$T/overlay.sh"
+    run bash -c "log() { echo \"LOG: \$*\"; }; err() { echo \"ERR: \$*\" >&2; }; DEPLOY_ROOT='$root'; source '$T/overlay.sh'; stage_wootc_overlay '$T/ovl'"
+    [ "$status" -eq 0 ]
+    tools="$T/ovl/usr/lib/wootc/graduate-tools"
+    [ -x "$tools/tune2fs" ] && [ -x "$tools/e2fsck" ]
+    [ -f "$tools/lib/libext2fs.so.2.4" ] && [ -L "$tools/lib/libext2fs.so.2" ] && [ -f "$tools/lib/libcom_err.so.2.1" ]
+    [ ! -e "$tools/lib/libssl.so.3" ]
+    # Nothing at a path of the base initrd.
+    [ ! -e "$T/ovl/usr/sbin" ] && [ ! -e "$T/ovl/usr/lib64" ]
+}
+
+@test "wootc-graduate looks for the staged tools first" {
+    grep -q 'graduateTools = "/usr/lib/wootc/graduate-tools"' "$REPO_ROOT/payload/graduate/main.go"
+    grep -q 'LD_LIBRARY_PATH=' "$REPO_ROOT/payload/graduate/main.go"
+}

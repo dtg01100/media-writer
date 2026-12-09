@@ -35,6 +35,8 @@ const (
 	stateCopying   = "copying"
 	stateFailed    = "failed"
 	stateGraduated = "graduated"
+	// stateRefused: a checked request that wrote nothing to the partitions.
+	stateRefused = "refused"
 )
 
 type graduationRecord struct {
@@ -43,6 +45,7 @@ type graduationRecord struct {
 	BootPartitionGUID string `json:"bootPartitionGuid"`
 	RootPartitionGUID string `json:"rootPartitionGuid"`
 	Filesystem        string `json:"filesystem"`
+	BootFilesystem    string `json:"bootFilesystem,omitempty"`
 	SourceBootUUID    string `json:"sourceBootUuid"`
 	SourceRootUUID    string `json:"sourceRootUuid"`
 	NativeBootUUID    string `json:"nativeBootUuid"`
@@ -130,21 +133,28 @@ func readRecord(path string) (*graduationRecord, error) {
 		return nil, fmt.Errorf("%s has an invalid identity", graduationRecordName)
 	}
 	switch r.State {
-	case stateCopying, stateFailed, stateGraduated:
+	case stateCopying, stateFailed, stateGraduated, stateRefused:
 	default:
 		return nil, fmt.Errorf("%s has an unknown state %q", graduationRecordName, r.State)
 	}
 	return &r, nil
 }
 
-// writeRecord replaces the record atomically and durably: a temporary file
-// in the same directory, fsync, rename, then fsync of the directory.
-func writeRecord(path string, r graduationRecord) error {
+// writeRecord replaces the record atomically and durably through write
+// (protectedWrite on the Windows volume).
+func writeRecord(write func(string, []byte) error, path string, r graduationRecord) error {
 	r.SchemaVersion = 1
 	data, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
+	return write(path, data)
+}
+
+// plainWrite is the atomic write without a Windows descriptor: a temporary
+// file in the same directory, fsync, rename, then fsync of the directory.
+// The tests use it; on the Windows volume protectedWrite is used instead.
+func plainWrite(path string, data []byte) error {
 	tmp := path + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -165,7 +175,7 @@ func writeRecord(path string, r graduationRecord) error {
 		return err
 	}
 	if d, err := os.Open(filepath.Dir(path)); err == nil {
-		_ = d.Sync() // ntfs3 may refuse a directory fsync; the file itself is synced
+		_ = d.Sync()
 		d.Close()
 	}
 	return nil

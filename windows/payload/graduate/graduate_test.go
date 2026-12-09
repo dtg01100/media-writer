@@ -19,6 +19,7 @@ func mustRun(t *testing.T, fx *fixture) {
 func expectRefusal(t *testing.T, fx *fixture, want string) {
 	t.Helper()
 	before := map[string][]byte{"vda2": fx.read("vda2"), "vda3": fx.read("vda3")}
+	prev, _ := readRecord(filepath.Join(fx.dir, graduationRecordName))
 	err := fx.env.run()
 	var r refusal
 	if !errors.As(err, &r) {
@@ -32,8 +33,12 @@ func expectRefusal(t *testing.T, fx *fixture, want string) {
 			t.Fatalf("a refusal wrote to %s", name)
 		}
 	}
-	if rec, _ := readRecord(filepath.Join(fx.dir, graduationRecordName)); rec != nil && rec.State == stateGraduated {
-		t.Fatal("a refusal recorded a graduation")
+	wantState := stateRefused
+	if prev != nil && (prev.State == stateFailed || prev.State == stateCopying) {
+		wantState = stateFailed
+	}
+	if rec, _ := readRecord(filepath.Join(fx.dir, graduationRecordName)); rec != nil && rec.State != wantState {
+		t.Fatalf("record state %q, want %q", rec.State, wantState)
 	}
 	for _, c := range fx.tools.calls {
 		if strings.HasPrefix(c, "uuid ") || strings.HasPrefix(c, "mount ") {
@@ -178,18 +183,49 @@ func TestBlkidSignatureOnlyToleratesTheRecordedFilesystem(t *testing.T) {
 	// so a record must not make an arbitrary blkid signature ours.
 	fx := newFixture(t)
 	fx.tools.sigType = "LVM2_member"
-	plan := graduationRecord{State: stateCopying, BootPartitionGUID: bootGUID, RootPartitionGUID: rootGUID,
+	plan := graduationRecord{State: stateFailed, BootPartitionGUID: bootGUID, RootPartitionGUID: rootGUID,
 		Filesystem: "xfs", SourceBootUUID: srcBootFS, SourceRootUUID: srcRootFS,
 		NativeBootUUID: "0b0b0b0b-9999-4999-8999-999999999999", NativeRootUUID: "0f0f0f0f-9999-4999-8999-999999999999"}
-	if err := writeRecord(filepath.Join(fx.dir, graduationRecordName), plan); err != nil {
+	if err := writeRecord(plainWrite, filepath.Join(fx.dir, graduationRecordName), plan); err != nil {
 		t.Fatal(err)
 	}
 	expectRefusal(t, fx, "holds a LVM2_member signature")
 
-	// The recorded filesystem of this program's own earlier copy is tolerated.
+	// Even when a prior record says copying, recoverInterrupted must not wipe
+	// a partition carrying a foreign blkid signature.
+	fxCopying := newFixture(t)
+	fxCopying.tools.sigType = "LVM2_member"
+	copyingPlan := plan
+	copyingPlan.State = stateCopying
+	if err := writeRecord(plainWrite, filepath.Join(fxCopying.dir, graduationRecordName), copyingPlan); err != nil {
+		t.Fatal(err)
+	}
+	beforeBoot, beforeRoot := fxCopying.read("vda2"), fxCopying.read("vda3")
+	if err := fxCopying.env.run(); err == nil || !strings.Contains(err.Error(), "holds a LVM2_member signature") {
+		t.Fatalf("copying record with foreign signature: %v", err)
+	}
+	if !bytes.Equal(beforeBoot, fxCopying.read("vda2")) || !bytes.Equal(beforeRoot, fxCopying.read("vda3")) {
+		t.Fatal("refusal with copying record wiped a foreign partition")
+	}
+
+	// A refused record wrote nothing, so it does not tolerate any blkid signature.
+	fxRefused := newFixture(t)
+	fxRefused.tools.sigType = "xfs"
+	refusedPlan := plan
+	refusedPlan.State = stateRefused
+	if err := writeRecord(plainWrite, filepath.Join(fxRefused.dir, graduationRecordName), refusedPlan); err != nil {
+		t.Fatal(err)
+	}
+	expectRefusal(t, fxRefused, "holds a xfs signature")
+
+	// The recorded filesystem of this program's own earlier copy is tolerated,
+	// including per-partition BootFilesystem vs Filesystem.
 	fx2 := newFixture(t)
-	fx2.tools.sigType = "xfs"
-	if err := writeRecord(filepath.Join(fx2.dir, graduationRecordName), plan); err != nil {
+	writeFile(t, fx2.dev("loop0p2"), ext4Image(t, srcBootFS, mib, 0xb0))
+	fx2.tools.sigTypes = map[string]string{fx2.dev("vda2"): "ext4", fx2.dev("vda3"): "xfs"}
+	mixedPlan := copyingPlan
+	mixedPlan.BootFilesystem = "ext4"
+	if err := writeRecord(plainWrite, filepath.Join(fx2.dir, graduationRecordName), mixedPlan); err != nil {
 		t.Fatal(err)
 	}
 	mustRun(t, fx2)
@@ -206,7 +242,7 @@ func TestResumeOverwritesOnlyOurOwnRecordedPartialCopy(t *testing.T) {
 	plan := graduationRecord{State: stateCopying, BootPartitionGUID: bootGUID, RootPartitionGUID: rootGUID,
 		Filesystem: "xfs", SourceBootUUID: srcBootFS, SourceRootUUID: srcRootFS,
 		NativeBootUUID: "0b0b0b0b-9999-4999-8999-999999999999", NativeRootUUID: "0f0f0f0f-9999-4999-8999-999999999999"}
-	if err := writeRecord(filepath.Join(fx.dir, graduationRecordName), plan); err != nil {
+	if err := writeRecord(plainWrite, filepath.Join(fx.dir, graduationRecordName), plan); err != nil {
 		t.Fatal(err)
 	}
 	mustRun(t, fx)
@@ -222,7 +258,7 @@ func TestInterruptedCopyIsClearedOnTheNextPhase2Boot(t *testing.T) {
 	plan := graduationRecord{State: stateCopying, BootPartitionGUID: bootGUID, RootPartitionGUID: rootGUID,
 		Filesystem: "xfs", SourceBootUUID: srcBootFS, SourceRootUUID: srcRootFS,
 		NativeBootUUID: "0b0b0b0b-9999-4999-8999-999999999999", NativeRootUUID: "0f0f0f0f-9999-4999-8999-999999999999"}
-	writeRecord(filepath.Join(fx.dir, graduationRecordName), plan)
+	writeRecord(plainWrite, filepath.Join(fx.dir, graduationRecordName), plan)
 	fx.env.Cmdline = strings.Replace(fx.env.Cmdline, " wootc.graduate="+bootGUID+","+rootGUID, "", 1)
 	mustRun(t, fx)
 	if sig := probeFS(bytes.NewReader(fx.read("vda3"))); sig.Type != "" {
@@ -282,5 +318,112 @@ func TestVerificationReadsTheCopyBack(t *testing.T) {
 	}
 	if fx.record().State != stateFailed {
 		t.Fatal("a failed verification was not recorded")
+	}
+}
+
+// Run 47502546559 (yellowfin): ext4 /boot and xfs root. Each copy keeps its
+// type, and each gets its UUID from the tool of its type.
+func TestGraduationCopiesAMixedExt4BootAndXfsRoot(t *testing.T) {
+	fx := newFixture(t)
+	writeFile(t, fx.dev("loop0p2"), ext4Image(t, srcBootFS, mib, 0xb0))
+	mustRun(t, fx)
+	rec := fx.record()
+	if rec.State != stateGraduated || rec.BootFilesystem != "ext4" || rec.Filesystem != "xfs" {
+		t.Fatalf("record %+v", rec)
+	}
+	boot := probeFS(bytes.NewReader(fx.read("vda2")))
+	if boot.Type != "ext4" || boot.UUID != rec.NativeBootUUID {
+		t.Fatalf("the /boot copy is %+v", boot)
+	}
+	if root := probeFS(bytes.NewReader(fx.read("vda3"))); root.Type != "xfs" || root.UUID != rec.NativeRootUUID {
+		t.Fatalf("the root copy is %+v", root)
+	}
+}
+
+func TestMissingUUIDToolRefusesBeforeAnyWrite(t *testing.T) {
+	fx := newFixture(t)
+	writeFile(t, fx.dev("loop0p2"), ext4Image(t, srcBootFS, mib, 0xb0))
+	fx.tools.missing = map[string]bool{"ext4": true}
+	expectRefusal(t, fx, "cannot give a ext4 copy a new UUID")
+}
+
+// A refusal leaves its reason in the record, for Windows and the E2E.
+func TestRefusalIsRecordedWithItsReason(t *testing.T) {
+	fx := newFixture(t)
+	writeFile(t, fx.dev("vda3"), xfsImage(t, "12345678-1234-4234-8234-123456789abc", 4*mib, 0))
+	if err := fx.env.run(); err == nil {
+		t.Fatal("not refused")
+	}
+	rec := fx.record()
+	if rec == nil || rec.State != stateRefused || !strings.Contains(rec.Reason, "not empty") ||
+		rec.BootPartitionGUID != bootGUID || rec.RootPartitionGUID != rootGUID {
+		t.Fatalf("record %+v", rec)
+	}
+	// A refused record proves nothing was written: it never lets a later
+	// attempt overwrite a partition it did not write.
+	if err := fx.env.run(); err == nil {
+		t.Fatal("a refused record allowed an overwrite")
+	}
+}
+
+// A refusal while a copy is recorded as interrupted clears that copy first:
+// it may carry the UUID of the Phase 2 root.
+func TestRefusalOverAnInterruptedCopyClearsIt(t *testing.T) {
+	fx := newFixture(t)
+	writeFile(t, fx.dev("vda3"), xfsImage(t, srcRootFS, 4*mib, 0xc0))
+	plan := graduationRecord{State: stateCopying, BootPartitionGUID: bootGUID, RootPartitionGUID: rootGUID,
+		Filesystem: "xfs", SourceBootUUID: srcBootFS, SourceRootUUID: srcRootFS,
+		NativeBootUUID: "0b0b0b0b-9999-4999-8999-999999999999", NativeRootUUID: "0f0f0f0f-9999-4999-8999-999999999999"}
+	writeRecord(plainWrite, filepath.Join(fx.dir, graduationRecordName), plan)
+	writeFile(t, fx.dev("loop0p3"), xfsImage(t, srcRootFS, 5*mib, 0xc0)) // now too large: refused
+	if err := fx.env.run(); err == nil {
+		t.Fatal("not refused")
+	}
+	if sig := probeFS(bytes.NewReader(fx.read("vda3"))); sig.Type != "" {
+		t.Fatalf("the interrupted copy is still recognisable: %+v", sig)
+	}
+	if rec := fx.record(); rec.State != stateFailed {
+		t.Fatalf("state %s", rec.State)
+	}
+}
+
+// A refusal after an earlier failed copy updates the reason without turning
+// "failed" into "refused", so ours() still recognises leftover signatures on
+// the next attempt.
+func TestRefusalAfterFailedCopyKeepsFailedStateSoRetrySucceeds(t *testing.T) {
+	fx := newFixture(t)
+	fx.tools.failUUID = fx.dev("vda3")
+	if err := fx.env.run(); err == nil {
+		t.Fatal("a failed UUID change reported success")
+	}
+	failedRec := fx.record()
+	if failedRec == nil || failedRec.State != stateFailed {
+		t.Fatalf("record %+v", failedRec)
+	}
+
+	// Simulate a leftover mirror signature from the failed copy, followed by an
+	// unrelated refusal before any write.
+	fx.tools.failUUID = ""
+	fx.tools.calls = nil
+	fx.tools.sigTypes = map[string]string{fx.dev("vda3"): "xfs"}
+	origRoot := fx.read("loop0p3")
+	writeFile(t, fx.dev("loop0p3"), xfsImage(t, srcRootFS, 5*mib, 0xc0))
+	expectRefusal(t, fx, "does not fit")
+
+	afterRefusal := fx.record()
+	if afterRefusal == nil || afterRefusal.State != stateFailed || !strings.Contains(afterRefusal.Reason, "does not fit") {
+		t.Fatalf("record %+v", afterRefusal)
+	}
+	if afterRefusal.NativeBootUUID != failedRec.NativeBootUUID || afterRefusal.NativeRootUUID != failedRec.NativeRootUUID {
+		t.Fatalf("planned UUIDs lost: %+v vs %+v", afterRefusal, failedRec)
+	}
+
+	// Once the unrelated refusal clears, the retry still recognises the leftover
+	// signature as ours and finishes with the planned UUIDs.
+	writeFile(t, fx.dev("loop0p3"), origRoot)
+	mustRun(t, fx)
+	final := fx.record()
+	if final == nil || final.State != stateGraduated || final.NativeRootUUID != failedRec.NativeRootUUID {
+		t.Fatalf("retry after refusal did not graduate with planned UUIDs: %+v", final)
 	}
 }

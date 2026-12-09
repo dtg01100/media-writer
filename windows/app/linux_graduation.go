@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -51,6 +52,7 @@ type LinuxGraduationRecord struct {
 	BootPartitionGUID string `json:"bootPartitionGuid"`
 	RootPartitionGUID string `json:"rootPartitionGuid"`
 	Filesystem        string `json:"filesystem"`
+	BootFilesystem    string `json:"bootFilesystem,omitempty"`
 	SourceBootUUID    string `json:"sourceBootUuid"`
 	SourceRootUUID    string `json:"sourceRootUuid"`
 	NativeBootUUID    string `json:"nativeBootUuid"`
@@ -75,18 +77,21 @@ func decodeLinuxGraduationRecord(data []byte) (LinuxGraduationRecord, error) {
 		return r, fmt.Errorf("the record of the move to the Linux partitions has an invalid identity")
 	}
 	switch r.State {
-	case "copying", "failed", "graduated":
+	case "copying", "failed", "graduated", "refused":
 	default:
 		return r, fmt.Errorf("the record of the move to the Linux partitions has an unknown state")
 	}
 	return r, nil
 }
 
-// errLinuxInRoom is the refusal when the partitions hold the person's Linux.
-func errLinuxInRoom() error {
-	return fmt.Errorf("Linux now runs from the space set aside for it, so that space was not given back. " +
-		"To delete Linux and give the space back to drive C:, choose to remove Linux as well")
-}
+// ErrLinuxInRoom marks the refusal when the partitions hold the person's
+// Linux; `wootc.exe uninstall` exits with exitLinuxInRoom for it.
+var ErrLinuxInRoom = errors.New("Linux now runs from the space set aside for it, so that space was not given back. " +
+	"To delete Linux and give the space back to drive C:, choose to remove Linux as well")
+
+const exitLinuxInRoom = 3
+
+func errLinuxInRoom() error { return ErrLinuxInRoom }
 
 // linuxRoomGiveBackCheck decides whether uninstall may delete the partitions
 // of the room. record/readErr are the read of linux-graduation.json; armed
@@ -116,7 +121,7 @@ func linuxRoomGiveBackCheck(room LinuxRoomReceipt, record []byte, readErr error,
 	if r.State == "graduated" {
 		return errLinuxInRoom()
 	}
-	return nil // "copying" or "failed": the partitions hold no usable system
+	return nil // "copying", "failed" or "refused": the partitions hold no usable system
 }
 
 // linuxGraduationArgument is the value of wootc.graduate= for a room.

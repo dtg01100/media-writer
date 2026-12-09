@@ -53,6 +53,7 @@ stage_wootc_overlay() {
             "$ovl/usr/lib/systemd/system/wootc-graduate.service"
         ln -sf ../wootc-graduate.service \
             "$ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-graduate.service"
+        stage_graduate_tools "$ovl"
     else
         log "  [WARN] early-cpio: no wootc-graduate in the deployer; this Phase 2 cannot move to its own partitions"
     fi
@@ -73,6 +74,42 @@ stage_wootc_overlay() {
         "$ovl/usr/lib/dracut/hooks/pre-pivot/99-wootc-stage-shutdown.sh"
     install -D -m0755 /usr/lib/wootc/99wootc-boot/wootc-umount-host.sh \
         "$ovl/usr/lib/dracut/hooks/shutdown/50-wootc-umount-host.sh"
+}
+
+# stage_graduate_tools <ovl-dir>
+# wootc-graduate gives each copy a new filesystem UUID with the tool of its
+# filesystem. A target initrd often has e2fsck but no tune2fs (yellowfin has
+# an ext4 /boot, run 47502546559). Stage the TARGET's own e2fsprogs from the
+# deployment, with its libraries, under /usr/lib/wootc/graduate-tools, where
+# wootc-graduate looks first and runs them with LD_LIBRARY_PATH set to its
+# lib/. Nothing lands at a path of the base initrd, and the libraries come
+# from the same image as the initrd's libc (agent-lessons §8). Best-effort:
+# without them wootc-graduate refuses an ext4 copy before it writes.
+stage_graduate_tools() {
+    local ovl="$1" dir="$1/usr/lib/wootc/graduate-tools" tool d src lib staged=()
+    [[ -n "${DEPLOY_ROOT:-}" ]] || { log "  [WARN] early-cpio: no deployment root to take e2fsprogs from"; return 0; }
+    for tool in e2fsck tune2fs; do
+        src=""
+        for d in /usr/sbin /usr/bin /sbin /bin; do
+            [[ -x "$DEPLOY_ROOT$d/$tool" && ! -d "$DEPLOY_ROOT$d/$tool" ]] && { src="$DEPLOY_ROOT$d/$tool"; break; }
+        done
+        [[ -n "$src" ]] || continue
+        install -D -m0755 "$src" "$dir/$tool"
+        staged+=("$tool")
+    done
+    if (( ${#staged[@]} == 0 )); then
+        log "  [WARN] early-cpio: the deployment has no e2fsprogs; an ext4 /boot cannot move to its own partition"
+        return 0
+    fi
+    mkdir -p "$dir/lib"
+    while IFS= read -r lib; do
+        cp -a "$DEPLOY_ROOT$lib" "$dir/lib/" 2>/dev/null || true
+    done < <(find "$DEPLOY_ROOT/usr/lib64" "$DEPLOY_ROOT/lib64" "$DEPLOY_ROOT/usr/lib" "$DEPLOY_ROOT/lib" \
+                  "$DEPLOY_ROOT/usr/lib/x86_64-linux-gnu" "$DEPLOY_ROOT/usr/lib/aarch64-linux-gnu" \
+                  -maxdepth 1 \( -name 'libext2fs.so*' -o -name 'libcom_err.so*' -o -name 'libe2p.so*' \
+                  -o -name 'libss.so*' -o -name 'libuuid.so*' -o -name 'libblkid.so*' \) \
+                  2>/dev/null | sed "s|^$DEPLOY_ROOT||")
+    log "  early-cpio: staged the TARGET's own ${staged[*]} for wootc-graduate"
 }
 
 # stage_ntfs3g_closure <ovl-dir>

@@ -39,3 +39,25 @@ func openExclusive(path string, flag int) (*os.File, error) {
 func mountFS(dev, fsType, dir string) error { return syscall.Mount(dev, dir, fsType, 0, "") }
 
 func unmountFS(dir string) error { return syscall.Unmount(dir, 0) }
+
+type sysXattrs struct{}
+
+func (sysXattrs) Get(path, name string) ([]byte, error) {
+	n, err := syscall.Getxattr(path, name, nil)
+	if err != nil {
+		return nil, err
+	}
+	if n <= 0 || n > 65536 {
+		return nil, syscall.ERANGE
+	}
+	b := make([]byte, n)
+	n, err = syscall.Getxattr(path, name, b)
+	if err != nil {
+		return nil, err
+	}
+	return b[:n], nil
+}
+
+func (sysXattrs) Set(path, name string, value []byte) error {
+	return syscall.Setxattr(path, name, value, 0)
+}

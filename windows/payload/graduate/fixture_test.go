@@ -98,6 +98,15 @@ func xfsImage(t *testing.T, uuid string, size int, fill byte) []byte {
 	return b
 }
 
+// ext4Image is an ext4 superblock with a UUID, the rest filled.
+func ext4Image(t *testing.T, uuid string, size int, fill byte) []byte {
+	b := bytes.Repeat([]byte{fill}, size)
+	copy(b, make([]byte, 4096))
+	b[1024+56], b[1024+57] = 0x53, 0xef
+	copy(b[1024+104:], uuidBytes(t, uuid))
+	return b
+}
+
 func vfatImage(size int) []byte {
 	b := make([]byte, size)
 	copy(b[82:], "FAT32   ")
@@ -113,8 +122,17 @@ type fakeTools struct {
 	mounted  map[string]string            // dir -> device
 	files    map[string]map[string]string // device -> files after the last unmount
 	failUUID string
-	sigType  string // what SignatureType reports for every device
+	sigType  string            // what SignatureType reports for every device
+	sigTypes map[string]string // per-device SignatureType override
+	missing  map[string]bool   // filesystem types without a UUID tool
 	calls    []string
+}
+
+func (f *fakeTools) CanSetUUID(fsType string) error {
+	if f.missing[fsType] {
+		return os.ErrNotExist
+	}
+	return nil
 }
 
 func (f *fakeTools) SetUUID(fsType, dev, uuid string) error {
@@ -127,7 +145,14 @@ func (f *fakeTools) SetUUID(fsType, dev, uuid string) error {
 		return err
 	}
 	defer h.Close()
-	_, err = h.WriteAt(uuidBytes(f.t, uuid), 32)
+	off := int64(32) // xfs
+	switch fsType {
+	case "ext4":
+		off = 1024 + 104
+	case "btrfs":
+		off = 65536 + 32
+	}
+	_, err = h.WriteAt(uuidBytes(f.t, uuid), off)
 	return err
 }
 
@@ -162,9 +187,14 @@ func (f *fakeTools) Unmount(dir string) error {
 	return nil
 }
 
-func (f *fakeTools) Settle()                         {}
-func (f *fakeTools) Retrigger(string)                {}
-func (f *fakeTools) SignatureType(dev string) string { return f.sigType }
+func (f *fakeTools) Settle()          {}
+func (f *fakeTools) Retrigger(string) {}
+func (f *fakeTools) SignatureType(dev string) string {
+	if v, ok := f.sigTypes[dev]; ok {
+		return v
+	}
+	return f.sigType
+}
 
 type fixture struct {
 	t     *testing.T
@@ -270,6 +300,7 @@ func newFixture(t *testing.T) *fixture {
 		WorkDir:    filepath.Join(fx.root, "work"),
 		Tools:      fx.tools,
 		Log:        func(s string) { fx.logs = append(fx.logs, s) },
+		Write:      plainWrite,
 	}
 	return fx
 }

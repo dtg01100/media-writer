@@ -118,7 +118,8 @@ Windows stays, and `root.disk` stays on its drive.
 
 Stage 3 moves Linux from `root.disk` into the two partitions of stage 1. The
 decision is in media-writer#35: copy the current system, block for block. The
-first supported system is ostree on xfs. The move refuses composefs (no `/boot`).
+first supported system is ostree with an xfs root. Its `/boot` is xfs or ext4.
+The move refuses composefs (no `/boot`).
 
 - `wootc.exe graduate` arms the move. It checks the room, writes
   `wootc_graduate=<boot>,<root>` into `EFI\wootc\grubenv` and arms the one-time
@@ -134,7 +135,14 @@ first supported system is ostree on xfs. The move refuses composefs (no `/boot`)
   reads both back and compares them. It updates the fstab and the boot
   entries of the copy. Then it gives each copy a new UUID. The record is
   `\wootc\install\linux-graduation.json`, with the state `copying`,
-  "failed" or "graduated". The log is `linux-graduation.log`.
+  "failed", "graduated" or `refused`. The log is `linux-graduation.log`.
+- Each copy keeps the filesystem of its source. Yellowfin has an ext4 `/boot`
+  and an xfs root. For ext4, the Phase 2 overlay brings the e2fsprogs of the
+  image. A missing UUID tool stops the move before it writes.
+- Each file of the move in `\wootc\install` gets the security descriptor of
+  `state.json`, which Windows made. Without it, Windows refuses the whole
+  folder (run 47502546559).
+- A refusal also goes into the record, with the state `refused` and the reason.
 - After a power loss, the record stays at `copying`. The next Phase 2
   boot clears the partial copy before it mounts root.
 - `wootc-esp-sync` adds a native entry (`EFI/wootc/native-*`, root on the
@@ -142,9 +150,9 @@ first supported system is ostree on xfs. The move refuses composefs (no `/boot`)
   2 entry and Windows stay on the menu. Windows Boot Manager stays the firmware
   default.
 - A native boot mounts the Windows volume only, for the User Data Bridge.
-- Uninstall with `-remove-partition` refuses while the record says
-  "graduated". `-remove-linux` is the explicit choice to delete Linux with the
-  space. The give-back then accepts a root that grew after graduation. Run
+- Uninstall with `-remove-partition` refuses with exit code 3 while the record
+  says "graduated". `-remove-linux` is the explicit choice to delete Linux with
+  the space. The give-back then accepts a root that grew after graduation. Run
   47532598187 did not record the program that made the growth. The evidence
   supports `bootc-generic-growpart` as the most likely cause, but does not
   prove it. This applies only to a room recorded as graduated; `/boot` keeps

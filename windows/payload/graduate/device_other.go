@@ -19,3 +19,8 @@ func openExclusive(path string, flag int) (*os.File, error) { return os.OpenFile
 func mountFS(dev, fsType, dir string) error { return os.ErrInvalid }
 
 func unmountFS(dir string) error { return os.ErrInvalid }
+
+type sysXattrs struct{}
+
+func (sysXattrs) Get(string, string) ([]byte, error) { return nil, os.ErrInvalid }
+func (sysXattrs) Set(string, string, []byte) error   { return os.ErrInvalid }

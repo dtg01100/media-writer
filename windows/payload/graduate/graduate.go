@@ -40,6 +40,8 @@ import (
 // same UUID.
 
 type tools interface {
+	// CanSetUUID says before any write whether SetUUID has its tool.
+	CanSetUUID(fsType string) error
 	SetUUID(fsType, dev, uuid string) error
 	Mount(dev, fsType, dir string) error
 	Unmount(dir string) error
@@ -60,6 +62,9 @@ type env struct {
 	WorkDir    string // mount points for the fix-ups
 	Tools      tools
 	Log        func(string)
+	// Write writes a file under \wootc\install atomically, with a Windows
+	// security descriptor the Windows app trusts (ntfs_write.go).
+	Write func(path string, data []byte) error
 }
 
 type device struct {
@@ -128,7 +133,48 @@ func (e *env) run() error {
 	if !armed {
 		return e.recoverInterrupted(dir)
 	}
-	return e.graduate(dir, arg)
+	err = e.graduate(dir, arg)
+	var r refusal
+	if errors.As(err, &r) {
+		e.recordRefusal(dir, r)
+	}
+	return err
+}
+
+// recordRefusal leaves the reason in the record, so Windows and the person
+// can read why nothing happened. It never replaces a record of a copy: an
+// interrupted copy is cleared first (it may carry the UUID of the Phase 2
+// root), and a graduated or unreadable record stays as it is.
+func (e *env) recordRefusal(dir string, r refusal) {
+	recordPath := filepath.Join(dir, graduationRecordName)
+	rec, err := readRecord(recordPath)
+	if err != nil {
+		return
+	}
+	if rec != nil && rec.State == stateCopying {
+		if err := e.recoverInterrupted(dir); err != nil {
+			e.logf("could not clear the interrupted copy: %v", err)
+		}
+		return
+	}
+	if rec != nil && rec.State == stateGraduated {
+		return
+	}
+	receipt, err := readRoomReceipt(filepath.Join(dir, roomReceiptName))
+	if err != nil {
+		return
+	}
+	out := graduationRecord{State: stateRefused, BootPartitionGUID: receipt.BootPartitionGUID,
+		RootPartitionGUID: receipt.RootPartitionGUID, Reason: r.msg}
+	if rec != nil && rec.State == stateFailed {
+		// Keep the failed state and planned UUIDs of an earlier copy, so ours()
+		// still recognises any leftover signature on a later retry.
+		out = *rec
+		out.Reason = r.msg
+	}
+	if err := writeRecord(e.Write, recordPath, out); err != nil {
+		e.logf("could not record the refusal: %v", err)
+	}
 }
 
 func (e *env) readSysfs(name, file string) (string, error) {
@@ -304,18 +350,20 @@ func (e *env) targets(r roomReceipt) (boot, root device, err error) {
 
 // ours reports whether a target's content may be overwritten: no signature,
 // or a signature that an earlier recorded run of this program left there.
-func (e *env) ours(t device, rec *graduationRecord, allowed ...string) error {
+func (e *env) ours(t device, rec *graduationRecord, recordedFS string, allowed ...string) error {
+	// Only a record of a copy that started proves earlier bytes are ours.
+	wrote := rec != nil && (rec.State == stateCopying || rec.State == stateFailed)
 	if t.Sig.Type == "" {
 		// A record does not make any blkid signature ours: probeFS does not
 		// know types such as LVM2_member or BitLocker, so only the recorded
 		// filesystem of this program's own earlier copy (e.g. a btrfs mirror
 		// superblock neutralise left behind) is tolerated.
-		if other := e.Tools.SignatureType(t.Path); other != "" && (rec == nil || other != rec.Filesystem) {
+		if other := e.Tools.SignatureType(t.Path); other != "" && (!wrote || other != recordedFS) {
 			return refuse("%s is not empty: it holds a %s signature", t.Path, other)
 		}
 		return nil
 	}
-	if rec != nil && rec.State != stateGraduated {
+	if wrote {
 		for _, u := range allowed {
 			if u != "" && t.Sig.UUID == u {
 				return nil
@@ -354,8 +402,12 @@ func (e *env) graduate(dir, arg string) error {
 	if err != nil {
 		return err
 	}
-	if srcBoot.Sig.Type != srcRoot.Sig.Type {
-		return refuse("/boot is %s and root is %s; one filesystem type is supported", srcBoot.Sig.Type, srcRoot.Sig.Type)
+	// Each copy keeps the filesystem type of its source (yellowfin: ext4
+	// /boot, xfs root). Its UUID tool must be there before any write.
+	for _, fsType := range []string{srcBoot.Sig.Type, srcRoot.Sig.Type} {
+		if err := e.Tools.CanSetUUID(fsType); err != nil {
+			return refuse("cannot give a %s copy a new UUID in this initramfs: %v", fsType, err)
+		}
 	}
 	tBoot, tRoot, err := e.targets(receipt)
 	if err != nil {
@@ -366,19 +418,23 @@ func (e *env) graduate(dir, arg string) error {
 	}
 	plan := graduationRecord{
 		State: stateCopying, BootPartitionGUID: bootGUID, RootPartitionGUID: rootGUID,
-		Filesystem: srcRoot.Sig.Type, SourceBootUUID: srcBoot.Sig.UUID, SourceRootUUID: srcRoot.Sig.UUID,
+		Filesystem: srcRoot.Sig.Type, BootFilesystem: srcBoot.Sig.Type, SourceBootUUID: srcBoot.Sig.UUID, SourceRootUUID: srcRoot.Sig.UUID,
 	}
 	if rec != nil && rec.SourceBootUUID == plan.SourceBootUUID && rec.SourceRootUUID == plan.SourceRootUUID {
 		plan.NativeBootUUID, plan.NativeRootUUID = rec.NativeBootUUID, rec.NativeRootUUID
 	}
-	var prevBoot, prevRoot string
+	var prevBoot, prevRoot, prevBootFS, prevRootFS string
 	if rec != nil {
 		prevBoot, prevRoot = rec.NativeBootUUID, rec.NativeRootUUID
+		prevBootFS, prevRootFS = rec.BootFilesystem, rec.Filesystem
+		if prevBootFS == "" {
+			prevBootFS = rec.Filesystem
+		}
 	}
-	if err := e.ours(tBoot, rec, srcBoot.Sig.UUID, prevBoot); err != nil {
+	if err := e.ours(tBoot, rec, prevBootFS, srcBoot.Sig.UUID, prevBoot); err != nil {
 		return err
 	}
-	if err := e.ours(tRoot, rec, srcRoot.Sig.UUID, prevRoot); err != nil {
+	if err := e.ours(tRoot, rec, prevRootFS, srcRoot.Sig.UUID, prevRoot); err != nil {
 		return err
 	}
 	for _, u := range []*string{&plan.NativeBootUUID, &plan.NativeRootUUID} {
@@ -389,7 +445,7 @@ func (e *env) graduate(dir, arg string) error {
 		}
 	}
 	// From here on, bytes change on the partitions.
-	if err := writeRecord(recordPath, plan); err != nil {
+	if err := writeRecord(e.Write, recordPath, plan); err != nil {
 		return refuse("cannot record the start of the copy: %v", err)
 	}
 	fail := func(cause error) error {
@@ -400,7 +456,7 @@ func (e *env) graduate(dir, arg string) error {
 			}
 		}
 		plan.State, plan.Reason = stateFailed, cause.Error()
-		if err := writeRecord(recordPath, plan); err != nil {
+		if err := writeRecord(e.Write, recordPath, plan); err != nil {
 			e.logf("could not record the failure: %v", err)
 		}
 		e.Tools.Settle()
@@ -417,10 +473,11 @@ func (e *env) graduate(dir, arg string) error {
 		return fail(err)
 	}
 	for _, step := range []struct {
-		t    device
-		uuid string
-	}{{tBoot, plan.NativeBootUUID}, {tRoot, plan.NativeRootUUID}} {
-		if err := e.Tools.SetUUID(plan.Filesystem, step.t.Path, step.uuid); err != nil {
+		t      device
+		fsType string
+		uuid   string
+	}{{tBoot, plan.BootFilesystem, plan.NativeBootUUID}, {tRoot, plan.Filesystem, plan.NativeRootUUID}} {
+		if err := e.Tools.SetUUID(step.fsType, step.t.Path, step.uuid); err != nil {
 			return fail(fmt.Errorf("set the UUID of %s: %w", step.t.Path, err))
 		}
 		if sig, _, err := e.openProbe(step.t.Path); err != nil || sig.UUID != step.uuid {
@@ -428,7 +485,7 @@ func (e *env) graduate(dir, arg string) error {
 		}
 	}
 	plan.State, plan.Reason = stateGraduated, ""
-	if err := writeRecord(recordPath, plan); err != nil {
+	if err := writeRecord(e.Write, recordPath, plan); err != nil {
 		return fail(fmt.Errorf("record the graduation: %w", err))
 	}
 	e.logf("GRADUATED: /boot %s and root %s now hold this system; root.disk is unchanged", plan.NativeBootUUID, plan.NativeRootUUID)
@@ -475,13 +532,23 @@ func (e *env) recoverInterrupted(dir string) error {
 	if err != nil {
 		return err
 	}
+	bootFS := rec.BootFilesystem
+	if bootFS == "" {
+		bootFS = rec.Filesystem
+	}
+	if err := e.ours(tBoot, rec, bootFS, rec.SourceBootUUID, rec.NativeBootUUID); err != nil {
+		return err
+	}
+	if err := e.ours(tRoot, rec, rec.Filesystem, rec.SourceRootUUID, rec.NativeRootUUID); err != nil {
+		return err
+	}
 	for _, t := range []device{tBoot, tRoot} {
 		if err := neutralise(t.Path); err != nil {
 			return fmt.Errorf("clear %s: %w", t.Path, err)
 		}
 	}
 	rec.State, rec.Reason = stateFailed, "interrupted; the partial copy was cleared"
-	if err := writeRecord(recordPath, *rec); err != nil {
+	if err := writeRecord(e.Write, recordPath, *rec); err != nil {
 		return err
 	}
 	e.Tools.Settle()

@@ -53,8 +53,8 @@ setup() {
     # The module is a library: sourcing it defines functions and runs nothing.
     run env -i PATH=/nonexistent "$(type -P bash)" -c "set -euo pipefail; source '$PHASE2_OVERLAY'; declare -F"
     [ "$status" -eq 0 ]
-    [ "${#lines[@]}" -eq 4 ]
-    for fn in stage_wootc_overlay stage_ntfs3g_closure stage_qemu_ga_into_target build_phase2_initrd; do
+    [ "${#lines[@]}" -eq 5 ]
+    for fn in stage_wootc_overlay stage_graduate_tools stage_ntfs3g_closure stage_qemu_ga_into_target build_phase2_initrd; do
         printf '%s\n' "${lines[@]}" | grep -qx "declare -f $fn"
     done
 }
