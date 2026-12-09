@@ -144,9 +144,10 @@ first supported system is ostree on xfs. The move refuses composefs (no `/boot`)
 - A native boot mounts the Windows volume only, for the User Data Bridge.
 - Uninstall with `-remove-partition` refuses while the record says
   "graduated". `-remove-linux` is the explicit choice to delete Linux with the
-  space. The give-back then accepts a root that grew after graduation (run
-  47532598187: `bootc-generic-growpart` grew it into the room's slack), but
-  only for a room recorded as graduated; `/boot` keeps its exact size.
+  space. The give-back then accepts a root that grew after graduation. Run
+  47532598187 showed that `bootc-generic-growpart` grew it into the room's
+  slack. This applies only to a room recorded as graduated; `/boot` keeps its
+  exact size.
 - Status: unproven. The Go tests run the copy and every refusal on files. The
   bats and Python tests run the boot and menu parts. No
   `windows-e2e` cell has run it.
