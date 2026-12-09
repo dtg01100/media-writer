@@ -90,11 +90,7 @@ func noteLinuxRoomGraduated(room LinuxRoomReceipt) error {
 // linuxRoomGrowthAllowed: only a room recorded as graduated may have a
 // root larger than its receipt. Any doubt keeps the exact check.
 func linuxRoomGrowthAllowed(room LinuxRoomReceipt) bool {
-	path, err := linuxRoomReceiptPath(false)
-	if err != nil {
-		return false
-	}
-	return verifyLinuxRoomMarker(room, linuxGraduatedMark) == nil && path != ""
+	return verifyLinuxRoomMarker(room, linuxGraduatedMark) == nil
 }
 
 // linuxRunsFromRoom is for the uninstall facts shown to the person.
