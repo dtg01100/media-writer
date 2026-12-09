@@ -65,8 +65,9 @@ Before you start:
 
 Steps:
 
-1. Open `Bluefin-Media-Writer-Windows-x64.msi`. It is not code-signed yet. If Windows shows
-   "Windows protected your PC", select **More info**, then **Run anyway**.
+1. Before you run `Bluefin-Media-Writer-Windows-x64.msi`, check it against the
+   SHA-256 checksum on the Releases page. It is not code-signed yet. If Windows
+   shows "Windows protected your PC", select **More info**, then **Run anyway**.
 2. Select **Yes** when Windows asks to allow changes. The installer needs
    administrator rights.
 3. Choose an image, type a password, and restart when the installer asks.
