@@ -444,7 +444,9 @@ pub fn plan_etc(states: &[EtcPathState]) -> EtcCrossFamilyPlan {
 /// merge: target defaults are copied, source-vendor-only paths are removed,
 /// displaced user values become `.rebase-old` sidecars, carried paths are
 /// restored from live `/etc`, and identity databases are union-merged
-/// target-first (with password databases remaining source-first).
+/// target-first (with password databases remaining source-first). An
+/// account or group only the target has, on a person's id (1000-65533) a
+/// source account already holds, is left out so the person keeps that id.
 pub fn apply_staged_etc_policy(
     source_default_dir: &Path,
     current_dir: &Path,
@@ -477,14 +479,24 @@ pub fn apply_staged_etc_policy(
         write_entry(current_dir, rel_path, staged_etc_dir, rel_path)
             .with_context(|| format!("failed to preserve carried path /etc/{rel_path}"))?;
     }
+    let displaced = crate::mergetc::displaced_target_accounts(current_dir, target_default_dir);
+    if !displaced.is_empty() {
+        let mut names: Vec<&str> = displaced.iter().map(String::as_str).collect();
+        names.sort_unstable();
+        println!(
+            "[phase4] left out the image's own account(s) on ids this system's people hold: {}",
+            names.join(", ")
+        );
+    }
     for rel_path in &etc_plan.identity {
         let current = crate::mergetc::read_file_at(current_dir, rel_path);
         let target = crate::mergetc::read_file_at(target_default_dir, rel_path);
-        let Some(merged) = crate::mergetc::merge_identity_db(
+        let Some(merged) = crate::mergetc::merge_identity_db_displacing(
             rel_path,
             current.as_deref(),
             target.as_deref(),
             crate::mergetc::IdentityMergePolicy::TargetFirst,
+            &displaced,
         ) else {
             continue;
         };
