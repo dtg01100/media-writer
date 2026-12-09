@@ -83,6 +83,7 @@ for d in "$ESP_DEV" "$BOOTSTRAP_DEV" "$TARGET_DEV"; do
 done
 
 partuuid() { blkid -s PARTUUID -o value "$1"; }
+BASIC_DATA="EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"
 ESP_UUID=$(partuuid "$ESP_DEV")
 BOOTSTRAP_UUID=$(partuuid "$BOOTSTRAP_DEV")
 TARGET_UUID=$(partuuid "$TARGET_DEV")
@@ -356,6 +357,81 @@ jq '(.partitions[] | select(.role=="target") | .uuid) = null' \
 rm -f "$WORK/recipe-captured.json"
 r=$(run_agent "$WORK/stub-null-uuid.json")
 check_exit "exit code (null PARTUUID)" 1 "$r"
+
+# ── 3. Intel Mac layout (D6): set the ESP and Linux types from basic data ───
+# diskutil cannot write a Linux or an ESP type, so the Intel app makes TUNAESP
+# (FAT32) and a root placeholder (TUNAROOT) as basic data, beside the moving
+# box (TUNABOX, exFAT, also basic data). The x86_64 bootstrap sets the real
+# types before verify_target. This disk has the Intel shape:
+#   1 EFI (Apple's own ESP)  2 APFS (macOS)  3 TUNAESP  4 TUNABOX  5 TUNAROOT
+echo
+echo "==> intel-mac: sets the ESP and Linux types on TUNAESP and TUNAROOT only"
+if ! command -v mkfs.vfat >/dev/null 2>&1; then
+	echo "  SKIP mkfs.vfat not installed (dosfstools)"
+else
+	truncate -s 160M "$WORK/mac.img"
+	sgdisk --clear \
+		--new=1:0:+16M --typecode=1:EF00 --change-name=1:"EFI System Partition" \
+		--new=2:0:+32M --typecode=2:7C3457EF-0000-11AA-AA11-00306543ECAC --change-name=2:"Macintosh HD" \
+		--new=3:0:+40M --typecode=3:"$BASIC_DATA" --change-name=3:"TUNAESP" \
+		--new=4:0:+24M --typecode=4:"$BASIC_DATA" --change-name=4:"TUNABOX" \
+		--new=5:0:0    --typecode=5:"$BASIC_DATA" --change-name=5:"TUNAROOT" \
+		"$WORK/mac.img" >/dev/null
+	MLOOP=$(losetup --find --show -P "$WORK/mac.img")
+	udevadm settle 2>/dev/null || sleep 1
+	mkfs.vfat -F 32 -n TUNAESP "${MLOOP}p3" >/dev/null
+	mkfs.vfat -n TUNABOX "${MLOOP}p4" >/dev/null
+	mkfs.vfat -F 32 -n TUNAROOT "${MLOOP}p5" >/dev/null
+	for n in 1 2 3 4 5; do ln -sf "${MLOOP}p$n" "$PU/$(partuuid "${MLOOP}p$n")"; done
+	cat >"$WORK/stub-intel.json" <<EOF
+{"partitions": [
+  {"name": "TUNAESP", "role": "esp", "uuid": "$(partuuid "${MLOOP}p3")"},
+  {"name": "TUNABOX", "role": "box", "uuid": "$(partuuid "${MLOOP}p4")"},
+  {"name": "TUNAROOT", "role": "target", "uuid": "$(partuuid "${MLOOP}p5")"}
+ ]}
+EOF
+	typeof() { sgdisk --info="$1" "$WORK/mac.img" | awk -F': ' '/^Partition GUID code/ {print $2}' | cut -d' ' -f1; }
+
+	# A swapped PARTUUID that points the target at the box must change
+	# nothing: the box holds the export.
+	jq --arg u "$(partuuid "${MLOOP}p4")" '(.partitions[] | select(.role=="target") | .uuid) = $u' \
+		"$WORK/stub-intel.json" >"$WORK/stub-intel-box.json"
+	rm -f "$WORK/recipe-captured.json"
+	r=$(run_agent "$WORK/stub-intel-box.json" BOOTSAHI_PLATFORM=intel-mac)
+	check_exit "exit code (intel-mac, target PARTUUID is the box)" 1 "$r"
+	check "box keeps the basic data type" "$BASIC_DATA" "$(typeof 4)"
+	check "TUNAESP keeps basic data after the refused run (box)" "$BASIC_DATA" "$(typeof 3)"
+	check "no recipe generated when the target is the box" "" "$(ls "$WORK/recipe-captured.json" 2>/dev/null || true)"
+
+	# A target PARTUUID that points at the APFS container is never changed.
+	jq --arg u "$(partuuid "${MLOOP}p2")" '(.partitions[] | select(.role=="target") | .uuid) = $u' \
+		"$WORK/stub-intel.json" >"$WORK/stub-intel-apfs.json"
+	r=$(run_agent "$WORK/stub-intel-apfs.json" BOOTSAHI_PLATFORM=intel-mac)
+	check_exit "exit code (intel-mac, target PARTUUID is APFS)" 1 "$r"
+	check "APFS keeps its type" "7C3457EF-0000-11AA-AA11-00306543ECAC" "$(typeof 2)"
+	check "TUNAESP keeps basic data after the refused run (APFS)" "$BASIC_DATA" "$(typeof 3)"
+
+	# The real layout: the ESP and target types change, nothing else does.
+	rm -f "$WORK/recipe-captured.json"
+	r=$(run_agent "$WORK/stub-intel.json" BOOTSAHI_PLATFORM=intel-mac)
+	check_exit "exit code (intel-mac layout)" 0 "$r"
+	check "TUNAESP now has the ESP type" "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" "$(typeof 3)"
+	check "TUNAROOT now has the Linux type" "0FC63DAF-8483-4772-8E79-3D69D8477DE4" "$(typeof 5)"
+	check "TUNABOX keeps the basic data type" "$BASIC_DATA" "$(typeof 4)"
+	check "Apple's ESP keeps its type" "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" "$(typeof 1)"
+	check "APFS keeps its type" "7C3457EF-0000-11AA-AA11-00306543ECAC" "$(typeof 2)"
+	check "root mount is TUNAROOT" "${MLOOP}p5" \
+		"$(jq -r '.customMounts[] | select(.target == "/") | .partition' "$WORK/recipe-captured.json" 2>/dev/null)"
+	check "ESP mount is TUNAESP, never Apple's ESP" "${MLOOP}p3" \
+		"$(jq -r '.customMounts[] | select(.target == "/boot/efi") | .partition' "$WORK/recipe-captured.json" 2>/dev/null)"
+	check "intel-mac recipe asks for GRUB" "grub2" "$(jq -r .bootloader "$WORK/recipe-captured.json" 2>/dev/null)"
+
+	# A second run (a retry after a failed install) finds the types set and
+	# changes nothing more.
+	r=$(run_agent "$WORK/stub-intel.json" BOOTSAHI_PLATFORM=intel-mac)
+	check_exit "exit code (intel-mac retry, types already set)" 0 "$r"
+	losetup -d "$MLOOP" 2>/dev/null || true
+fi
 
 echo
 if [ "$fail" -ne 0 ]; then

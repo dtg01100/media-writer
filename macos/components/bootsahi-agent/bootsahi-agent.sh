@@ -177,7 +177,7 @@ main() {
         exit 1
     fi
 
-    build_recipe "$cfg" "$TARGET_DEV" "$ESP_DEV" "$deploy_ref"
+    build_recipe "$cfg" "$TARGET_DEV" "$ESP_DEV" "$deploy_ref" "$(bootsahi_platform)"
     log "running fisherman against $deploy_ref"
     if ! "$FISHERMAN_BIN" "$RECIPE_FILE" >>"$LOG_FILE" 2>&1; then
         log "fisherman install failed; see $LOG_FILE"

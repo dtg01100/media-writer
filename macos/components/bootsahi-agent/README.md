@@ -62,6 +62,36 @@ disk-auto-partition path.
   tmpfs-backed in production, so this is belt-and-braces.
 - Reboots into the installed system on success unless `BOOTSAHI_NO_REBOOT=1`.
 
+### Platforms
+
+The same agent runs on two machine classes. The bootstrap image writes the
+class to `/usr/share/bootsahi/platform`. With no file, the class is
+`apple-silicon`.
+
+| Item | `apple-silicon` | `intel-mac` |
+|---|---|---|
+| Hardware check | `apple,` in `/proc/device-tree/compatible` | SMBIOS system vendor `Apple Inc.` in `/sys/class/dmi/id/sys_vendor` |
+| Image manifest | The one `linux/arm64` entry | The one `linux/amd64` entry. If there are more, the entry with no variant (not the `v2` build). |
+| Recipe | `bootloader: "systemd"`, `composeFsBackend: true` | `bootloader: "grub2"`, `composeFsBackend: false` (bootc ostree path with bootupd) |
+| Who makes the partitions | The asahi-installer backend | The Mac app, with `diskutil` |
+
+On an Intel Mac, `stub_info.json` sits beside `install-config.json` in
+`<TUNAESP>/bootsahi/`. It has the role `esp` (TUNAESP), the role `target` (the
+root) and the role `box` (TUNABOX, which the install does not touch). macOS
+cannot write the ESP type or the Linux type, so `diskutil` makes TUNAESP and
+the root as basic data. The agent then sets the types (decision D6 in
+[`MIGRATION.md`](../../docs/MIGRATION.md)). It changes a type only when all
+of these are true:
+
+- the partition comes from the PARTUUID of its role;
+- the partition is basic data now;
+- the volume label is `TUNAESP` for the role `esp`, or `TUNAROOT` for the
+  role `target`;
+- the partition is on the same disk as the ESP.
+
+An Apple type never changes. Then `verify_target` checks the final types, as
+on Apple silicon.
+
 ### Exit codes (load-bearing — the bootstrap's greetd session branches on these)
 
 | Code | Meaning | greetd fallback |

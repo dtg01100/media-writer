@@ -92,7 +92,7 @@ jobs:
       # ownership? Needs root for losetup. No Mac required — all the
       # destructive risk lives on the Linux side.
       - name: Install disk-test dependencies
-        run: sudo apt-get install -y gdisk
+        run: sudo apt-get install -y gdisk dosfstools
       # Build the EXACT fisherman the bootstrap image ships, so the disk test can
       # run fisherman's own `validate` against the recipe we generate. Every
       # other assertion about that recipe is our opinion of what fisherman

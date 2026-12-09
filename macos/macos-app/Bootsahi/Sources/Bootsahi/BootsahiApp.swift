@@ -11,6 +11,12 @@ struct BootsahiApp: App {
     private let options: LaunchOptions
 
     init() {
+        // `--make-startup-disk BSDNAME MOUNTPOINT` (D5, Intel only) runs the
+        // startup-disk step with no window and exits. The Intel VM E2E calls it
+        // with sudo; see Backend/StartupDisk.swift.
+        if let status = StartupDiskCommand.runIfRequested(CommandLine.arguments) {
+            exit(status)
+        }
         let options = LaunchOptions.parse(CommandLine.arguments)
         self.options = options
         // The organization's managed preferences (configuration profile).

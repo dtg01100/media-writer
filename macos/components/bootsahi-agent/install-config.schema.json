@@ -15,7 +15,7 @@
   "properties": {
     "targetImgref": {
       "type": "string",
-      "description": "OCI ref to deploy, e.g. ghcr.io/tuna-os/bonito:gnome-asahi. Must resolve to an arm64 bootc image."
+      "description": "OCI ref to deploy, e.g. ghcr.io/tuna-os/bonito:gnome-asahi. Must resolve to a bootc image for the platform of the bootstrap: arm64 on Apple silicon, amd64 on an Intel Mac."
     },
     "rootPartition": {
       "type": "string",

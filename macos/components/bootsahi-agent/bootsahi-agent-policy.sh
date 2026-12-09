@@ -199,19 +199,49 @@ signer_is_trusted() {
     ' "$signers_file" >/dev/null 2>>"$LOG_FILE"
 }
 
-# resolve_platform_digest prints the digest of the linux/arm64 image manifest
-# behind imgref, the one manifest this machine can run.
+# bootsahi_platform prints the machine class this bootstrap is built for:
+# "apple-silicon" (the Asahi chain) or "intel-mac" (GRUB on TUNAESP). The
+# bootstrap image writes it to /usr/share/bootsahi/platform at build time. A
+# missing file means an older Apple silicon image, so that is the default.
+# BOOTSAHI_PLATFORM overrides it for tests.
+bootsahi_platform() {
+    if [ -n "${BOOTSAHI_PLATFORM:-}" ]; then
+        printf '%s\n' "$BOOTSAHI_PLATFORM"
+        return 0
+    fi
+    local f="${BOOTSAHI_PLATFORM_FILE:-/usr/share/bootsahi/platform}" p=""
+    [ -f "$f" ] && p=$(tr -d '[:space:]' <"$f")
+    printf '%s\n' "${p:-apple-silicon}"
+}
+
+# platform_oci_arch prints the OCI architecture of the image this platform
+# runs: arm64 for Apple silicon, amd64 for an Intel Mac.
+platform_oci_arch() {
+    case "$(bootsahi_platform)" in
+        intel-mac) echo amd64 ;;
+        *) echo arm64 ;;
+    esac
+}
+
+# resolve_platform_digest prints the digest of the linux/<arch> image manifest
+# behind imgref, the one manifest this machine can run (<arch> comes from
+# platform_oci_arch: arm64 on Apple silicon, amd64 on an Intel Mac).
 #
 # tunaOS signs each platform manifest, not the multi-arch index its tags point
-# at, so `cosign verify <tag>` finds no signature. Verifying the arm64 manifest
-# is also the tighter check: those are the bytes bootc pulls on this machine.
+# at, so `cosign verify <tag>` finds no signature. Verifying the platform
+# manifest is also the tighter check: those are the bytes bootc pulls on this
+# machine.
 #
-# An index must list exactly one linux/arm64 manifest; none or several is a
+# An index must list exactly one linux/<arch> manifest. tunaOS x86_64 indexes
+# list two amd64 entries: the baseline and an x86-64-v2 build (variant "v2").
+# When more than one entry matches, only the entries with no variant stay,
+# because the baseline runs on every Intel Mac. None or several after that is a
 # refusal. A single-arch manifest is its own digest: the SHA-256 of the exact
 # bytes the registry served, hashed from a file because command substitution
 # would strip a trailing newline and change the hash.
 resolve_platform_digest() {
-    local imgref="$1" raw media digest
+    local imgref="$1" raw media digest arch
+    arch=$(platform_oci_arch)
     raw="$RUN_DIR/target-manifest.json"
     if ! skopeo inspect --raw "docker://$imgref" >"$raw" 2>>"$LOG_FILE"; then
         log "could not read the manifest of $imgref from the registry"
@@ -220,7 +250,9 @@ resolve_platform_digest() {
     media=$(jq -r '.mediaType // empty' "$raw" 2>>"$LOG_FILE")
     case "$media" in
         application/vnd.oci.image.index.v1+json | application/vnd.docker.distribution.manifest.list.v2+json)
-            digest=$(jq -r '[.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "arm64")]
+            digest=$(jq -r --arg arch "$arch" '
+                [.manifests[]? | select(.platform.os == "linux" and .platform.architecture == $arch)]
+                | if length > 1 then map(select((.platform.variant // "") == "")) else . end
                 | if length == 1 then .[0].digest else empty end' "$raw" 2>>"$LOG_FILE")
             ;;
         application/vnd.oci.image.manifest.v1+json | application/vnd.docker.distribution.manifest.v2+json)
@@ -232,7 +264,7 @@ resolve_platform_digest() {
             ;;
     esac
     if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-        log "$imgref does not list exactly one linux/arm64 manifest; refusing"
+        log "$imgref does not list exactly one linux/$arch manifest; refusing"
         return 1
     fi
     printf '%s\n' "$digest"
@@ -259,7 +291,7 @@ resolve_platform_digest() {
 #  2. Verify and deploy the SAME BYTES. Verifying a tag and then handing that
 #     tag to the installer is a TOCTOU race — the tag can move between the two,
 #     so what was verified is not necessarily what lands. The agent resolves
-#     the tag once to the linux/arm64 manifest digest (resolve_platform_digest),
+#     the tag once to the linux/<arch> manifest digest (resolve_platform_digest),
 #     has cosign verify THAT digest, checks cosign reports the same digest, and
 #     deploys it.
 verify_signature() {
@@ -300,17 +332,17 @@ verify_signature() {
         return 1
     fi
     if ! command -v skopeo >/dev/null 2>&1; then
-        log "skopeo is missing from the bootstrap image, so the arm64 manifest cannot be resolved; refusing"
+        log "skopeo is missing from the bootstrap image, so the $(platform_oci_arch) manifest cannot be resolved; refusing"
         return 1
     fi
 
     if ! platform_digest=$(resolve_platform_digest "$imgref"); then
-        log "could not resolve $imgref to one linux/arm64 manifest; refusing"
+        log "could not resolve $imgref to one linux/$(platform_oci_arch) manifest; refusing"
         return 1
     fi
     pinned="${imgref%%@*}@$platform_digest"
 
-    log "verifying cosign signature for $pinned (linux/arm64 manifest of $imgref)"
+    log "verifying cosign signature for $pinned (linux/$(platform_oci_arch) manifest of $imgref)"
     if ! out=$(cosign verify \
         --certificate-identity "$identity" \
         --certificate-oidc-issuer "$issuer" \
@@ -334,7 +366,7 @@ verify_signature() {
             ;;
     esac
     if [ "$digest" != "$platform_digest" ]; then
-        log "cosign verified $digest, not the resolved arm64 manifest $platform_digest; refusing"
+        log "cosign verified $digest, not the resolved $(platform_oci_arch) manifest $platform_digest; refusing"
         return 1
     fi
 
@@ -401,18 +433,49 @@ reject_plaintext_password() {
     return 1
 }
 
-# Authoritative Apple Silicon check, mirroring asahi-bootbin-sync.sh. The unit's
-# ConditionPathExists only proves we're on *some* device-tree machine; this
-# proves it's Apple. Defence in depth, and the reason it exists in the script
-# rather than only the unit: issue #23 was a unit-level predicate that silently
-# never matched, which no amount of script correctness would have caught.
+# Authoritative hardware check for the platform this bootstrap is built for.
+#
+# Apple silicon mirrors asahi-bootbin-sync.sh. The unit's ConditionPathExists
+# only proves we're on *some* device-tree machine; this proves it's Apple.
+# Defence in depth, and the reason it exists in the script rather than only the
+# unit: issue #23 was a unit-level predicate that silently never matched, which
+# no amount of script correctness would have caught.
+#
+# An Intel Mac has no device tree. Its firmware publishes the SMBIOS system
+# vendor, which Linux shows at /sys/class/dmi/id/sys_vendor: "Apple Inc." (the
+# first Intel Macs said "Apple Computer, Inc."). OpenCore can spoof this value,
+# so the Intel VM E2E turns SpoofVendor off to get the Apple value. The check
+# proves the machine class only. The PARTUUID and GPT type checks before any
+# format are what protect the disk.
+#
 # Exits 2 (nothing to do), never 0 — 0 means "installed, go ahead and reboot".
+# An unknown platform is a packaging defect and exits 1.
 check_apple_hardware() {
     [ "${BOOTSAHI_SKIP_HW_CHECK:-0}" = "1" ] && return 0
-    if ! grep -q "apple," /proc/device-tree/compatible 2>/dev/null; then
-        log "not Apple Silicon hardware (no 'apple,' in /proc/device-tree/compatible); nothing to do"
-        exit 2
-    fi
+    local platform vendor
+    platform=$(bootsahi_platform)
+    case "$platform" in
+        apple-silicon)
+            if ! grep -q "apple," /proc/device-tree/compatible 2>/dev/null; then
+                log "not Apple Silicon hardware (no 'apple,' in /proc/device-tree/compatible); nothing to do"
+                exit 2
+            fi
+            ;;
+        intel-mac)
+            vendor=$(cat "${BOOTSAHI_DMI_DIR:-/sys/class/dmi/id}/sys_vendor" 2>/dev/null || true)
+            case "$vendor" in
+                "Apple Inc." | "Apple Computer, Inc.") ;;
+                *)
+                    log "not an Intel Mac (SMBIOS system vendor '${vendor:-unknown}'); nothing to do"
+                    exit 2
+                    ;;
+            esac
+            ;;
+        *)
+            log "unknown bootstrap platform '$platform'; refusing"
+            exit 1
+            ;;
+    esac
     return 0
 }
 

@@ -622,6 +622,89 @@ echo "==> non-Apple hardware guard (no skip override)"
 r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" BOOTSAHI_SKIP_HW_CHECK=0)
 check_exit "exit code (not Apple Silicon -> nothing to do, NOT success)" 2 "$r"
 
+# ── Intel Mac platform (D4, D6 in macos/docs/MIGRATION.md) ─────────────────
+# The x86_64 bootstrap writes "intel-mac" to /usr/share/bootsahi/platform. The
+# same agent then reads the SMBIOS vendor instead of the device tree, verifies
+# and deploys the amd64 manifest, and asks fisherman for GRUB on bootc's ostree
+# path. tunaOS x86_64 indexes list a baseline amd64 entry and an x86-64-v2
+# entry; the baseline is the one an Intel Mac must get.
+mkdir -p "$STUBS/bin-intel" "$STUBS/bin-intel-variants" "$STUBS/dmi-apple" "$STUBS/dmi-qemu" "$STUBS/dmi-spoof"
+jq -n --arg arm "$COSIGN_OK_DIGEST" --arg amd "$AMD64_DIGEST" '{
+  schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json",
+  manifests: [
+    {mediaType: "application/vnd.oci.image.manifest.v1+json", digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333", size: 1,
+     platform: {os: "linux", architecture: "amd64", variant: "v2"}},
+    {mediaType: "application/vnd.oci.image.manifest.v1+json", digest: $amd, size: 1,
+     platform: {os: "linux", architecture: "amd64"}},
+    {mediaType: "application/vnd.oci.image.manifest.v1+json", digest: $arm, size: 1,
+     platform: {os: "linux", architecture: "arm64"}}]}' >"$STUBS/index-intel.json"
+# Two amd64 entries, each with a variant: no baseline to choose.
+jq '(.manifests[1].platform.variant) = "v3"' "$STUBS/index-intel.json" >"$STUBS/index-intel-variants.json"
+skopeo_stub "$STUBS/bin-intel" "$STUBS/index-intel.json"
+skopeo_stub "$STUBS/bin-intel-variants" "$STUBS/index-intel-variants.json"
+cp "$STUBS/bin-ok/cosign" "$STUBS/bin-intel/cosign"
+cp "$STUBS/bin-ok/cosign" "$STUBS/bin-intel-variants/cosign"
+chmod +x "$STUBS"/bin-intel*/cosign "$STUBS"/bin-intel*/skopeo
+printf 'Apple Inc.\n' >"$STUBS/dmi-apple/sys_vendor"
+printf 'QEMU\n' >"$STUBS/dmi-qemu/sys_vendor"
+printf 'Acidanthera\n' >"$STUBS/dmi-spoof/sys_vendor"
+printf 'intel-mac\n' >"$STUBS/platform-intel"
+
+echo "==> intel-mac: the baseline amd64 manifest is verified and deployed, with GRUB"
+: >"$STUBS/cosign-refs.log"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-dump" PATH="$STUBS/bin-intel:$PATH" \
+	BOOTSAHI_PLATFORM_FILE="$STUBS/platform-intel")
+check_exit "exit code (intel-mac, baseline amd64 -> install)" 0 "$r"
+check "cosign verified exactly the baseline amd64 digest" \
+	"ghcr.io/tuna-os/bonito:gnome-asahi@$AMD64_DIGEST" "$(cat "$STUBS/cosign-refs.log")"
+if [ -f "$r/recipe-captured.json" ]; then
+	check "intel-mac recipe bootloader" "grub2" "$(jq -r .bootloader "$r/recipe-captured.json")"
+	check "intel-mac recipe takes the ostree path" "false" "$(jq -r .composeFsBackend "$r/recipe-captured.json")"
+	check "intel-mac recipe deploys the amd64 digest" \
+		"ghcr.io/tuna-os/bonito:gnome-asahi@$AMD64_DIGEST" "$(jq -r .image "$r/recipe-captured.json")"
+	check "intel-mac recipe never formats the ESP" "unformatted" \
+		"$(jq -r '.customMounts[] | select(.target == "/boot/efi") | .fstype' "$r/recipe-captured.json")"
+else
+	echo "FAIL: intel-mac run captured no recipe"
+	fail=1
+fi
+
+echo "==> intel-mac: no amd64 entry without a variant -> refuse"
+: >"$STUBS/cosign-refs.log"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" PATH="$STUBS/bin-intel-variants:$PATH" \
+	BOOTSAHI_PLATFORM=intel-mac)
+check_exit "exit code (two amd64 variants, no baseline -> refuse)" 1 "$r"
+check "cosign not consulted when no single amd64 manifest exists" "" "$(cat "$STUBS/cosign-refs.log")"
+
+echo "==> intel-mac picks the one amd64 entry of a two-arch index"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" BOOTSAHI_PLATFORM=intel-mac)
+check_exit "exit code (index has arm64 and one amd64 -> that amd64)" 0 "$r"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" PATH="$STUBS/bin-noarm:$PATH" BOOTSAHI_PLATFORM=apple-silicon)
+check_exit "exit code (apple-silicon still refuses an index with no arm64)" 1 "$r"
+
+echo "==> intel-mac hardware guard reads the SMBIOS vendor"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" PATH="$STUBS/bin-intel:$PATH" \
+	BOOTSAHI_PLATFORM=intel-mac BOOTSAHI_SKIP_HW_CHECK=0 BOOTSAHI_DMI_DIR="$STUBS/dmi-apple")
+check_exit "exit code (intel-mac, vendor Apple Inc. -> install)" 0 "$r"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" PATH="$STUBS/bin-intel:$PATH" \
+	BOOTSAHI_PLATFORM=intel-mac BOOTSAHI_SKIP_HW_CHECK=0 BOOTSAHI_DMI_DIR="$STUBS/dmi-qemu")
+check_exit "exit code (intel-mac, vendor QEMU -> nothing to do)" 2 "$r"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" PATH="$STUBS/bin-intel:$PATH" \
+	BOOTSAHI_PLATFORM=intel-mac BOOTSAHI_SKIP_HW_CHECK=0 BOOTSAHI_DMI_DIR="$STUBS/dmi-spoof")
+check_exit "exit code (intel-mac, OpenCore vendor spoof -> nothing to do)" 2 "$r"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" PATH="$STUBS/bin-intel:$PATH" \
+	BOOTSAHI_PLATFORM=intel-mac BOOTSAHI_SKIP_HW_CHECK=0 BOOTSAHI_DMI_DIR="$STUBS/no-such-dmi")
+check_exit "exit code (intel-mac, no SMBIOS vendor -> nothing to do)" 2 "$r"
+
+echo "==> an unknown platform is a packaging defect -> refuse"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok" BOOTSAHI_PLATFORM=powerpc-mac BOOTSAHI_SKIP_HW_CHECK=0)
+check_exit "exit code (unknown platform -> refuse)" 1 "$r"
+
+echo "==> no platform file -> apple-silicon, the older image's behaviour"
+r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-dump" BOOTSAHI_PLATFORM_FILE="$STUBS/no-such-platform")
+check_exit "exit code (no platform file -> install as apple-silicon)" 0 "$r"
+check "default platform recipe bootloader" "systemd" "$(jq -r .bootloader "$r/recipe-captured.json" 2>/dev/null)"
+
 echo "==> run dir is not world-readable"
 r=$(run_agent "$WORK/good.json" "$STUBS/fisherman-ok")
 check "run dir mode" "700" "$(stat -c '%a' "$r" 2>/dev/null || stat -f '%Lp' "$r" 2>/dev/null)"

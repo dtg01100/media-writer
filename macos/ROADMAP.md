@@ -103,8 +103,9 @@ Stable requires a supportable lifecycle, not only a successful fresh install:
 
 ## Move this Mac to Linux
 
-The move flow covers Intel Macs and Apple silicon, and the export of user
-data. Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
+The design for the move is in [`docs/MIGRATION.md`](docs/MIGRATION.md). The
+move flow covers Intel Macs and Apple silicon, and the export of user data.
+Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
 
 - [x] The Mac profile and the generation class (Intel with no T2, Intel with
       T2, Apple silicon, virtual). The class comes from `SPiBridgeDataType`
@@ -114,6 +115,10 @@ data. Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove)
       comes only when the space is too small. macOS keeps 38 GB free.
       If even bridge mode does not fit, the planner refuses and gives the
       shortfall.
+
+Intel Phase 1, agent side: the post-restart installer and the Startup Disk
+step have landed. No run on real hardware proves them yet. This does not
+change the Alpha gates above.
 
 ## Catalog currency contract
 
