@@ -165,6 +165,21 @@ public sealed class MediaWriterFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task ACellOutsideTheTargetsRegistryIsRefusedAndSelectsNothing()
+    {
+        var flow = Flow(Helper());
+        await flow.LoadAsync();
+        flow.SelectImage("bonito:gnome:linux/amd64");
+        flow.OpenLink(LaunchLink.Parse(
+            "bluefin-media-writer://build?target=bonito%3Agnome%3Alinux%2Famd64&cell=registry.example.net%2Fsomeone%2Felse%3Alatest"));
+
+        Assert.True(flow.LinkRefused);
+        Assert.Contains("outside the registry and organization", flow.LinkMessage);
+        Assert.Equal("bonito:gnome:linux/amd64", flow.SelectedImage!.TargetId);
+        Assert.Equal("", flow.SourceCell);
+    }
+
+    [Fact]
     public async Task ALinkWhileAWriteRunsIsRefused()
     {
         var writing = new TaskCompletionSource();

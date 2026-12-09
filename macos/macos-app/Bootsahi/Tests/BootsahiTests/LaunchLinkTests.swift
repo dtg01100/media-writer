@@ -86,8 +86,8 @@ final class LaunchLinkTests: XCTestCase {
             LaunchLink.Link(target: "bonito:gnome:linux/amd64"))
     }
 
-    /// PROTOCOL.md's three extra refusals for cell links, plus a cell that is
-    /// not a single reference. A refused link selects nothing.
+    /// PROTOCOL.md's refusals for cell links, plus a cell that is not a
+    /// single registry reference. A refused link selects nothing.
     func testRefusedCellLinks() {
         let base = "bluefin-media-writer://build?target=bonito%3Agnome%3Alinux%2Famd64"
         let cases: [(String, LaunchLink.Failure)] = [
@@ -99,6 +99,10 @@ final class LaunchLinkTests: XCTestCase {
             (base + "&cell=a&digest=sha256:" + String(repeating: "g", count: 64), .invalidDigest),
             (base + "&cell=a%20b", .invalidCell),
             (base + "&cell=a%3Fb", .invalidCell),
+            (base + "&cell=%2Ftmp%2Ffake-cell", .invalidCell),
+            (base + "&cell=--force-overwrite", .invalidCell),
+            (base + "&cell=..%2Finstaller%3Alatest", .invalidCell),
+            (base + "&cell=ghcr.io%2Ftuna-os%2Fexample-installer", .invalidCell),
             ("bluefin-media-writer://build?cell=a", .missingTarget),
         ]
         for (link, expected) in cases {
@@ -106,5 +110,29 @@ final class LaunchLinkTests: XCTestCase {
                 XCTAssertEqual($0 as? LaunchLink.Failure, expected, link)
             }
         }
+    }
+
+    func testACellMustBeARegistryReference() {
+        for cell in ["ghcr.io/tuna-os/installer-medium:bonito-gnome",
+                     "ghcr.io/tuna-os/installer-medium@sha256:" + String(repeating: "ab", count: 32),
+                     "registry.example.net:5000/someone/else:stable",
+                     "ghcr.io/x:y"] {
+            XCTAssertTrue(LaunchLink.isCellRef(cell), cell)
+        }
+        for cell in ["", "a", "/tmp/fake-cell", "--force-overwrite", "../installer:latest",
+                     "ghcr.io/tuna-os/example-installer", "GHCR.IO/tuna-os/x:y",
+                     "ghcr.io/tuna-os/x:y z"] {
+            XCTAssertFalse(LaunchLink.isCellRef(cell), cell)
+        }
+    }
+
+    func testACellMustSitUnderTheTargetsImageNamespace() {
+        let image = "ghcr.io/tuna-os/yellowfin:gnome"
+        XCTAssertTrue(LaunchLink.cellInNamespace("ghcr.io/tuna-os/installer:stable", image: image))
+        XCTAssertFalse(LaunchLink.cellInNamespace("ghcr.io/someone/else:stable", image: image))
+        XCTAssertFalse(LaunchLink.cellInNamespace("registry.example.net/tuna-os/else:stable", image: image))
+        XCTAssertFalse(LaunchLink.cellInNamespace("ghcr.io/tuna-os-evil/else:stable", image: image))
+        XCTAssertFalse(LaunchLink.cellInNamespace("ghcr.io/tuna-os/else:stable", image: nil))
+        XCTAssertFalse(LaunchLink.cellInNamespace("ghcr.io/tuna-os/else:stable", image: "yellowfin:gnome"))
     }
 }

@@ -3,6 +3,7 @@ package buildreq
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -180,6 +181,37 @@ func TestCellRoundTrip(t *testing.T) {
 	}
 	if _, r, err := LoadFile(p); err != nil || r.Cell != "" {
 		t.Fatalf("old request gained a cell: %v %+v", err, r)
+	}
+}
+
+// A downloaded request is not a source of trust: its cell must be a registry
+// reference under the registry and organization of the image it names.
+func TestLoadFileRefusesCellOutsideTheImageNamespace(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "build-request.json")
+	const image = "ghcr.io/tuna-os/yellowfin:gnome"
+	for name, cell := range map[string]string{
+		"local folder":       "/tmp/fake-cell",
+		"engine option":      "--force-overwrite",
+		"relative path":      "../installer:latest",
+		"other registry":     "registry.example.net/someone/else:latest",
+		"other organization": "ghcr.io/someone/else:latest",
+		"lookalike org":      "ghcr.io/tuna-os-evil/example-installer:stable",
+		"no tag":             "ghcr.io/tuna-os/example-installer",
+	} {
+		doc := fmt.Sprintf(`{"schemaVersion":1,"image":%q,"cell":%q}`, image, cell)
+		if err := os.WriteFile(p, []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := LoadFile(p); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	valid := fmt.Sprintf(`{"schemaVersion":1,"image":%q,"cell":"ghcr.io/tuna-os/yellowfin-installer:gnome"}`, image)
+	if err := os.WriteFile(p, []byte(valid), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, err := LoadFile(p); err != nil || r.Cell != "ghcr.io/tuna-os/yellowfin-installer:gnome" {
+		t.Fatalf("valid cell refused: %v %+v", err, r)
 	}
 }
 

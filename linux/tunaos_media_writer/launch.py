@@ -28,13 +28,26 @@ _DIGEST = re.compile(r"sha256:[0-9a-fA-F]{64}")
 # write-medium.js). A folder on this computer, an option of the engine and a
 # path with ".." do not have this form.
 _CELL_REF = re.compile(
-    r"[a-z0-9.-]+(?::[0-9]{1,5})?"
+    r"[a-z0-9.-]*[a-z0-9][a-z0-9.-]*"
+    r"(?::[0-9]{1,5})?"
     r"(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+"
     r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})"
 )
 
 class LinkError(ValueError):
     """The argument is not a link or target id this app understands."""
+
+
+def cell_ref(value: str) -> str:
+    """A cell must be a registry reference and nothing else.
+
+    `host/path:tag` or `host/path@sha256:...`, the form the website checks
+    with OCI_REF_RE in write-medium.js. A folder on this computer, an option
+    of the engine and a path with ".." do not have this form.
+    """
+    if len(value) > 1024 or not _CELL_REF.fullmatch(value):
+        raise LinkError(f"{value!r} is not a cell reference")
+    return value
 
 
 def target_id(value: str) -> str:
@@ -70,8 +83,8 @@ def cell_and_digest(uri: str) -> tuple[str, str]:
         raise LinkError(f"{uri!r}: at most one cell= and one digest=")
     cell = cells[0] if cells else ""
     digest = digests[0] if digests else ""
-    if cell and (len(cell) > 1024 or not _CELL_REF.fullmatch(cell)):
-        raise LinkError(f"{cell!r} is not a cell reference")
+    if cell:
+        cell_ref(cell)
     if digest and not _DIGEST.fullmatch(digest):
         raise LinkError(f"{digest!r} is not a manifest digest (sha256:...)")
     if digest and not cell:
@@ -80,13 +93,15 @@ def cell_and_digest(uri: str) -> tuple[str, str]:
 
 
 def cell_in_namespace(cell: str, image: str) -> bool:
-    """Is the cell in the registry and organization of the catalog image?
+    """Is the cell in the registry and organization of the image?
 
-    A link is not a source of trust: any web page can open one. The catalog
-    is. So a link can name a prepared image only under the registry and
-    organization of the target's own image in the catalog (`ghcr.io/tuna-os/`
-    for a `ghcr.io/tuna-os/yellowfin:gnome` target). Without this, a page
-    could put its own image behind the name of a catalog system.
+    A link or a downloaded request is not a source of trust. A link may name
+    a prepared image only under the registry and organization of the target's
+    own image in the catalog (`ghcr.io/tuna-os/` for a
+    `ghcr.io/tuna-os/yellowfin:gnome` target); a request names its image, and
+    its cell must sit under that image's registry and organization. Without
+    this, a page or a file could put its own image behind the name of a
+    catalog system.
     """
     parts = image.split("/")
     if len(parts) < 3 or not all(parts[:2]):

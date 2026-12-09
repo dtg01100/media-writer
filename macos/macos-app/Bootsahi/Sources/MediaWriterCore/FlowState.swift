@@ -373,6 +373,10 @@ public struct FlowState: Equatable, Sendable {
                 linkError = Strings.linkUnknownTarget
                 return nil
             }
+            guard link.cell.isEmpty || LaunchLink.cellInNamespace(link.cell, image: target.image) else {
+                linkError = Strings.linkInvalid
+                return nil
+            }
             platform = target.platform
             desktopID = target.desktop
             baseID = target.base

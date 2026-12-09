@@ -72,6 +72,8 @@ darwin/amd64, windows/amd64, linux/amd64 and linux/arm64 as
   (`gen-fixtures.cjs`) and the Go test compares bytes.
 - **Cells.** A request with a `cell` field stages that prepared image
   instead of an ISO build (helper `medium` step, see `PROTOCOL.md`).
+  `cell` must be a registry reference under the registry and organization of
+  the request's `image`; the helper refuses anything else before it stages.
   Old requests keep the old builder.
 - **One intentional difference:** the browser fetches through its CORS relay
   (`https://relay.tunaos.org`, which fronts ghcr.io only). A native process

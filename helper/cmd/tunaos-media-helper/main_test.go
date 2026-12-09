@@ -244,7 +244,7 @@ func TestBuildRequestWithCellStagesInsteadOfBuilding(t *testing.T) {
 	seen := fakeEngine(t)
 	dir := t.TempDir()
 	reqPath := filepath.Join(dir, "build-request.json")
-	withCell := `{"schemaVersion":1,"kind":"build-request","customImage":true,"image":"ghcr.io/tuna-os/flounder:xfce","registry":"https://relay.tunaos.org","options":{"label":"TUNAOS","packages":[],"flatpaks":[],"extraRun":[],"outputFilename":"x.iso"},"catalogVersion":"","cell":"/tmp/fake-cell"}`
+	withCell := `{"schemaVersion":1,"kind":"build-request","customImage":true,"image":"ghcr.io/tuna-os/flounder:xfce","registry":"https://relay.tunaos.org","options":{"label":"TUNAOS","packages":[],"flatpaks":[],"extraRun":[],"outputFilename":"x.iso"},"catalogVersion":"","cell":"ghcr.io/tuna-os/flounder-installer:xfce"}`
 	if err := os.WriteFile(reqPath, []byte(withCell), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -106,6 +106,11 @@ public sealed class MediaWriterFlow
     {
         var target = catalog!.Targets.FirstOrDefault(candidate => candidate.Id == request.TargetId);
         if (target is null) { Refuse($"This link cannot be opened. The catalog does not offer {request.TargetId}."); return; }
+        if (request.Cell.Length != 0 && !LaunchLink.CellInNamespace(request.Cell, target.Image))
+        {
+            Refuse($"This link cannot be opened. The prepared installer image {request.Cell} is outside the registry and organization of {target.Image}.");
+            return;
+        }
         var image = Images.FirstOrDefault(candidate => candidate.TargetId == target.Id);
         if (image is null)
         {

@@ -145,8 +145,7 @@ Error kinds with extra fields:
 
 The website opens a Media Writer on the image the visitor picked. That is a
 GUI contract, not a helper subcommand; all three apps implement the target
-link the same way. The Linux app adds cell-link checks that the other apps do
-not implement yet.
+link the same way, including the cell-link checks below.
 
 ```
 bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64
@@ -175,14 +174,15 @@ bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64
   `bluefin-media-writer://build` with exactly one `target`; an id not shaped
   `base:desktop:os/arch[/variant]` (lower-case `a-z 0-9 . _ -`); an id the
   catalog does not offer; any link while a build or write is running.
-- The Linux app refuses a cell link with: more than one `cell` or
+- Every app refuses a cell link with: more than one `cell` or
   `digest`; a `digest` without `cell`; a `digest` that is not `sha256:` plus
   64 hex digits; a `cell` that is not a registry reference (`host/path:tag` or
   `host/path@sha256:…`, lower-case host, no `..`); a `cell` outside the
-  registry and organization of the catalog's own image for that target. The
-  macOS and Windows apps do not yet check the cell's registry-reference shape
-  or its catalog namespace. In the Linux app step 2 and the erase prompt show
-  the cell's name, then its digest when the link pins one.
+  registry and organization of the catalog's own image for that target. A
+  `build-request.json` cell obeys the same shape and namespace rules, under
+  the registry and organization of the image the request names; the helper
+  checks it before it stages anything. In the Linux app step 2 and the erase
+  prompt show the cell's name, then its digest when the link pins one.
 
 | | Scheme registration | A link while the app runs |
 |---|---|---|

@@ -73,6 +73,7 @@ var validPlatforms = map[string]bool{"linux/amd64": true, "linux/amd64/v2": true
 var nativeV3Variants = map[string]bool{"skipjack": true, "wahoo": true}
 var tunaPartRE = regexp.MustCompile(`^[a-z0-9-]+$`)
 var labelRE = regexp.MustCompile(`[^A-Z0-9_]`)
+var cellRefRE = regexp.MustCompile(`^[a-z0-9.-]*[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})$`)
 
 // parseImage mirrors app.js parseImage with SHIM at its default.
 func parseImage(raw string) (registry, image string) {
@@ -388,7 +389,27 @@ func LoadFile(path string) ([]byte, *Request, error) {
 	if strings.TrimSpace(r.Image) == "" {
 		return nil, nil, fmt.Errorf("build request has no image")
 	}
+	if r.Cell != "" {
+		if len(r.Cell) > 1024 || !cellRefRE.MatchString(r.Cell) {
+			return nil, nil, fmt.Errorf("build request cell %q is not a registry reference (host/path:tag or host/path@sha256:...)", r.Cell)
+		}
+		if !cellInNamespace(r.Cell, r.Image) {
+			return nil, nil, fmt.Errorf("build request cell %q is outside the registry and organization of %q", r.Cell, r.Image)
+		}
+	}
 	return b, &r, nil
+}
+
+// cellInNamespace reports whether a cell sits under the registry and
+// organization of the request's image. A downloaded request is not a source
+// of trust: without this, a file could put its own image behind the name of
+// a catalog system.
+func cellInNamespace(cell, image string) bool {
+	parts := strings.Split(image, "/")
+	if len(parts) < 3 || parts[0] == "" || parts[1] == "" {
+		return false
+	}
+	return strings.HasPrefix(cell, parts[0]+"/"+parts[1]+"/")
 }
 
 // SetFlatpaks replaces options.flatpaks in a request document.

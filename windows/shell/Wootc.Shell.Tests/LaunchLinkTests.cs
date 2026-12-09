@@ -7,7 +7,8 @@ namespace Wootc.Shell.Tests;
 // opens, and the ones the app must refuse with nothing selected.
 public sealed class LaunchLinkTests
 {
-    private const string Digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private const string HexDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private const string Digest = "sha256:" + HexDigest;
 
     [Theory]
     [InlineData("bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64", "yellowfin:gnome:linux/amd64")]
@@ -72,11 +73,45 @@ public sealed class LaunchLinkTests
     [InlineData("&cell=a&digest=sha256:0123", LaunchLink.BadDigest)]
     [InlineData("&cell=a&digest=sha512:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", LaunchLink.BadDigest)]
     [InlineData("&cell=a&digest=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", LaunchLink.BadDigest)]
+    [InlineData("&cell=%2Ftmp%2Ffake-cell", LaunchLink.BadCell)]
+    [InlineData("&cell=--force-overwrite", LaunchLink.BadCell)]
+    [InlineData("&cell=..%2Finstaller%3Alatest", LaunchLink.BadCell)]
+    [InlineData("&cell=ghcr.io%2Ftuna-os%2Fexample-installer", LaunchLink.BadCell)]
     public void CellLinksAddTheirRefusals(string query, string refusal)
     {
         var parsed = LaunchLink.Parse("bluefin-media-writer://build?target=bonito%3Agnome%3Alinux%2Famd64" + query);
         Assert.Null(parsed.Request);
         Assert.Equal(refusal, parsed.Refusal);
+    }
+
+    [Theory]
+    [InlineData("ghcr.io/tuna-os/installer-medium:bonito-gnome", true)]
+    [InlineData("ghcr.io/tuna-os/installer-medium@sha256:" + HexDigest, true)]
+    [InlineData("registry.example.net:5000/someone/else:stable", true)]
+    [InlineData("ghcr.io/x:y", true)]
+    [InlineData("", false)]
+    [InlineData("a", false)]
+    [InlineData("/tmp/fake-cell", false)]
+    [InlineData("--force-overwrite", false)]
+    [InlineData("../installer:latest", false)]
+    [InlineData("ghcr.io/tuna-os/example-installer", false)]
+    [InlineData("GHCR.IO/tuna-os/x:y", false)]
+    public void ACellMustBeARegistryReference(string cell, bool valid)
+    {
+        var parsed = LaunchLink.Parse($"bluefin-media-writer://build?target=bonito%3Agnome%3Alinux%2Famd64&cell={Uri.EscapeDataString(cell)}");
+        Assert.Equal(valid, parsed.Request is not null);
+    }
+
+    [Fact]
+    public void ACellMustSitUnderTheTargetsImageNamespace()
+    {
+        const string image = "ghcr.io/tuna-os/yellowfin:gnome";
+        Assert.True(LaunchLink.CellInNamespace("ghcr.io/tuna-os/installer:stable", image));
+        Assert.False(LaunchLink.CellInNamespace("ghcr.io/someone/else:stable", image));
+        Assert.False(LaunchLink.CellInNamespace("registry.example.net/tuna-os/else:stable", image));
+        Assert.False(LaunchLink.CellInNamespace("ghcr.io/tuna-os-evil/else:stable", image));
+        Assert.False(LaunchLink.CellInNamespace("ghcr.io/tuna-os/else:stable", null));
+        Assert.False(LaunchLink.CellInNamespace("ghcr.io/tuna-os/else:stable", "yellowfin:gnome"));
     }
 
     [Fact]

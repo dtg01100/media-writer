@@ -214,13 +214,37 @@ def test_source_cell_key_and_args():
 
 def test_source_from_request_with_cell(tmp_path):
     path = str(tmp_path / "build-request.json")
-    source = Source.from_request(path, {"schemaVersion": 1, "image": "x", "cell": CELL, "digest": DIGEST})
+    image = "ghcr.io/tuna-os/yellowfin:gnome"
+    source = Source.from_request(path, {"schemaVersion": 1, "image": image, "cell": CELL, "digest": DIGEST})
     assert (source.cell, source.digest) == (CELL, DIGEST)
     assert source.build_args() == ["--cell", CELL]
+    pinned = "ghcr.io/tuna-os/example-installer@sha256:" + "5d" * 32
+    assert Source.from_request(path, {"schemaVersion": 1, "image": image, "cell": pinned}).cell == pinned
     old = Source.from_request(path, {"schemaVersion": 1, "image": "x"})
     assert (old.cell, old.digest, old.build_args()) == ("", "", ["--request", path])
     with pytest.raises(ValueError):
-        Source.from_request(path, {"schemaVersion": 1, "image": "x", "cell": CELL, "digest": "sha256:xyz"})
+        Source.from_request(path, {"schemaVersion": 1, "image": image, "cell": CELL, "digest": "sha256:xyz"})
+
+
+@pytest.mark.parametrize("cell", [
+    "/tmp/fake-cell",
+    "--force-overwrite",
+    "../installer:latest",
+    "registry.example.net/someone/else:latest",
+    "ghcr.io/someone/else:latest",
+    "ghcr.io/tuna-os-evil/example-installer:stable",
+    "ghcr.io/tuna-os/example-installer",
+])
+def test_source_from_request_refuses_cell_outside_the_image_namespace(tmp_path, cell):
+    path = str(tmp_path / "build-request.json")
+    with pytest.raises(ValueError):
+        Source.from_request(path, {"schemaVersion": 1, "image": "ghcr.io/tuna-os/yellowfin:gnome", "cell": cell})
+
+
+def test_source_from_request_cell_needs_a_qualified_image(tmp_path):
+    path = str(tmp_path / "build-request.json")
+    with pytest.raises(ValueError):
+        Source.from_request(path, {"schemaVersion": 1, "image": "yellowfin:gnome", "cell": CELL})
 
 
 def test_open_target_with_cell_and_digest(catalog_event):
