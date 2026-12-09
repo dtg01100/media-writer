@@ -9,7 +9,7 @@ go 1.27.4
 require (
 	github.com/tuna-os/iso-builder/safedrives v0.0.0
 	github.com/tuna-os/tacklebox v0.2.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	howett.net/plist v1.0.1
 )
 
