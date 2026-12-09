@@ -10,7 +10,8 @@
         "windowsDisplayName": ["mozilla firefox", "firefox"],
         "rpm": ["firefox"],
         "deb": ["firefox"],
-        "pacman": ["firefox"]
+        "pacman": ["firefox"],
+        "macosBundleId": ["org.mozilla.firefox"]
       }
     },
     {
@@ -22,7 +23,8 @@
         "windowsDisplayName": ["google chrome"],
         "rpm": ["google-chrome-stable"],
         "deb": ["google-chrome-stable"],
-        "pacman": ["google-chrome"]
+        "pacman": ["google-chrome"],
+        "macosBundleId": ["com.google.Chrome"]
       }
     },
     {
@@ -34,7 +36,8 @@
         "windowsDisplayName": ["microsoft edge"],
         "rpm": ["microsoft-edge-stable"],
         "deb": ["microsoft-edge-stable"],
-        "pacman": ["microsoft-edge-stable-bin"]
+        "pacman": ["microsoft-edge-stable-bin"],
+        "macosBundleId": ["com.microsoft.edgemac"]
       }
     },
     {
@@ -46,7 +49,8 @@
         "windowsDisplayName": ["brave"],
         "rpm": ["brave-browser"],
         "deb": ["brave-browser"],
-        "pacman": ["brave-bin", "brave-browser"]
+        "pacman": ["brave-bin", "brave-browser"],
+        "macosBundleId": ["com.brave.Browser"]
       }
     },
     {
@@ -58,7 +62,8 @@
         "windowsDisplayName": ["vivaldi"],
         "rpm": ["vivaldi-stable"],
         "deb": ["vivaldi-stable"],
-        "pacman": ["vivaldi"]
+        "pacman": ["vivaldi"],
+        "macosBundleId": ["com.vivaldi.Vivaldi"]
       }
     },
     {
@@ -70,7 +75,8 @@
         "windowsDisplayName": ["opera"],
         "rpm": ["opera-stable"],
         "deb": ["opera-stable"],
-        "pacman": ["opera"]
+        "pacman": ["opera"],
+        "macosBundleId": ["com.operasoftware.Opera"]
       }
     },
     {
@@ -94,7 +100,8 @@
         "windowsDisplayName": ["krita"],
         "rpm": ["krita"],
         "deb": ["krita"],
-        "pacman": ["krita"]
+        "pacman": ["krita"],
+        "macosBundleId": ["org.krita"]
       }
     },
     {
@@ -106,7 +113,8 @@
         "windowsDisplayName": ["inkscape"],
         "rpm": ["inkscape"],
         "deb": ["inkscape"],
-        "pacman": ["inkscape"]
+        "pacman": ["inkscape"],
+        "macosBundleId": ["org.inkscape.Inkscape"]
       }
     },
     {
@@ -118,7 +126,8 @@
         "windowsDisplayName": ["blender"],
         "rpm": ["blender"],
         "deb": ["blender"],
-        "pacman": ["blender"]
+        "pacman": ["blender"],
+        "macosBundleId": ["org.blenderfoundation.blender"]
       }
     },
     {
@@ -130,7 +139,8 @@
         "windowsDisplayName": ["audacity"],
         "rpm": ["audacity"],
         "deb": ["audacity"],
-        "pacman": ["audacity"]
+        "pacman": ["audacity"],
+        "macosBundleId": ["org.audacityteam.audacity"]
       }
     },
     {
@@ -142,7 +152,8 @@
         "windowsDisplayName": ["vlc media player"],
         "rpm": ["vlc"],
         "deb": ["vlc"],
-        "pacman": ["vlc"]
+        "pacman": ["vlc"],
+        "macosBundleId": ["org.videolan.vlc"]
       }
     },
     {
@@ -154,7 +165,8 @@
         "windowsDisplayName": ["handbrake"],
         "rpm": ["HandBrake-gui"],
         "deb": ["handbrake-gtk"],
-        "pacman": ["handbrake"]
+        "pacman": ["handbrake"],
+        "macosBundleId": ["fr.handbrake.HandBrake"]
       }
     },
     {
@@ -166,7 +178,8 @@
         "windowsDisplayName": ["obs studio"],
         "rpm": ["obs-studio"],
         "deb": ["obs-studio"],
-        "pacman": ["obs-studio"]
+        "pacman": ["obs-studio"],
+        "macosBundleId": ["com.obsproject.obs-studio"]
       }
     },
     {
@@ -178,7 +191,8 @@
         "windowsDisplayName": ["qbittorrent"],
         "rpm": ["qbittorrent"],
         "deb": ["qbittorrent"],
-        "pacman": ["qbittorrent"]
+        "pacman": ["qbittorrent"],
+        "macosBundleId": ["org.qbittorrent.qBittorrent"]
       }
     },
     {
@@ -190,7 +204,8 @@
         "windowsDisplayName": ["discord"],
         "rpm": ["discord"],
         "deb": ["discord"],
-        "pacman": ["discord"]
+        "pacman": ["discord"],
+        "macosBundleId": ["com.hnc.Discord"]
       }
     },
     {
@@ -202,7 +217,8 @@
         "windowsDisplayName": ["slack"],
         "rpm": ["slack"],
         "deb": ["slack-desktop"],
-        "pacman": ["slack-desktop"]
+        "pacman": ["slack-desktop"],
+        "macosBundleId": ["com.tinyspeck.slackmacgap"]
       }
     },
     {
@@ -214,7 +230,8 @@
         "windowsDisplayName": ["spotify"],
         "rpm": ["spotify-client"],
         "deb": ["spotify-client"],
-        "pacman": ["spotify", "spotify-launcher"]
+        "pacman": ["spotify", "spotify-launcher"],
+        "macosBundleId": ["com.spotify.client"]
       }
     },
     {
@@ -226,7 +243,8 @@
         "windowsDisplayName": ["telegram desktop"],
         "rpm": ["telegram-desktop"],
         "deb": ["telegram-desktop"],
-        "pacman": ["telegram-desktop"]
+        "pacman": ["telegram-desktop"],
+        "macosBundleId": ["org.telegram.desktop", "ru.keepcoder.Telegram"]
       }
     },
     {
@@ -238,7 +256,8 @@
         "windowsDisplayName": ["signal"],
         "rpm": ["signal-desktop"],
         "deb": ["signal-desktop"],
-        "pacman": ["signal-desktop"]
+        "pacman": ["signal-desktop"],
+        "macosBundleId": ["org.whispersystems.signal-desktop"]
       }
     },
     {
@@ -250,7 +269,8 @@
         "windowsDisplayName": ["zoom"],
         "rpm": ["zoom"],
         "deb": ["zoom"],
-        "pacman": ["zoom"]
+        "pacman": ["zoom"],
+        "macosBundleId": ["us.zoom.xos"]
       }
     },
     {
@@ -262,7 +282,8 @@
         "windowsDisplayName": ["element"],
         "rpm": ["element-desktop"],
         "deb": ["element-desktop"],
-        "pacman": ["element-desktop"]
+        "pacman": ["element-desktop"],
+        "macosBundleId": ["im.riot.app"]
       }
     },
     {
@@ -274,7 +295,8 @@
         "windowsDisplayName": ["teams"],
         "rpm": ["teams-for-linux"],
         "deb": ["teams-for-linux"],
-        "pacman": ["teams-for-linux"]
+        "pacman": ["teams-for-linux"],
+        "macosBundleId": ["com.microsoft.teams2", "com.microsoft.teams"]
       }
     },
     {
@@ -286,7 +308,8 @@
         "windowsDisplayName": ["bitwarden"],
         "rpm": ["bitwarden"],
         "deb": ["bitwarden"],
-        "pacman": ["bitwarden"]
+        "pacman": ["bitwarden"],
+        "macosBundleId": ["com.bitwarden.desktop"]
       }
     },
     {
@@ -298,7 +321,8 @@
         "windowsDisplayName": ["visual studio code"],
         "rpm": ["code"],
         "deb": ["code"],
-        "pacman": ["code", "visual-studio-code-bin"]
+        "pacman": ["code", "visual-studio-code-bin"],
+        "macosBundleId": ["com.microsoft.VSCode"]
       }
     },
     {
@@ -322,7 +346,8 @@
         "windowsDisplayName": ["sublime text"],
         "rpm": ["sublime-text"],
         "deb": ["sublime-text"],
-        "pacman": ["sublime-text"]
+        "pacman": ["sublime-text"],
+        "macosBundleId": ["com.sublimetext.4", "com.sublimetext.3"]
       }
     },
     {
@@ -346,7 +371,8 @@
         "windowsDisplayName": ["steam"],
         "rpm": ["steam"],
         "deb": ["steam-installer", "steam-launcher"],
-        "pacman": ["steam"]
+        "pacman": ["steam"],
+        "macosBundleId": ["com.valvesoftware.steam"]
       }
     },
     {
@@ -358,7 +384,8 @@
         "windowsDisplayName": ["epic games launcher"],
         "rpm": ["heroic-games-launcher"],
         "deb": ["heroic"],
-        "pacman": ["heroic-games-launcher-bin"]
+        "pacman": ["heroic-games-launcher-bin"],
+        "macosBundleId": ["com.epicgames.EpicGamesLauncher"]
       }
     },
     {
@@ -382,7 +409,8 @@
         "windowsDisplayName": ["mozilla thunderbird"],
         "rpm": ["thunderbird"],
         "deb": ["thunderbird"],
-        "pacman": ["thunderbird"]
+        "pacman": ["thunderbird"],
+        "macosBundleId": ["org.mozilla.thunderbird"]
       }
     },
     {
@@ -394,7 +422,8 @@
         "windowsDisplayName": ["libreoffice"],
         "rpm": ["libreoffice"],
         "deb": ["libreoffice"],
-        "pacman": ["libreoffice-fresh", "libreoffice-still"]
+        "pacman": ["libreoffice-fresh", "libreoffice-still"],
+        "macosBundleId": ["org.libreoffice.script"]
       }
     },
     {
@@ -406,7 +435,8 @@
         "windowsDisplayName": ["adobe acrobat", "adobe reader"],
         "rpm": [],
         "deb": [],
-        "pacman": []
+        "pacman": [],
+        "macosBundleId": ["com.adobe.Reader"]
       }
     },
     {

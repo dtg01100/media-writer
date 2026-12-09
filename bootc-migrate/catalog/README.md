@@ -41,6 +41,11 @@ package-host software report and wootc. Each record has a stable app `id`, a
 Flatpak ID, a portability classification, a user-facing note, and aliases under
 `match` for Windows display names and rpm, deb, and pacman package names.
 
+The optional `macosBundleId` list holds the macOS bundle IDs of the app
+(`CFBundleIdentifier`). The Mac exporter writes the bundle IDs of the installed
+apps to `macos/apps.json` in the moving box. A match is exact, and the case of
+the letters does not count. Each bundle ID is unique in the catalog.
+
 Package aliases are exact and unique within their package ecosystem. Windows
 display-name aliases are lowercase substrings; consumers match them
 case-insensitively and choose the longest match. `portability` is `portable`

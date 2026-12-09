@@ -52,6 +52,11 @@ pub struct ApplicationMatches {
     pub pacman: Vec<String>,
     #[serde(default)]
     pub apk: Vec<String>,
+    /// macOS bundle identifiers (`CFBundleIdentifier`), exact and unique
+    /// without regard to ASCII case. The Mac exporter lists them in the
+    /// moving box (`macos/apps.json`).
+    #[serde(default)]
+    pub macos_bundle_id: Vec<String>,
 }
 
 impl ApplicationMatches {
@@ -78,6 +83,17 @@ impl ApplicationCatalog {
         self.applications
             .iter()
             .find(|app| app.matches.packages(db).iter().any(|name| name == package))
+    }
+
+    /// Return the application whose macOS bundle identifier equals `bundle_id`,
+    /// without regard to ASCII case.
+    pub fn find_macos_bundle_id(&self, bundle_id: &str) -> Option<&ApplicationMapping> {
+        self.applications.iter().find(|app| {
+            app.matches
+                .macos_bundle_id
+                .iter()
+                .any(|id| id.eq_ignore_ascii_case(bundle_id))
+        })
     }
 
     /// Return the longest case-insensitive substring match for a Windows display name.
@@ -115,6 +131,7 @@ impl ApplicationCatalog {
         let mut deb = HashSet::new();
         let mut pacman = HashSet::new();
         let mut apk = HashSet::new();
+        let mut macos = HashSet::new();
         for app in &self.applications {
             if app.id.is_empty()
                 || !app
@@ -139,6 +156,7 @@ impl ApplicationCatalog {
                 && app.matches.deb.is_empty()
                 && app.matches.pacman.is_empty()
                 && app.matches.apk.is_empty()
+                && app.matches.macos_bundle_id.is_empty()
             {
                 return Err(format!("application `{}` has no match aliases", app.id));
             }
@@ -153,6 +171,14 @@ impl ApplicationCatalog {
             validate_aliases("deb", &app.id, &app.matches.deb, &mut deb, false)?;
             validate_aliases("pacman", &app.id, &app.matches.pacman, &mut pacman, false)?;
             validate_aliases("apk", &app.id, &app.matches.apk, &mut apk, false)?;
+            for id in &app.matches.macos_bundle_id {
+                if !valid_bundle_id(id) || !macos.insert(id.to_ascii_lowercase()) {
+                    return Err(format!(
+                        "invalid or duplicate macosBundleId alias `{id}` for `{}`",
+                        app.id
+                    ));
+                }
+            }
         }
         Ok(())
     }
@@ -184,6 +210,16 @@ fn valid_flatpak_id(id: &str) -> bool {
                 && part
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        })
+}
+
+/// A reverse-DNS bundle identifier: at least two dot-separated parts of
+/// ASCII letters, digits and `-`.
+fn valid_bundle_id(id: &str) -> bool {
+    id.len() <= 255
+        && id.split('.').count() >= 2
+        && id.split('.').all(|part| {
+            !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         })
 }
 
@@ -301,6 +337,74 @@ mod tests {
             ),
         ] {
             let error = ApplicationCatalog::parse(raw).unwrap_err();
+            assert!(error.contains(needle), "{label}: {error}");
+        }
+    }
+
+    #[test]
+    fn bundled_catalog_matches_macos_bundle_ids() {
+        let catalog = bundled();
+        for (bundle_id, expected_id) in [
+            ("org.mozilla.firefox", "firefox"),
+            ("com.google.Chrome", "chrome"),
+            ("COM.MICROSOFT.VSCODE", "vscode"),
+            ("org.videolan.vlc", "vlc"),
+            ("com.microsoft.teams2", "teams"),
+        ] {
+            assert_eq!(
+                catalog
+                    .find_macos_bundle_id(bundle_id)
+                    .map(|app| app.id.as_str()),
+                Some(expected_id),
+                "{bundle_id}"
+            );
+        }
+        assert!(catalog.find_macos_bundle_id("com.apple.Safari").is_none());
+        assert!(catalog.find_macos_bundle_id("org.mozilla").is_none());
+    }
+
+    #[test]
+    fn macos_bundle_ids_are_validated() {
+        let app = |id: &str, bundle: &str| {
+            format!(
+                r#"{{"id":"{id}","flatpak":"org.example.App","portability":"none","note":"x","match":{{"windowsDisplayName":[],"rpm":[],"deb":[],"pacman":[],"macosBundleId":["{bundle}"]}}}}"#
+            )
+        };
+        let only = ApplicationCatalog::parse(&format!(
+            r#"{{"version":1,"applications":[{}]}}"#,
+            app("a", "org.example.app")
+        ))
+        .expect("a macOS-only application is matchable");
+        assert_eq!(
+            only.find_macos_bundle_id("org.example.app")
+                .map(|app| app.id.as_str()),
+            Some("a")
+        );
+        for (label, applications, needle) in [
+            (
+                "not reverse DNS",
+                app("a", "firefox"),
+                "invalid or duplicate macosBundleId",
+            ),
+            (
+                "space",
+                app("a", "org.example.my app"),
+                "invalid or duplicate macosBundleId",
+            ),
+            (
+                "duplicate in another case",
+                format!(
+                    "{},{}",
+                    app("a", "org.example.App"),
+                    app("b", "ORG.EXAMPLE.APP")
+                ),
+                "invalid or duplicate macosBundleId",
+            ),
+        ] {
+            let error = ApplicationCatalog::parse(&format!(
+                r#"{{"version":1,"applications":[{applications}]}}"#
+            ))
+            .unwrap_err();
             assert!(error.contains(needle), "{label}: {error}");
         }
     }
