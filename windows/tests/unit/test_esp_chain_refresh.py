@@ -118,7 +118,7 @@ else:
             'filesystem':'xfs','sourceBootUuid':'0b0b0b0b-1111-4111-8111-111111111111','sourceRootUuid':self.SOURCE,
             'nativeBootUuid':'0b0b0b0b-9999-4999-8999-999999999999','nativeRootUuid':self.NATIVE}))
         self.env['WOOTC_HOST_DIR']=str(self.root/'host')
-        (self.boot/'loader/entries/test.conf').write_text('linux /vmlinuz-new\ninitrd /initrd-new\noptions root=UUID='+self.SOURCE+' rw ostree=/ostree/boot.1/x\n')
+        (self.boot/'loader/entries/test.conf').write_text('linux /vmlinuz-new\ninitrd /initrd-new\noptions root=UUID='+self.SOURCE+' rw boot=UUID=0b0b0b0b-1111-4111-8111-111111111111 ostree=/ostree/boot.1/x\n')
     def entries(self,config):
         blocks=config.split('\nmenuentry ')[1:]
         return ['menuentry '+b.split('\n}')[0]+'\n}' for b in blocks]
@@ -143,6 +143,9 @@ else:
         self.assertIn('--id wootc-native',native);self.assertIn('/EFI/wootc/native-vmlinuz',native)
         self.assertIn('root=UUID='+self.NATIVE,native);self.assertIn('wootc.host_uuid=',native)
         self.assertNotIn('loop=',native);self.assertNotIn(self.SOURCE,native)
+        # /boot by its copy too (run 47532598187 kept the boot=UUID= of root.disk).
+        self.assertIn('boot=UUID=0b0b0b0b-9999-4999-8999-999999999999',native)
+        self.assertNotIn('0b0b0b0b-1111-4111-8111-111111111111',native)
         self.assertIn('Windows',windows)
         self.assertEqual((self.esp/'EFI/wootc/native-vmlinuz').read_bytes(),b'kernel')
         self.assertEqual((self.esp/'EFI/wootc/native-initramfs.img').read_bytes(),b'initrd')

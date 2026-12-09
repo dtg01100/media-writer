@@ -102,6 +102,27 @@ Assert-LocationRefusal { $script:extra += @($script:extra)[1].PSObject.Copy() } 
 Assert-LocationRefusal { $script:source.Guid='{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}' } 'Windows partition changed'
 Assert-LocationRefusal { $script:disk.Guid='{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}' } 'Windows disk changed'
 Assert-LocationRefusal { $script:disk.PartitionStyle='MBR' } 'Windows disk is not GPT'
+# A graduated room (stage 3): the native root may have grown into the free
+# space after it (run 47532598187). Only -AllowGrowth accepts that, and only
+# for root, and never a shrink.
+function Assert-Growth { param([scriptblock]$Change,[string]$Name,[bool]$Accepted)
+    $saved = @($script:extra | ForEach-Object { $_.PSObject.Copy() })
+    & $Change
+    $failed=$false
+    try { $grown = Get-WootcLinuxRoomLocation -Receipt $script:receipt -AllowGrowth; if ($null -eq $grown.Root -or $null -eq $grown.Boot) { $failed=$true } } catch { $failed=$true }
+    $strict=$false
+    try { Get-WootcLinuxRoomLocation -Receipt $script:receipt | Out-Null } catch { $strict=$true }
+    $script:extra=$saved
+    if ($Accepted -and $failed) { throw "Grown Linux room refused: $Name" }
+    if (-not $Accepted -and -not $failed) { throw "Unsafe grown Linux room accepted: $Name" }
+    if (-not $strict) { throw "A changed size passed without -AllowGrowth: $Name" }
+    Write-Output "PASS growth: $Name"
+}
+Assert-Growth { @($script:extra)[1].Size=[uint64]40GB + 15MB } 'root grew into the slack' $true
+Assert-Growth { @($script:extra)[1].Size=[uint64]39GB } 'root shrank' $false
+Assert-Growth { @($script:extra)[0].Size=[uint64]2GB + 1MB } 'boot grew' $false
+Assert-Growth { @($script:extra)[1].Size=[uint64]40GB + 15MB; @($script:extra)[1].DriveLetter='E' } 'grown root with a drive letter' $false
+Assert-Growth { @($script:extra)[1].Size=[uint64]40GB + 15MB; @($script:extra)[1].GptType='{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}' } 'grown root of another type' $false
 $bad = $script:receipt.PSObject.Copy(); $bad.rootPartitionGuid = $bad.bootPartitionGuid
 $failed=$false; try { Get-WootcLinuxRoomLocation -Receipt $bad | Out-Null } catch { $failed=$true }
 if (-not $failed) { throw 'Receipt naming one partition twice accepted' }
@@ -133,6 +154,15 @@ $resizes = $script:resizeCalls
 $failed=$false; try { Remove-WootcLinuxRoom -Receipt $script:receipt -ExplicitRemoval -AllowAbsent | Out-Null } catch { $failed=$true }
 if (-not $failed -or $script:resizeCalls -ne $resizes) { throw 'A C: that cannot reach its earlier size was reported as extended' }
 Write-Output 'PASS refusal: Windows cannot take back its full size'
+Reset-Fixture
+$script:receipt = (New-Room).receipt
+@($script:extra)[1].Size = [uint64]40GB + 15MB
+$script:sizeMax = [uint64]300GB
+$failed=$false; try { Remove-WootcLinuxRoom -Receipt $script:receipt -ExplicitRemoval | Out-Null } catch { $failed=$true }
+if (-not $failed -or @($script:extra).Count -ne 2) { throw 'A grown room was removed without -AllowGrowth' }
+$out = Remove-WootcLinuxRoom -Receipt $script:receipt -ExplicitRemoval -AllowGrowth
+if ($out -ne 'linux-room-removal-and-extension-verified' -or @($script:extra).Count -ne 0 -or $script:source.Size -ne 200GB) { throw 'A graduated room with a grown root was not given back' }
+Write-Output 'PASS removal of a graduated room whose root grew'
 
 # 4. False success and failures never pass.
 foreach ($case in @('lieRemove','failRemove','lieResize','failResize')) {

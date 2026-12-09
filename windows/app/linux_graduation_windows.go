@@ -62,13 +62,45 @@ func checkLinuxRoomGiveBack(room LinuxRoomReceipt, drives []string, removeLinux 
 		return fmt.Errorf("the record of the move of Linux is unsafe, so the space was not given back: %w", err)
 	}
 	record, readErr := readLinuxGraduationRecord(drives)
+	// Uninstall deletes the record with \wootc\install before it removes the
+	// room, so keep the fact that Linux ran from it first: the native root
+	// may have grown, and the removal must accept that.
+	if readErr == nil && recordShowsGraduated(room, record) {
+		if err := noteLinuxRoomGraduated(room); err != nil {
+			return fmt.Errorf("could not record that Linux runs from the space, so the space was not given back: %w", err)
+		}
+	}
 	return linuxRoomGiveBackCheck(room, record, readErr, armed, removeLinux)
+}
+
+// noteLinuxRoomGraduated writes the ".graduated" marker once.
+func noteLinuxRoomGraduated(room LinuxRoomReceipt) error {
+	path, err := linuxRoomReceiptPath(false)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path + linuxGraduatedMark); err == nil {
+		return verifyLinuxRoomMarker(room, linuxGraduatedMark)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return persistNewLinuxRoomReceipt(path+linuxGraduatedMark, room)
+}
+
+// linuxRoomGrowthAllowed: only a room recorded as graduated may have a
+// root larger than its receipt. Any doubt keeps the exact check.
+func linuxRoomGrowthAllowed(room LinuxRoomReceipt) bool {
+	return verifyLinuxRoomMarker(room, linuxGraduatedMark) == nil
 }
 
 // linuxRunsFromRoom is for the uninstall facts shown to the person.
 func linuxRunsFromRoom(room LinuxRoomReceipt) bool {
 	record, err := readLinuxGraduationRecord([]string{"", "C"})
-	return err == nil && linuxRoomGiveBackCheck(room, record, nil, true, false) != nil
+	if err != nil || !recordShowsGraduated(room, record) {
+		return false
+	}
+	_ = noteLinuxRoomGraduated(room) // best effort; uninstall writes it too
+	return true
 }
 
 // armLinuxGraduation is `wootc.exe graduate`: it arms the one-time move of

@@ -163,3 +163,67 @@ func TestHeadlessGraduateArmsAndReports(t *testing.T) {
 		t.Fatalf("a bad flag exited %d", code)
 	}
 }
+
+// Run 47532598187: after the native boot the root partition was larger than
+// its receipt, and the final give-back refused ("Linux room root size
+// changed"). Only a room recorded as graduated may be checked with growth.
+func TestOnlyAGraduatedRoomMayHaveGrown(t *testing.T) {
+	room := testLinuxRoomReceipt()
+	if !recordShowsGraduated(room, testGraduationRecord("graduated")) {
+		t.Fatal("a graduated record of this room was not recognised")
+	}
+	for _, state := range []string{"copying", "failed", "refused"} {
+		if recordShowsGraduated(room, testGraduationRecord(state)) {
+			t.Fatalf("a %s record allowed growth", state)
+		}
+	}
+	other := room
+	other.RootPartitionGUID = "66666666-6666-6666-6666-666666666666"
+	if recordShowsGraduated(other, testGraduationRecord("graduated")) {
+		t.Fatal("a record of other partitions allowed growth")
+	}
+	if recordShowsGraduated(room, []byte("{")) {
+		t.Fatal("a corrupt record allowed growth")
+	}
+	if strings.Contains(linuxRoomLocationCall(false), "AllowGrowth") ||
+		strings.Contains(linuxRoomRemovalCall(true, false), "AllowGrowth") ||
+		strings.Contains(linuxRoomRemovalCall(false, false), "AllowGrowth") {
+		t.Fatal("a room that never graduated is checked with growth")
+	}
+	if !strings.HasSuffix(linuxRoomLocationCall(true), " -AllowGrowth") ||
+		linuxRoomRemovalCall(true, true) != "Remove-WootcLinuxRoom -Receipt $receipt -ExplicitRemoval -AllowAbsent -DeferExtension -AllowGrowth" ||
+		linuxRoomRemovalCall(false, true) != "Remove-WootcLinuxRoom -Receipt $receipt -ExplicitRemoval -AllowAbsent -AllowGrowth" {
+		t.Fatal("a graduated room is not checked with growth")
+	}
+	// The policy script accepts the switch on both functions.
+	policy, err := os.ReadFile("partition-policy-linux-room.ps1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(policy), "[switch]$AllowGrowth") != 2 {
+		t.Fatal("partition-policy-linux-room.ps1 does not take -AllowGrowth on both functions")
+	}
+}
+
+func TestFinishedGiveBackClearsTheGraduatedMarker(t *testing.T) {
+	path := filepath.Join(t.TempDir(), linuxRoomReceiptName)
+	receipt := testLinuxRoomReceipt()
+	for _, suffix := range []string{"", ".removal", ".deleted", linuxGraduatedMark} {
+		if err := persistNewLinuxRoomReceipt(path+suffix, receipt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string) (LinuxRoomReceipt, error) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return LinuxRoomReceipt{}, err
+		}
+		return decodeLinuxRoomReceipt(data)
+	}
+	if err := finalizeLinuxRoomRemoval(path, receipt, read, os.Remove); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path + linuxGraduatedMark); !os.IsNotExist(err) {
+		t.Fatalf("graduated marker remains: %v", err)
+	}
+}
