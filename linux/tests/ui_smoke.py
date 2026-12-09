@@ -238,7 +238,7 @@ def scenario(app: Application, out: str):
     # Desktop first for Bluefin images, the product name for any other.
     titles = [row.get_title() for row in migrate.offer_rows]
     assert titles == [GLib.markup_escape_text(o.title) for o in migrate.flow.visible_offers], titles
-    assert "Bluefin GNOME" in titles and "Dakota" in titles, titles
+    assert any(title.startswith("Bluefin GNOME") for title in titles) and "Dakota" in titles, titles
     shot("7-migrate-choose")
     # After a package host switched: go back, or remove the old system.
     assert not migrate.go_back_group.get_visible()

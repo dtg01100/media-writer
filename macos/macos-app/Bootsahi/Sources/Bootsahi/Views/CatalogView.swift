@@ -66,6 +66,11 @@ struct CatalogView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let codeName = entry.codeNameDetail {
+                        Text(codeName)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
             .padding(.vertical, 4)

@@ -85,16 +85,28 @@ def test_offers_are_the_entries_with_a_linux_block():
 def test_offers_name_the_desktop_first_for_tunaos_and_the_product_otherwise():
     """The display rule in catalog/README.md."""
     by_id = {o.id: o for o in load_offers()}
-    bonito, bluefin = by_id["bonito-gnome"], by_id["bluefin"]
-    assert (bonito.title, bonito.subtitle) == ("Bluefin GNOME", "Based on Fedora 44 · Bonito")
+    bonito, bluefin, ohio = by_id["bonito-gnome"], by_id["bluefin"], by_id["ohio"]
+    assert (bonito.title, bonito.subtitle) == ("Bluefin GNOME (Fedora base)", "Based on Fedora 44")
     assert (bluefin.title, bluefin.subtitle) == ("Bluefin", "GNOME, based on Universal Blue (Fedora)")
+    assert ohio.title == "Bluefin Tuna Desktop"
+    # The code name is small print only: never in the title or the subtitle.
+    assert "Bonito" in bonito.code_name and bluefin.code_name == ""
+    for offer in by_id.values():
+        if offer.tunaos:
+            assert offer.name not in offer.title + offer.subtitle, offer.id
     tuna = Offer("x", "Marlin", "", "", "ghcr.io/tuna-os/marlin:niri", desktop_name="Niri", base="Arch Linux")
-    assert (tuna.title, tuna.subtitle) == ("Bluefin Niri", "Based on Arch Linux · Marlin")
+    assert (tuna.title, tuna.subtitle) == ("Bluefin Niri", "Based on Arch Linux")
     bare = Offer("x", "Marlin", "", "", "ghcr.io/tuna-os/marlin:niri")
-    assert (bare.title, bare.subtitle) == ("Bluefin Marlin", "")
+    assert (bare.title, bare.subtitle, bare.code_name) == ("Bluefin Marlin", "", "")
     other = Offer("x", "Dakota", "", "", DAKOTA, desktop_name="GNOME")
     assert (other.title, other.subtitle) == ("Dakota", "GNOME")
     assert Offer("x", "Dakota", "", "", DAKOTA, base="Fedora").subtitle == "Based on Fedora"
+
+
+def test_offer_titles_are_unique():
+    """One title per system: a shared desktop carries the short base."""
+    titles = [o.title for o in load_offers()]
+    assert len(titles) == len(set(titles)), titles
 
 
 # -- parsers -------------------------------------------------------------

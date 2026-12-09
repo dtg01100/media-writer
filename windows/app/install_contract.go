@@ -12,11 +12,14 @@ type Image struct {
 	Base        string `json:"base"`
 	Desktop     string `json:"desktop"`
 	DesktopName string `json:"desktopName"`
-	ImageRef    string `json:"imageRef"`
-	Description string `json:"description"`
-	Bootloader  string `json:"bootloader"` // grub2 | systemd-boot
-	ComposeFS   bool   `json:"composeFs"`
-	Family      string `json:"family"` // el10 | fedora | arch | debian | custom
+	// Distinguisher is the short base ("Fedora") that tells two TunaOS
+	// images with one desktop apart: "TunaOS GNOME (Fedora base)".
+	Distinguisher string `json:"distinguisher,omitempty"`
+	ImageRef      string `json:"imageRef"`
+	Description   string `json:"description"`
+	Bootloader    string `json:"bootloader"` // grub2 | systemd-boot
+	ComposeFS     bool   `json:"composeFs"`
+	Family        string `json:"family"` // el10 | fedora | arch | debian | custom
 	// Status gates what a release channel offers (docs/RELEASING.md):
 	//   "green"        — proven end-to-end by the E2E matrix; offered in every channel
 	//   "experimental" — builds/works but not yet E2E-green; hidden in alpha

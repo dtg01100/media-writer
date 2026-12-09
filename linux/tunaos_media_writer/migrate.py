@@ -146,6 +146,7 @@ class Offer:
     base: str = ""
     status: Status = Status.EXPERIMENTAL
     backend: str = ""  # "ostree" or "composefs"; a package host can move to ostree only
+    distinguisher: str = ""  # "Fedora" when another TunaOS image has the same desktop
 
     @property
     def tunaos(self) -> bool:
@@ -153,23 +154,34 @@ class Offer:
 
     @property
     def title(self) -> str:
-        """The display rule in catalog/README.md: "Bluefin GNOME" for a
-        Bluefin image, the product name ("Bluefin") for any other."""
-        if self.tunaos:
-            return strings.OFFER_TITLE_TUNAOS.format(desktop=self.desktop_name or self.name)
-        return self.name
+        """The display rule in catalog/README.md: "Bluefin GNOME (Fedora
+        base)" for a TunaOS image, the product name ("Bluefin") for any
+        other. The code name is never part of it."""
+        if not self.tunaos:
+            return self.name
+        desktop = self.desktop_name or self.name
+        if self.distinguisher:
+            return strings.OFFER_TITLE_TUNAOS_DISTINCT.format(desktop=desktop, base=self.distinguisher)
+        return strings.OFFER_TITLE_TUNAOS.format(desktop=desktop)
 
     @property
     def subtitle(self) -> str:
-        """"Based on Fedora 44 · Bonito" for a Bluefin image, "GNOME, based
-        on Universal Blue (Fedora)" for any other."""
+        """"Based on Fedora 44" for a TunaOS image, "GNOME, based on
+        Universal Blue (Fedora)" for any other."""
         based_on = strings.OFFER_BASED_ON.format(base=self.base) if self.base else ""
         if self.tunaos:
-            code_name = self.name if self.desktop_name else ""
-            return " · ".join(part for part in (based_on, code_name) if part)
+            return based_on
         if self.desktop_name and self.base:
             return strings.OFFER_PRODUCT_SUBTITLE.format(desktop=self.desktop_name, base=self.base)
         return self.desktop_name or based_on
+
+    @property
+    def code_name(self) -> str:
+        """Small print under a TunaOS entry: "Code name: Bonito". Empty when
+        the title already shows the name."""
+        if self.tunaos and self.desktop_name and self.name:
+            return strings.OFFER_CODE_NAME.format(name=self.name)
+        return ""
 
     @property
     def experimental(self) -> bool:
@@ -220,6 +232,7 @@ def load_offers(path: str = CATALOG_PATH) -> list[Offer]:
             base=str(entry.get("base", "")),
             status=entry_status(entry),
             backend=str(entry.get("backend", "")),
+            distinguisher=str(entry.get("distinguisher", "")),
         ))
     return offers
 

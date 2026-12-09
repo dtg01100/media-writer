@@ -12,8 +12,9 @@
       "base": "Fedora 44",
       "cosignIdentity": "https://github.com/tuna-os/tunaOS/.github/workflows/reusable-build-image.yml@refs/heads/main",
       "cosignIssuer": "https://token.actions.githubusercontent.com",
-      "description": "Bonito with GNOME, Asahi build.",
-      "verified": true
+      "description": "GNOME on Fedora, made for Macs with Apple silicon.",
+      "verified": true,
+      "distinguisher": "Fedora"
     },
     {
       "id": "grouper-gnome",
@@ -26,8 +27,9 @@
       "base": "Ubuntu 26.04 LTS",
       "cosignIdentity": "https://github.com/tuna-os/tunaOS/.github/workflows/reusable-build-image.yml@refs/heads/main",
       "cosignIssuer": "https://token.actions.githubusercontent.com",
-      "description": "Grouper with GNOME, Asahi build.",
-      "verified": true
+      "description": "GNOME on Ubuntu 26.04 LTS, made for Macs with Apple silicon.",
+      "verified": true,
+      "distinguisher": "Ubuntu"
     }
   ]
 }

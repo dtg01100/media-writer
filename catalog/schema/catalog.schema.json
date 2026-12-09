@@ -114,6 +114,11 @@
         "base": { "type": "string" },
         "desktop": { "type": "string", "minLength": 1 },
         "desktopName": { "type": "string" },
+        "distinguisher": {
+          "description": "Short plain base name (\"Fedora\") for a TunaOS image whose desktopName another TunaOS image shares. The apps title the image \"<brand> <desktopName> (<distinguisher> base)\" (README.md, \"Display names\"). scripts/validate-catalog.py requires it exactly when the desktop is shared.",
+          "type": "string",
+          "minLength": 1
+        },
         "family": { "enum": ["el10", "fedora", "arch", "debian", "custom"] },
         "backend": {
           "description": "bootc storage backend. composefs-native images need different install handling from classic ostree.",
