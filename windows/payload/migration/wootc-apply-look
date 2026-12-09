@@ -211,7 +211,9 @@ resolved_taskbar_ids() {
         [[ -n "$id" ]] || continue
         printf '%s\n' "${ids[@]}" | grep -qxF "$id" 2>/dev/null || ids+=("$id")
     done < <(pinned_lines)
-    printf '%s\n' "${ids[@]}"
+    # No pins: print nothing. printf with an empty array prints one empty
+    # line, which mapfile reads as one pin, and the dock became [''].
+    [[ ${#ids[@]} -eq 0 ]] || printf '%s\n' "${ids[@]}"
 }
 
 # apply_gnome_favorites — set the dash favorites to the ordered, resolved

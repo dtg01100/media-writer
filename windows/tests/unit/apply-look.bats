@@ -30,6 +30,21 @@ setup() {
     [[ "$output" == *"accent-color red"* ]]
 }
 
+@test "no pins leave the GNOME dock and the KDE panel alone" {
+    # A Mac moving box (and a Windows PC with no pins) has no taskbarApps.
+    printf '{"darkMode":"true"}\n' >"$SLURP/slurp.json"
+    XDG_CURRENT_DESKTOP=GNOME run bash "$AL"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"favorite-apps"* ]]
+    rm -f "$MARKER"
+    mkdir -p "$HOME/.config"
+    printf '[Containments][2][Applets][7]\nplugin=org.kde.plasma.icontasks\n' \
+        >"$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+    XDG_CURRENT_DESKTOP=KDE run bash "$AL"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"launchers"* ]]
+}
+
 @test "KDE look-apply exits 0 with no pins" {
     printf '{"darkMode":"true"}\n' >"$SLURP/slurp.json"
     XDG_CURRENT_DESKTOP=KDE run bash "$AL"
