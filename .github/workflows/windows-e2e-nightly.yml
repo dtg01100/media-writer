@@ -25,7 +25,7 @@ on:
       gui_frontend: { description: 'GUI that gui_install drives: native (shipped WinUI shell, the only option)', type: choice, options: [native], default: native }
       phase3: { description: 'Run rung-3 graduate (full 1→2→3 onto a blank 2nd disk)', type: boolean, default: false }
       bootloader: { description: 'Force Phase-2 bootloader: grub2 (ostree) | systemd (composefs) | blank=auto', type: string, default: '' }
-      replace_windows: { description: '"Replace Windows" stage 1 proof (#35): needs gui_install; full Windows install, then room made and given back', type: boolean, default: false }
+      replace_windows: { description: '"Replace Windows" stages 1 and 3 (#35): needs gui_install; room made, Linux moved into it and booted natively, uninstall refuses, then the space is given back', type: boolean, default: false }
 
 permissions:
   contents: read

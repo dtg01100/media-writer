@@ -39,9 +39,9 @@ import (
 //
 // The way back is uninstall with "give the space back to Windows": it deletes
 // the two partitions (each bound to its receipt GUID, GPT type and size) and
-// extends C: again (removeLinuxRoomAndExtendC). Once stage 3 has written a
-// system into the partitions, that removal destroys it; stage 3 must add its
-// own refusal before it writes.
+// extends C: again (removeLinuxRoomAndExtendC). Once stage 3 has moved Linux
+// into the partitions (linux_graduation.go), uninstall refuses that removal
+// unless the person also chooses to remove Linux.
 const (
 	linuxRoomReceiptName = "linux-room.json"
 	linuxRoomHandoffName = "linux-room.json"
@@ -186,7 +186,7 @@ func finalizeLinuxRoomRemoval(path string, receipt LinuxRoomReceipt, read func(s
 	} else if complete != receipt {
 		return fmt.Errorf("Linux room completion receipt does not match creation identity")
 	}
-	for _, suffix := range []string{".removal", ".deleted", ".pending", ""} {
+	for _, suffix := range []string{".removal", ".deleted", ".pending", linuxGraduationArmedMark, ""} {
 		if err := remove(path + suffix); err != nil && !os.IsNotExist(err) {
 			return err
 		}

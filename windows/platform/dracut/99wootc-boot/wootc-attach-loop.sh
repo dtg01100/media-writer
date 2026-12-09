@@ -94,10 +94,15 @@ ROOT_UUID=$(lower "$ROOT_UUID")
 # Permanent failures: this is a oneshot service — no initqueue retries.
 # Missing kernel args means the BLS entry is malformed; we will never succeed.
 # Exit non-zero so systemd records the service as failed.
-if [ -z "$LOOP_PATH" ] || [ -z "$HOST_UUID" ]; then
+if [ -z "$HOST_UUID" ]; then
     say "EXIT: missing kernel args (loop='${LOOP_PATH}' wootc.host_uuid='${HOST_UUID}') — the BLS entry/grub.cfg did not carry them"
     exit 1
 fi
+# A native boot (media-writer#35 stage 3, wootc-graduate) has
+# wootc.host_uuid= and no loop=: root is on its own partition, and only the
+# Windows volume is mounted, for the User Data Bridge and wootc-esp-sync.
+HOST_ONLY=""
+[ -z "$LOOP_PATH" ] && HOST_ONLY=1
 
 # NOTE: Do NOT call modprobe for storage drivers here. The OSTree-built base
 # initramfs handles virtio_scsi, sd_mod, ahci, nvme etc. via dracut udev rules
@@ -256,6 +261,12 @@ if ! mountpoint -q "$HOST_MNT"; then
 fi
 say "host NTFS mounted via ${NTFS_DRIVER:-unknown}"
 
+if [ -n "$HOST_ONLY" ]; then
+    say "native boot: the Windows volume is mounted; there is no root.disk to attach"
+    : > /run/wootc-loop-attached
+    exit 0
+fi
+
 FULL_LOOP_PATH="$HOST_MNT/${LOOP_PATH#/}"
 if [ ! -f "$FULL_LOOP_PATH" ]; then
     say "EXIT: root.disk not found at $FULL_LOOP_PATH (host NTFS mounted OK, so the path or the deploy is wrong)"
@@ -276,6 +287,8 @@ if [ -z "$LOOP_DEV" ]; then
     exit 1
 fi
 blockdev --setra 2048 "$LOOP_DEV" 2>/dev/null
+# wootc-graduate.service reads which loop device holds root.disk.
+printf '%s\n' "$LOOP_DEV" > /run/wootc-loop-device
 
 # --partscan creates the /dev/loopNpM device NODES, but that is not enough:
 # udev must run blkid on each partition to populate /dev/disk/by-uuid/. Without

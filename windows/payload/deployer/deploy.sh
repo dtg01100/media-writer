@@ -3514,9 +3514,21 @@ BLSEOF
 # wootc Phase 2 — boot installed system from root.disk
 set default=0
 set timeout=5
+# One-time move to the "Replace Windows" partitions (media-writer#35, the
+# same hook as payload/migration/wootc-esp-sync).
+set wootc_graduate_args=""
+if [ -f /EFI/wootc/grubenv ]; then
+    load_env -f /EFI/wootc/grubenv wootc_graduate
+fi
+if [ -n "\${wootc_graduate}" ]; then
+    set wootc_graduate_args="wootc.graduate=\${wootc_graduate}"
+    set wootc_graduate=""
+    save_env -f /EFI/wootc/grubenv wootc_graduate
+    set default=0
+fi
 
 menuentry "${DISTRO_NAME}" {
-    linux /EFI/wootc/phase2-vmlinuz ${ROOT_OPTIONS} loop=/wootc/disks/root.disk wootc.host_uuid=${HOST_UUID} ${PHASE2_CONSOLE_FULL} ${PHASE2_KARGS}
+    linux /EFI/wootc/phase2-vmlinuz ${ROOT_OPTIONS} loop=/wootc/disks/root.disk wootc.host_uuid=${HOST_UUID} ${PHASE2_CONSOLE_FULL} ${PHASE2_KARGS} \${wootc_graduate_args}
     initrd /EFI/wootc/phase2-initramfs.img
 }
 

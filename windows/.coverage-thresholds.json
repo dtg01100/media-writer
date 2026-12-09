@@ -20,6 +20,11 @@
       "name": "fisherman-core",
       "directory": "fisherman/fisherman",
       "module": "github.com/tuna-os/fisherman"
+    },
+    {
+      "name": "graduate",
+      "directory": "payload/graduate",
+      "module": "wootc-graduate"
     }
   ],
   "minimumStatementPercent": 45,

@@ -114,6 +114,47 @@ Windows stays, and `root.disk` stays on its drive.
   install signs in to Windows as "Docker", but the account for Linux is
   "wootc". The GUI nightly on main checks the migration.
 
+## "Replace Windows", stage 3 — unproven, 2026-12-05
+
+Stage 3 moves Linux from `root.disk` into the two partitions of stage 1. The
+decision is in media-writer#35: copy the current system, block for block. The
+first supported system is ostree on xfs. The move refuses composefs (no `/boot`).
+
+- `wootc.exe graduate` arms the move. It checks the room, writes
+  `wootc_graduate=<boot>,<root>` into `EFI\wootc\grubenv` and arms the one-time
+  boot of the wootc entry. No screen offers it. `replaceWindowsOffered` stays
+  false on every channel.
+- GRUB clears the variable before the kernel starts, so the move runs once.
+- In the Phase 2 initramfs, `wootc-graduate.service` runs after the attach of
+  `root.disk` and before `sysroot.mount`. The static binary is
+  `payload/graduate`. Before it writes, each partition must match the kernel
+  command line and `linux-room.json`. It checks the GPT type, the size, the
+  place after C: and the disk GUID. The partition must have no signature, or
+  only its own recorded partial copy. Then it copies `/boot` and root. It
+  reads both back and compares them. It updates the fstab and the boot
+  entries of the copy. Then it gives each copy a new UUID. The record is
+  `\wootc\install\linux-graduation.json`, with the state `copying`,
+  "failed" or "graduated". The log is `linux-graduation.log`.
+- After a power loss, the record stays at `copying`. The next Phase 2
+  boot clears the partial copy before it mounts root.
+- `wootc-esp-sync` adds a native entry (`EFI/wootc/native-*`, root on the
+  partition, no `loop=`) and makes it the default of the wootc menu. The Phase
+  2 entry and Windows stay on the menu. Windows Boot Manager stays the firmware
+  default.
+- A native boot mounts the Windows volume only, for the User Data Bridge.
+- Uninstall with `-remove-partition` refuses while the record says
+  "graduated". `-remove-linux` is the explicit choice to delete Linux with the
+  space.
+- Status: unproven. The Go tests run the copy and every refusal on files. The
+  bats and Python tests run the boot and menu parts. No
+  `windows-e2e` cell has run it.
+- The proof cell is the same `replace_windows` input of
+  `windows-e2e-nightly.yml`. After the first Phase 2 boot it arms the move
+  and checks the record. It returns to Windows and boots the native entry.
+  It checks that root is the partition with no `loop=`. Then it checks that uninstall
+  refuses and that the partitions stay. The last uninstall uses
+  `-remove-partition -remove-linux`.
+
 ## Historical native-cycle evidence (KVM E2E rig: Windows 11 + TPM 2.0 + Secure Boot)
 
 These runs armed native installation from Windows. Earlier reports called that

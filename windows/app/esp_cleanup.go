@@ -120,7 +120,8 @@ func legacyESPCleanupClaims(root string) (map[string]bool, error) {
 		}
 	}
 	// Product-specific historical files; other files in EFI/wootc stay intact.
-	for _, name := range []string{"deployer-vmlinuz", "deployer-initramfs.img", "phase2-vmlinuz", "phase2-initramfs.img", "wubildr.efi"} {
+	for _, name := range []string{"deployer-vmlinuz", "deployer-initramfs.img", "phase2-vmlinuz", "phase2-initramfs.img", "wubildr.efi",
+		"native-vmlinuz", "native-initramfs.img", "grubenv"} {
 		claims["efi/wootc/"+name] = true
 	}
 	return claims, nil
@@ -278,6 +279,7 @@ func hasESPOwnedFiles(root string) (bool, error) {
 func legacyUnrecordedProductFile(rel string) bool {
 	switch rel {
 	case "efi/wootc/deployer-vmlinuz", "efi/wootc/deployer-initramfs.img", "efi/wootc/phase2-vmlinuz", "efi/wootc/phase2-initramfs.img", "efi/wootc/wubildr.efi",
+		"efi/wootc/native-vmlinuz", "efi/wootc/native-initramfs.img", "efi/wootc/grubenv",
 		"efi/fedora/grub.cfg", "efi/redhat/grub.cfg", "efi/wootc/grub.cfg", "loader/loader.conf":
 		return true
 	}

@@ -1,0 +1,27 @@
+[Unit]
+Description=wootc: move the system from root.disk to its own partitions
+Documentation=https://github.com/tuna-os/media-writer/issues/35
+DefaultDependencies=no
+# "Replace Windows", stage 3. wootc-attach.service has attached root.disk;
+# nothing has mounted its filesystems yet, so a block copy is consistent.
+# This must finish before anything mounts or checks the root filesystem.
+#
+# Without wootc.graduate= on the command line the program only clears a copy
+# that a power loss interrupted (see payload/graduate/graduate.go), so the
+# unit runs on every Phase 2 boot. It never fails the boot: it exits 0 and
+# writes its result to \wootc\install\linux-graduation.{json,log}.
+After=wootc-attach.service systemd-udevd.service
+Before=sysroot.mount systemd-fsck-root.service initrd-root-fs.target
+ConditionKernelCommandLine=loop
+ConditionPathExists=/run/wootc-loop-device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/wootc/wootc-graduate
+# A copy of a large root takes minutes; a killed copy would only be redone,
+# but there is no reason to kill it.
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=initrd-root-device.target

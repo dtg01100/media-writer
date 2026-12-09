@@ -655,6 +655,9 @@ type UninstallInfo struct {
 	LinuxRoom       bool    `json:"linuxRoom,omitempty"`
 	LinuxRoomGB     float64 `json:"linuxRoomGB,omitempty"`
 	LinuxRoomReason string  `json:"linuxRoomReason,omitempty"`
+	// LinuxInRoom: Linux was moved into that space (stage 3), so giving it
+	// back also needs the choice to remove Linux (UninstallOptions.RemoveLinux).
+	LinuxInRoom bool `json:"linuxInRoom,omitempty"`
 	// Orphaned: no root.disk anywhere, but leftover boot arming (bcd-guid /
 	// state.json) exists — the "user deleted the folder by hand" case, which
 	// previously had NO GUI path to clean up the boot entry.
@@ -692,6 +695,9 @@ func (a *App) GetUninstallInfo() UninstallInfo {
 type UninstallOptions struct {
 	DeleteRootDisk  bool `json:"deleteRootDisk"`  // delete root.disk (loses Linux data)
 	RemovePartition bool `json:"removePartition"` // give space back to C: (the wootc data partition and the "Replace Windows" space)
+	// RemoveLinux allows giving the "Replace Windows" space back after Linux
+	// moved into it (stage 3): that deletes the Linux system in it.
+	RemoveLinux bool `json:"removeLinux,omitempty"`
 }
 
 // UninstallWith performs a configurable uninstall.

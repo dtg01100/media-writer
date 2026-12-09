@@ -1375,6 +1375,13 @@ public class UninstallInfo
     public string? LinuxRoomReason { get; set; }
 
     /// <summary>
+    /// LinuxInRoom: Linux was moved into that space (stage 3), so giving it
+    /// back also needs the choice to remove Linux (UninstallOptions.RemoveLinux).
+    /// </summary>
+    [JsonPropertyName("linuxInRoom")]
+    public bool LinuxInRoom { get; set; }
+
+    /// <summary>
     /// Orphaned: no root.disk anywhere, but leftover boot arming (bcd-guid /
     /// state.json) exists — the "user deleted the folder by hand" case, which
     /// previously had NO GUI path to clean up the boot entry.
@@ -1469,6 +1476,13 @@ public class UninstallOptions
     /// </summary>
     [JsonPropertyName("removePartition")]
     public bool RemovePartition { get; set; }
+
+    /// <summary>
+    /// RemoveLinux allows giving the "Replace Windows" space back after Linux
+    /// moved into it (stage 3): that deletes the Linux system in it.
+    /// </summary>
+    [JsonPropertyName("removeLinux")]
+    public bool RemoveLinux { get; set; }
 }
 
 /// <summary>

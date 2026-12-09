@@ -49,6 +49,16 @@ check("Remove-Partition -InputObject $binding.Partition" in policy_code, "remova
 check("partition-removal-and-extension-verified" in disk_code, "backend requires positively observed deletion and extension")
 check("markStoragePartitionRemoval" in installer_code, "explicit removal intent survives partial uninstall")
 
+# 2b. Refusal ordering (#173 review): once Linux runs from the room, the give-back
+# check must run before any marker is written, so a refused -remove-partition
+# (without -remove-linux) leaves no .removal marker on the data partition.
+body = installer_code.split("func uninstallWith(", 1)[1]
+body = body.split("\nfunc ", 1)[0]
+check_pos = body.find("checkLinuxRoomGiveBack(roomReceipt")
+mark_pos = body.find("markStoragePartitionRemoval(partitionReceipt)")
+check(check_pos != -1 and mark_pos != -1 and check_pos < mark_pos,
+      "linux-room give-back refusal runs before the data partition .removal marker is written")
+
 # 3. Check headless.go for headlessUninstall
 with open(HEADLESS_GO, "r", encoding="utf-8") as f:
     headless_code = f.read()

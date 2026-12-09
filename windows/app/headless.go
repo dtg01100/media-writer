@@ -24,7 +24,7 @@ func isHeadlessInvocation(args []string) bool {
 		return false
 	}
 	switch args[1] {
-	case "install", "status", "uninstall", "recover", "serve", "assess":
+	case "install", "status", "uninstall", "recover", "serve", "assess", "graduate":
 		return true
 	}
 	return false
@@ -51,6 +51,8 @@ func runHeadless(args []string) int {
 		return headlessUninstall(args[2:])
 	case "recover":
 		return headlessRecover(args[2:])
+	case "graduate":
+		return headlessGraduate(args[2:])
 	}
 	return 2
 }
@@ -59,18 +61,45 @@ func headlessUninstall(args []string) int {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	deleteRootDisk := fs.Bool("delete-root-disk", false, "delete root.disk (loses Linux data)")
 	removePartition := fs.Bool("remove-partition", false, "remove the "+productName()+" data partition and extend C:")
+	removeLinux := fs.Bool("remove-linux", false, "with -remove-partition: also delete the Linux system that moved into the space set aside for it")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	opts := UninstallOptions{
 		DeleteRootDisk:  *deleteRootDisk,
 		RemovePartition: *removePartition,
+		RemoveLinux:     *removeLinux,
 	}
 	if err := uninstallWith(context.Background(), opts); err != nil {
 		fmt.Fprintf(os.Stderr, "uninstall: %v\n", err)
 		return 1
 	}
 	fmt.Println("uninstalled")
+	return 0
+}
+
+// headlessGraduate is `wootc.exe graduate`: it arms the one-time move of
+// Linux from root.disk into the space "Replace Windows" set aside
+// (media-writer#35, stage 3). No screen offers it yet; E2E drives it.
+var armLinuxGraduationFn = armLinuxGraduation
+
+func headlessGraduate(args []string) int {
+	fs := newHeadlessFlagSet("graduate", os.Stderr)
+	reboot := fs.Bool("reboot", false, "restart into Linux after arming")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if err := armLinuxGraduationFn(); err != nil {
+		fmt.Fprintf(os.Stderr, "graduate: %v\n", err)
+		return 1
+	}
+	fmt.Println("graduation armed")
+	if *reboot {
+		if err := rebootWindows(); err != nil {
+			fmt.Fprintf(os.Stderr, "graduate: %v\n", err)
+			return 1
+		}
+	}
 	return 0
 }
 

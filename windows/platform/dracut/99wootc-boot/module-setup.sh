@@ -92,6 +92,19 @@ install() {
         dfatal "wootc-boot: could not create initrd-root-device.target.wants/wootc-attach.service symlink in $wantsdir"
         return 1
     fi
+    # wootc-graduate (media-writer#35 stage 3): moves this system out of
+    # root.disk into the partitions "Replace Windows" set aside, when the
+    # command line asks for it. A static binary that the deployer image builds
+    # (payload/graduate); a checkout without it still builds a bootable
+    # initramfs, only without the move.
+    if [[ -x "$moddir/wootc-graduate" && -f "$moddir/wootc-graduate.service" ]]; then
+        inst_simple "$moddir/wootc-graduate" /usr/lib/wootc/wootc-graduate
+        inst_simple "$moddir/wootc-graduate.service" "$unitdir/wootc-graduate.service"
+        ln -sf "../wootc-graduate.service" "$wantsdir/wootc-graduate.service"
+    else
+        dwarn "wootc-boot: no wootc-graduate in $moddir; this initramfs cannot move the system to its own partitions"
+    fi
+
     # Do NOT also install an initqueue hook. The ostree Phase-2 initramfs DOES run
     # dracut-initqueue (contrary to the old assumption), and the hook fired at
     # t≈1.8s — before systemd-udevd was tracking devices — so the loop partitions

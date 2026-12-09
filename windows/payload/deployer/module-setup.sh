@@ -144,6 +144,11 @@ install() {
     # overlay builder would find nothing to copy, Phase 2 would boot fine, and
     # the breakage would only show up as a corrupt Windows on the way back.
     inst /usr/lib/wootc/99wootc-boot/wootc-stage-shutdown.sh
+    # The stage 3 move (media-writer#35): staged into the Phase 2 overlay by
+    # stage_wootc_overlay and into a regenerated target initramfs by
+    # 99wootc-boot. The Containerfile builds the binary into this tree.
+    inst /usr/lib/wootc/99wootc-boot/wootc-graduate
+    inst /usr/lib/wootc/99wootc-boot/wootc-graduate.service
     inst /usr/lib/wootc/99wootc-boot/wootc-umount-host.sh
 
     # User Data Bridge (native passthrough) unit files, injected into the

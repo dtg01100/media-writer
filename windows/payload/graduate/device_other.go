@@ -1,0 +1,21 @@
+//go:build !linux
+
+package main
+
+import "os"
+
+func deviceSize(f *os.File) (uint64, error) {
+	st, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return uint64(st.Size()), nil
+}
+
+func flushBuffers(*os.File) {}
+
+func openExclusive(path string, flag int) (*os.File, error) { return os.OpenFile(path, flag, 0) }
+
+func mountFS(dev, fsType, dir string) error { return os.ErrInvalid }
+
+func unmountFS(dir string) error { return os.ErrInvalid }

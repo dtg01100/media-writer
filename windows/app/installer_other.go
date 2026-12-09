@@ -132,6 +132,9 @@ func storageWootcDir(string) string          { return wootcDir() }
 
 // "Replace Windows" changes Windows partitions; the dev build has none.
 func linuxRoomRecorded() (bool, error) { return false, nil }
+func armLinuxGraduation() error {
+	return fmt.Errorf("moving Linux into the space set aside for it is only available on Windows")
+}
 func makeLinuxRoom(int) error {
 	return fmt.Errorf("setting aside space for Linux is only available on Windows")
 }

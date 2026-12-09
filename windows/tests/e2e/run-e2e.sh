@@ -262,7 +262,12 @@ if [ "$GUI_INSTALL" = true ] && [ "$RECOVERY_CHECK" = false ] && [ "$RESULT_SCEN
     fi
     # The "Replace Windows" proof must observe both halves, or a run that
     # skipped them would read as green.
-    if [ "$REPLACE_WINDOWS" = true ]; then RESULT_REQUIRED="$RESULT_REQUIRED,linux-room-made,linux-room-returned"; fi
+    # Stage 3 rides on the same run: the move into the partitions, the way
+    # back, the native boot and the refused give-back (linux-graduation.sh).
+    if [ "$REPLACE_WINDOWS" = true ]; then
+        RESULT_REQUIRED="$RESULT_REQUIRED,linux-room-made,linux-room-returned"
+        RESULT_REQUIRED="$RESULT_REQUIRED,linux-graduated,linux-graduated-windows-return,linux-native-boot,linux-room-kept"
+    fi
 fi
 # The BitLocker cell boots Phase 2 twice: the bridge unlocks C: on every boot,
 # and a key that does not survive the first shutdown is invisible to one boot
@@ -689,6 +694,8 @@ source "$SCRIPT_DIR/lib/gui-session.sh"
 source "$SCRIPT_DIR/lib/mok.sh"
 # shellcheck source=tests/e2e/lib/phase2-second-boot.sh
 source "$SCRIPT_DIR/lib/phase2-second-boot.sh"
+# shellcheck source=tests/e2e/lib/linux-graduation.sh
+source "$SCRIPT_DIR/lib/linux-graduation.sh"
 # shellcheck source=tests/e2e/lib/phase2-units.sh
 source "$SCRIPT_DIR/lib/phase2-units.sh"
 
@@ -2512,9 +2519,11 @@ uninstall_check() {
     step "Uninstall: running the documented uninstaller and holding it to its claims..."
     local un_out
     if [ "$REPLACE_WINDOWS" = true ]; then
-        # "Give the space back": the Linux room goes, root.disk stays.
+        # "Give the space back": the Linux room goes, root.disk stays. Linux
+        # moved into the room (stage 3), so the person also chooses to
+        # remove it; without that choice uninstall refuses (linux-room-kept).
         # Partition removal and extending C: can take minutes (run 47516625850).
-        un_out=$(WOOTC_QGA_CALL_TIMEOUT=900 qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall -remove-partition 2>&1"' 2>&1 || true)
+        un_out=$(WOOTC_QGA_CALL_TIMEOUT=900 qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall -remove-partition -remove-linux 2>&1"' 2>&1 || true)
     else
         un_out=$(qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall 2>&1"' 2>&1 || true)
     fi
@@ -5391,6 +5400,19 @@ else
     # Windows is verifiably back — put the untouched machine on camera
     # (video-only, best-effort).
     demo_windows_untouched
+    # "Replace Windows" stage 3 (media-writer#35): move Linux into the
+    # partitions of stage 1, boot it natively, come back, and prove that
+    # uninstall keeps those partitions. The uninstall below then gives the
+    # space back with -remove-linux.
+    if [ "$REPLACE_WINDOWS" = true ]; then
+        WOOTC_GUEST_ROOT=""
+        if _grad_root=$(guest_wootc_root); then
+            linux_graduation_check "$PHASE2_GUID" "$_grad_root" phase2_monitor_reset \
+                || { capture_vm_diagnostics; exit 1; }
+        else
+            infra_fail "Replace Windows: cannot find the unique storage volume holding \\wootc"
+        fi
+    fi
     # Reversibility is half the promise: prove leaving works too (opt-in,
     # after the demo — the timelapse keeps its untouched-Windows ending).
     uninstall_check

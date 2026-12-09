@@ -112,6 +112,8 @@ run_fast() {
         run_go_module slurp slurp || rc=1
         run_go_module fisherman/tui fisherman-tui || rc=1
         run_go_module fisherman/fisherman fisherman-core || rc=1
+        # payload/graduate: the static stage 3 binary of the Phase 2 initrd.
+        run_go_module payload/graduate graduate || rc=1
         if [ -n "${WOOTC_COVERAGE_DIR:-}" ]; then
             python3 tests/coverage-report.py "$WOOTC_COVERAGE_DIR" || rc=1
         fi

@@ -42,7 +42,7 @@ func linuxRoomRecorded() (bool, error) {
 		}
 		return false, err
 	}
-	for _, suffix := range []string{"", ".pending", ".removal", ".deleted", ".complete"} {
+	for _, suffix := range []string{"", ".pending", ".removal", ".deleted", ".complete", linuxGraduationArmedMark} {
 		if _, err := os.Lstat(path + suffix); err == nil {
 			return true, nil
 		} else if !os.IsNotExist(err) {
@@ -304,6 +304,7 @@ func fillLinuxRoomInfo(info *UninstallInfo) {
 	}
 	info.LinuxRoom = true
 	info.LinuxRoomGB = receipt.roomGiB()
+	info.LinuxInRoom = linuxRunsFromRoom(receipt)
 }
 
 // prepareLinuxRoomRemoval runs before uninstall deletes anything. It returns

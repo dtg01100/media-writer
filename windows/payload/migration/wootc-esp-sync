@@ -139,17 +139,134 @@ done
 # Drop tokens with unexpanded BLS variables and boot noise.
 OPTIONS=$(printf '%s' "$OPTIONS" | tr ' ' '\n' | grep -v '\$' | grep -vE '^(quiet|rhgb|splash)$' | tr '\n' ' ' | sed 's/  */ /g;s/ $//')
 
-# grub.cfg lives at the signed GRUB's embedded prefix; find it rather than
-# assuming a vendor name (fedora today, target-signed vendors tomorrow).
-WANT_CFG="# wootc Phase 2 - boot installed system from root disk (auto-synced)
-set default=0
-set timeout=3
+# ── "Replace Windows", stage 3 (media-writer#35) ────────────────────────────
+# wootc-graduate (Phase 2 initramfs) copies the system from root.disk into
+# the partitions that stage 1 set aside and records the result in
+# \wootc\install\linux-graduation.json on the Windows volume. Once it says
+# "graduated", the menu gets a native entry (own kernel pair, root=UUID= of
+# the copy, no loop=) and makes it the default. The Phase 2 entry and Windows
+# stay on the menu: they are the way back.
+#   - On a Phase 2 boot this script keeps the Phase 2 entry current as before,
+#     and keeps the native entry that is already on the menu (or derives the
+#     first one from the Phase 2 options).
+#   - On a native boot (no loop=) it keeps the native entry current and keeps
+#     the Phase 2 entry exactly as it is on the menu.
+HOST_DIR="${WOOTC_HOST_DIR:-/run/initramfs/wootc-host}"
+GRAD_RECORD="$HOST_DIR/wootc/install/linux-graduation.json"
+GRADUATED=0
+NATIVE_BOOT=0
+GRAD_SOURCE_ROOT=""
+GRAD_NATIVE_ROOT=""
+if [[ -f "$GRAD_RECORD" ]]; then
+    if grad=$(python3 - "$GRAD_RECORD" <<'PY'
+import json, re, sys
+uuid = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+with open(sys.argv[1], 'rb') as stream:
+    record = json.loads(stream.read(4097)[:4096])
+if record.get('state') != 'graduated':
+    sys.exit(0)
+source, native = record.get('sourceRootUuid', ''), record.get('nativeRootUuid', '')
+if not (uuid.match(source) and uuid.match(native)) or source == native:
+    raise SystemExit('invalid UUIDs in the graduation record')
+print(source, native)
+PY
+    ); then
+        read -r GRAD_SOURCE_ROOT GRAD_NATIVE_ROOT <<<"$grad" || true
+        [[ -z "$GRAD_NATIVE_ROOT" ]] || GRADUATED=1
+    else
+        log "the graduation record cannot be read; the menu keeps only the Phase 2 entry"
+    fi
+fi
+if [[ "$GRADUATED" -eq 1 ]] && ! tr ' ' '\n' < "$CMDLINE_FILE" | grep -q '^loop='; then
+    NATIVE_BOOT=1
+fi
 
-menuentry \"wootc Linux\" {
-    linux /EFI/wootc/phase2-vmlinuz $OPTIONS console=tty1
-    initrd /EFI/wootc/phase2-initramfs.img
+# native_options <options> <from-uuid> <to-uuid> — root=UUID= swapped, loop= and
+# wootc.graduate= dropped: the native options from Phase 2 ones.
+native_options() {
+    printf '%s' "$1" | tr ' ' '\n' | { grep -vE '^(loop=|wootc\.graduate=)' || true; } |
+        sed "s/^root=UUID=$2\$/root=UUID=$3/I" | tr '\n' ' ' | sed 's/  */ /g;s/ $//'
 }
 
+# menu_block <grub.cfg> <pattern> — the first top-level menuentry block with
+# a line that matches the pattern, verbatim.
+menu_block() {
+    awk -v pat="$2" '
+        /^menuentry / { block = ""; inside = 1; hit = 0 }
+        inside { block = block $0 "\n"; if ($0 ~ pat) hit = 1 }
+        inside && /^}/ { inside = 0; if (hit) { printf "%s", block; exit } }
+    ' "$1" 2>/dev/null
+}
+
+CURRENT_CFG=""
+for d in "$ESP_MNT"/EFI/*/grub.cfg; do
+    [[ -f "$d" ]] && grep -q '# wootc' "$d" && { CURRENT_CFG="$d"; break; }
+done
+
+# The one-time move (wootc.exe graduate writes wootc_graduate into
+# EFI/wootc/grubenv). GRUB clears it before the kernel starts, so a power loss
+# during the copy cannot repeat the move, and it boots the Phase 2 entry (the
+# first one) with wootc.graduate= appended.
+# shellcheck disable=SC2016  # GRUB expands these, not the shell
+GRAD_HOOK='set wootc_graduate_args=""
+if [ -f /EFI/wootc/grubenv ]; then
+    load_env -f /EFI/wootc/grubenv wootc_graduate
+fi
+if [ -n "${wootc_graduate}" ]; then
+    set wootc_graduate_args="wootc.graduate=${wootc_graduate}"
+    set wootc_graduate=""
+    save_env -f /EFI/wootc/grubenv wootc_graduate
+    set default=0
+fi'
+
+PHASE2_TITLE="wootc Linux"
+[[ "$GRADUATED" -eq 0 ]] || PHASE2_TITLE="wootc Linux (from the Windows drive)"
+PHASE2_ENTRY="menuentry \"$PHASE2_TITLE\" {
+    linux /EFI/wootc/phase2-vmlinuz $OPTIONS console=tty1 \${wootc_graduate_args}
+    initrd /EFI/wootc/phase2-initramfs.img
+}"
+NATIVE_ENTRY=""
+DEFAULT_ENTRY=0
+if [[ "$GRADUATED" -eq 1 ]]; then
+    DEFAULT_ENTRY=wootc-native
+    if [[ "$NATIVE_BOOT" -eq 1 ]]; then
+        # Keep the way back exactly as it is: its ostree= path is in root.disk.
+        kept=""
+        [[ -z "$CURRENT_CFG" ]] || kept=$(menu_block "$CURRENT_CFG" '/EFI/wootc/phase2-vmlinuz')
+        if [[ -z "$kept" ]] || ! grep -q 'phase2-vmlinuz' <<<"$kept"; then
+            log "native boot, but the menu has no Phase 2 entry to keep; nothing refreshed"
+            exit 0
+        fi
+        PHASE2_ENTRY="$kept"
+        NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT")
+    else
+        kept=""
+        [[ -z "$CURRENT_CFG" ]] || kept=$(menu_block "$CURRENT_CFG" '--id wootc-native')
+        NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT")
+    fi
+    if [[ -n "${kept:-}" && "$NATIVE_BOOT" -eq 0 ]]; then
+        NATIVE_ENTRY="$kept"
+    else
+        NATIVE_ENTRY="menuentry \"wootc Linux\" --id wootc-native {
+    linux /EFI/wootc/native-vmlinuz $NATIVE_OPTIONS console=tty1
+    initrd /EFI/wootc/native-initramfs.img
+}"
+    fi
+fi
+
+# grub.cfg lives at the signed GRUB's embedded prefix; find it rather than
+# assuming a vendor name (fedora today, target-signed vendors tomorrow).
+# The Phase 2 entry stays the first one: wootc-esp-control reads the first
+# kernel path as the one this boot came from.
+WANT_CFG="# wootc Phase 2 - boot installed system from root disk (auto-synced)
+set default=$DEFAULT_ENTRY
+set timeout=3
+$GRAD_HOOK
+
+$PHASE2_ENTRY
+${NATIVE_ENTRY:+
+$NATIVE_ENTRY
+}
 menuentry \"Windows\" {
     insmod part_gpt
     insmod chain
@@ -198,6 +315,46 @@ direct_text() {  # direct_text TEXT DESTINATION
         log "updated ${dst#"$ESP_MNT"/}"
     fi
 }
+# GRUB clears wootc_graduate with save_env before the kernel starts. Where
+# save_env cannot write in place (a fragmented file), the variable would stay
+# set and every boot of the wootc entry would try the move again, so it is
+# cleared here too, once the boot that carried it is up.
+clear_graduate_env() {
+    local env="$WOOTC_DIR/grubenv"
+    [[ -f "$env" && ! -L "$env" ]] || return 0
+    grep -q '^wootc_graduate=.' "$env" || return 0
+    local block=$'# GRUB Environment Block\nwootc_graduate=\n'
+    while (( ${#block} < 1024 )); do block+='#'; done
+    printf '%s' "$block" > "$env.new" && mv -f "$env.new" "$env" &&
+        log "cleared the one-time move request in EFI/wootc/grubenv"
+}
+clear_graduate_env || log "could not clear the one-time move request in EFI/wootc/grubenv"
+
+# A native pair from the files this Phase 2 boot just made current: the
+# copy of /boot that the native entry boots is the copy of this /boot.
+init_native_pair() {
+    [[ "$GRADUATED" -eq 1 && "$NATIVE_BOOT" -eq 0 ]] || return 0
+    [[ -f "$WOOTC_DIR/native-vmlinuz" && -f "$WOOTC_DIR/native-initramfs.img" ]] && return 0
+    direct_file "$WOOTC_DIR/phase2-vmlinuz" "$WOOTC_DIR/native-vmlinuz"
+    direct_file "$WOOTC_DIR/phase2-initramfs.img" "$WOOTC_DIR/native-initramfs.img"
+}
+
+# ── Native boot: own partitions, no root.disk ──────────────────────────────
+# The signed-chain controller measures a loop root and refuses here, so the
+# native pair and the menu are refreshed directly, and the signed chain is
+# left as it is (the Phase 2 boots keep refreshing it).
+if [[ "$NATIVE_BOOT" -eq 1 ]]; then
+    [[ "${BOOTLOADER:-}" != systemd ]] || { log "native boot with systemd-boot is not supported; nothing refreshed"; exit 0; }
+    [[ "$HAVE_KERNEL_PAIR" -eq 1 ]] || { log "kernel/initramfs not found (kernel=$KERNEL initrd=$INITRD)"; exit 0; }
+    direct_file "$KERNEL" "$WOOTC_DIR/native-vmlinuz"
+    direct_file "$INITRD" "$WOOTC_DIR/native-initramfs.img"
+    for d in "$ESP_MNT"/EFI/*/grub.cfg; do
+        [[ -f "$d" ]] && grep -q '# wootc' "$d" && direct_text "$WANT_CFG" "$d"
+    done
+    report "native boot: the next boot uses the updated native kernel"
+    exit 0
+fi
+
 if [[ "${BOOTLOADER:-}" == systemd || ! -x "$CONTROL" ]]; then
     [[ "$HAVE_KERNEL_PAIR" -eq 1 ]] || { log "kernel/initramfs not found (kernel=$KERNEL initrd=$INITRD)"; exit 0; }
     if [[ "${BOOTLOADER:-}" == systemd ]]; then
@@ -219,6 +376,7 @@ options $OPTIONS console=tty1
         [[ -n "$GRUB_CFG" ]] || { log "no wootc grub.cfg on the ESP; nothing refreshed"; exit 0; }
         direct_file "$KERNEL" "$WOOTC_DIR/phase2-vmlinuz"
         direct_file "$INITRD" "$WOOTC_DIR/phase2-initramfs.img"
+        init_native_pair
         direct_text "$WANT_CFG" "$GRUB_CFG"
     fi
     report "the next boot uses the updated kernel"
@@ -265,6 +423,9 @@ sync_file() {
 }
 sync_file "$KERNEL" "$WOOTC_DIR/phase2-vmlinuz"
 sync_file "$INITRD" "$WOOTC_DIR/phase2-initramfs.img"
+# EFI/wootc is wootc's own namespace; the controller publishes only the
+# Phase 2 pair, so the native pair is written directly.
+init_native_pair
 for config_relative in "${GRUB_CONFIGS[@]}"; do
     GRUB_CFG="$ESP_MNT/$config_relative"
     if [[ ! -f "$GRUB_CFG" ]] || [[ "$(cat "$GRUB_CFG")" != "$WANT_CFG" ]]; then

@@ -108,4 +108,77 @@ else:
         result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(self.snapshot(),before)
 
+    # "Replace Windows", stage 3 (media-writer#35): the menu after the move.
+    SOURCE='0f0f0f0f-2222-4222-8222-222222222222'
+    NATIVE='0f0f0f0f-9999-4999-8999-999999999999'
+    def graduate(self,state='graduated'):
+        install=self.root/'host/wootc/install';install.mkdir(parents=True)
+        (install/'linux-graduation.json').write_text(json.dumps({'schemaVersion':1,'state':state,
+            'bootPartitionGuid':'bbbbbbbb-0000-0000-0000-000000000002','rootPartitionGuid':'cccccccc-0000-0000-0000-000000000003',
+            'filesystem':'xfs','sourceBootUuid':'0b0b0b0b-1111-4111-8111-111111111111','sourceRootUuid':self.SOURCE,
+            'nativeBootUuid':'0b0b0b0b-9999-4999-8999-999999999999','nativeRootUuid':self.NATIVE}))
+        self.env['WOOTC_HOST_DIR']=str(self.root/'host')
+        (self.boot/'loader/entries/test.conf').write_text('linux /vmlinuz-new\ninitrd /initrd-new\noptions root=UUID='+self.SOURCE+' rw ostree=/ostree/boot.1/x\n')
+    def entries(self,config):
+        blocks=config.split('\nmenuentry ')[1:]
+        return ['menuentry '+b.split('\n}')[0]+'\n}' for b in blocks]
+    def test_menu_carries_the_one_time_move_hook_before_graduation(self):
+        self.graduate(state='copying')
+        result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
+        config=(self.esp/'EFI/fedora/grub.cfg').read_text()
+        self.assertIn('load_env -f /EFI/wootc/grubenv wootc_graduate',config)
+        self.assertIn('save_env -f /EFI/wootc/grubenv wootc_graduate',config)
+        self.assertIn('set default=0\n',config)
+        first=self.entries(config)[0]
+        self.assertIn('/EFI/wootc/phase2-vmlinuz',first);self.assertIn('${wootc_graduate_args}',first)
+        self.assertNotIn('native-vmlinuz',config);self.assertFalse((self.esp/'EFI/wootc/native-vmlinuz').exists())
+    def test_phase2_boot_after_graduation_adds_native_default(self):
+        self.graduate()
+        result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
+        config=(self.esp/'EFI/fedora/grub.cfg').read_text()
+        self.assertIn('set default=wootc-native\n',config)
+        phase2,native,windows=self.entries(config)
+        self.assertIn('/EFI/wootc/phase2-vmlinuz',phase2);self.assertIn('root=UUID='+self.SOURCE,phase2)
+        self.assertIn('loop=/wootc/disks/root.disk',phase2)
+        self.assertIn('--id wootc-native',native);self.assertIn('/EFI/wootc/native-vmlinuz',native)
+        self.assertIn('root=UUID='+self.NATIVE,native);self.assertIn('wootc.host_uuid=',native)
+        self.assertNotIn('loop=',native);self.assertNotIn(self.SOURCE,native)
+        self.assertIn('Windows',windows)
+        self.assertEqual((self.esp/'EFI/wootc/native-vmlinuz').read_bytes(),b'kernel')
+        self.assertEqual((self.esp/'EFI/wootc/native-initramfs.img').read_bytes(),b'initrd')
+    def test_native_boot_refreshes_native_pair_and_keeps_the_way_back(self):
+        self.graduate()
+        self.assertEqual(self.run_sync().returncode,0)
+        phase2_before=self.entries((self.esp/'EFI/fedora/grub.cfg').read_text())[0]
+        # The native system updated: a new kernel, its own root=UUID=.
+        (self.boot/'vmlinuz-new').write_bytes(b'native kernel 2')
+        (self.boot/'loader/entries/test.conf').write_text('linux /vmlinuz-new\ninitrd /initrd-new\noptions root=UUID='+self.NATIVE+' rw ostree=/ostree/boot.0/y\n')
+        self.cmd.write_text('root=UUID='+self.NATIVE+' wootc.host_uuid=0123456789ABCDEF\n')
+        self.calls.unlink()
+        result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
+        self.assertFalse(self.calls.exists(),'the loop-measuring controller ran on a native boot')
+        self.assertEqual((self.esp/'EFI/wootc/native-vmlinuz').read_bytes(),b'native kernel 2')
+        self.assertEqual((self.esp/'EFI/wootc/phase2-vmlinuz').read_bytes(),b'kernel')
+        config=(self.esp/'EFI/fedora/grub.cfg').read_text()
+        phase2,native,_=self.entries(config)
+        self.assertEqual(phase2,phase2_before)
+        self.assertIn('ostree=/ostree/boot.0/y',native);self.assertIn('root=UUID='+self.NATIVE,native)
+        self.assertIn('set default=wootc-native\n',config)
+    def test_native_boot_without_a_phase2_entry_writes_nothing(self):
+        self.graduate()
+        (self.esp/'EFI/fedora/grub.cfg').write_text('# wootc Phase 2 - old\nmenuentry "Windows" {\n}\n')
+        self.cmd.write_text('root=UUID='+self.NATIVE+' wootc.host_uuid=0123456789ABCDEF\n')
+        before=self.snapshot()
+        result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(self.snapshot(),before)
+    def test_a_request_that_grub_could_not_clear_is_cleared_after_boot(self):
+        env=self.esp/'EFI/wootc/grubenv'
+        body=b'# GRUB Environment Block\nwootc_graduate=bbbbbbbb-0000-0000-0000-000000000002,cccccccc-0000-0000-0000-000000000003\n'
+        env.write_bytes(body+b'#'*(1024-len(body)))
+        result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
+        data=env.read_bytes()
+        self.assertEqual(len(data),1024)
+        self.assertTrue(data.startswith(b'# GRUB Environment Block\nwootc_graduate=\n#'))
+        self.assertEqual(data.rstrip(b'#'),b'# GRUB Environment Block\nwootc_graduate=\n')
+
 if __name__=='__main__':unittest.main()

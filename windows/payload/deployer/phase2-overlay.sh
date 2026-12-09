@@ -42,6 +42,21 @@ stage_wootc_overlay() {
     ln -sf ../wootc-attach.service \
         "$ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-attach.service"
 
+    # wootc-graduate (media-writer#35 stage 3): the move from root.disk to the
+    # partitions that "Replace Windows" set aside. A static binary, so it
+    # needs nothing from the target's initrd but the UUID tool of its
+    # filesystem (xfs_db for xfs). Optional: without it Phase 2 still boots.
+    if [[ -x /usr/lib/wootc/99wootc-boot/wootc-graduate ]]; then
+        install -D -m0755 /usr/lib/wootc/99wootc-boot/wootc-graduate \
+            "$ovl/usr/lib/wootc/wootc-graduate"
+        install -D -m0644 /usr/lib/wootc/99wootc-boot/wootc-graduate.service \
+            "$ovl/usr/lib/systemd/system/wootc-graduate.service"
+        ln -sf ../wootc-graduate.service \
+            "$ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-graduate.service"
+    else
+        log "  [WARN] early-cpio: no wootc-graduate in the deployer; this Phase 2 cannot move to its own partitions"
+    fi
+
     # The Phase-2 shutdown pair — the counterpart to this deployer's own
     # "leave the NTFS volume clean before the forced reboot" teardown, which
     # Phase 2 had no equivalent of. Without them Phase 2 reboots with the rw

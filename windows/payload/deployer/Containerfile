@@ -33,6 +33,8 @@ COPY payload/ntfs-state-write /src/ntfs-state-write
 COPY payload/json-check /src/json-check
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /wootc-json-check /src/json-check/main.go
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /wootc-ntfs-state-write /src/ntfs-state-write/main.go /src/ntfs-state-write/security.go
+COPY payload/graduate /src/graduate
+RUN cd /src/graduate && CGO_ENABLED=0 go build -ldflags="-s -w" -o /wootc-graduate .
 WORKDIR /src/fisherman/fisherman
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /fisherman ./cmd/fisherman/
 
@@ -68,6 +70,7 @@ COPY payload/deployer/module-setup.sh /usr/lib/dracut/modules.d/99wootc/module-s
 COPY payload/deployer/deploy-hook.sh /usr/lib/dracut/modules.d/99wootc/deploy-hook.sh
 COPY payload/deployer/early-splash.sh /usr/lib/dracut/modules.d/99wootc/early-splash.sh
 COPY platform/dracut/99wootc-boot /usr/lib/wootc/99wootc-boot
+COPY --from=gobuilder /wootc-graduate /usr/lib/wootc/99wootc-boot/wootc-graduate
 COPY payload/migration /usr/lib/wootc/migration
 # One Windows-app → Flatpak table for the Windows engine, the deployer's
 # Flatpak install and wootc-detect-apps (SPEC §4.3).

@@ -21,7 +21,11 @@ After=systemd-udevd.service systemd-udev-trigger.service
 Before=initrd-root-device.target sysroot.mount
 Wants=initrd-root-device.target
 # Run even in the emergency path so a partial failure is still observable.
-ConditionKernelCommandLine=loop
+# loop= is a Phase 2 boot; wootc.host_uuid= without loop= is a native boot
+# after the move to partitions (media-writer#35), which only mounts the
+# Windows volume. Either one starts the unit ("|" makes them alternatives).
+ConditionKernelCommandLine=|loop
+ConditionKernelCommandLine=|wootc.host_uuid
 
 [Service]
 Type=oneshot
