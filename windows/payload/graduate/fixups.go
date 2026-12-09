@@ -50,7 +50,7 @@ func (e *env) fixups(plan graduationRecord, srcBoot, srcRoot, tBoot, tRoot devic
 		return fmt.Errorf("fix up the copied root: %w", err)
 	}
 	bootDir := filepath.Join(e.WorkDir, "boot")
-	return e.withMount(tBoot.Path, plan.Filesystem, bootDir, func() error {
+	return e.withMount(tBoot.Path, plan.BootFilesystem, bootDir, func() error {
 		entries, _ := filepath.Glob(filepath.Join(bootDir, "loader*/entries/*.conf"))
 		seen := map[string]bool{}
 		n := 0

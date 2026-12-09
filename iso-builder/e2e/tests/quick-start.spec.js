@@ -210,6 +210,9 @@ test("the first-launch hint follows the release's recorded signing, per OS", asy
   await expect(page.locator("#quick-app-hint")).toContainText("First check the download against the published SHA-256 checksum");
   await expect(page.locator("#quick-app-hint a")).toHaveText("SHA256SUMS");
   await expect(page.locator("#quick-app-hint a")).toHaveAttribute("href", WRITER.sha256sums);
+  // The checksum step comes before the instruction to run the file.
+  const hintText = await page.locator("#quick-app-hint").textContent();
+  expect(hintText.indexOf("SHA-256 checksum")).toBeLessThan(hintText.indexOf("Run anyway"));
   // A release with no checksum file shows the hint but never a dead link.
   const noChecksums = structuredClone(signed);
   delete noChecksums.sha256sums;
@@ -217,6 +220,8 @@ test("the first-launch hint follows the release's recorded signing, per OS", asy
   await settled(page);
   await expect(page.locator("#quick-app-hint")).toContainText("First check the download against the published SHA-256 checksum");
   await expect(page.locator("#quick-app-hint a")).toHaveCount(0);
+  const noChecksumHint = await page.locator("#quick-app-hint").textContent();
+  expect(noChecksumHint.indexOf("SHA-256 checksum")).toBeLessThan(noChecksumHint.indexOf("Run anyway"));
 });
 
 test("macOS: the unsigned app opens from Privacy & Security, and Apple Silicon is told the stick is for a PC", async ({ page }) => {
@@ -224,6 +229,8 @@ test("macOS: the unsigned app opens from Privacy & Security, and Apple Silicon i
   await open(page, { mediaWriter: WRITER, platform: "macOS" });
   await settled(page);
   await expect(page.locator("#quick-app-hint")).toContainText("First launch: if macOS blocks the app, choose Open Anyway in System Settings → Privacy & Security.");
+  await expect(page.locator("#quick-app-hint a")).toHaveText("SHA256SUMS");
+  await expect(page.locator("#quick-app-hint a")).toHaveAttribute("href", WRITER.sha256sums);
   await expect(page.locator("#quick-app-linux")).toBeHidden();
   // No processor hint (Safari, Firefox): every Mac gets the note under the action.
   await expect(note).toBeVisible();

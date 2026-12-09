@@ -229,9 +229,13 @@
   // What an unsigned app costs the user on first launch, in their OS's words.
   // Linux gets #quick-app-linux instead: a Flatpak bundle is never
   // store-signed, and stock Ubuntu has no Flatpak to open it with.
+  // The checksum check runs before "Run anyway", so a user who follows the
+  // steps in order never runs an unverified file.
+  const CHECKSUM_BEFORE_LAUNCH = 'First check the download against the published SHA-256 checksum';
+  const WINDOWS_SMARTSCREEN_HINT = 'If Windows SmartScreen warns you, choose More info, then Run anyway.';
   const FIRST_LAUNCH_HINTS = {
     macos: 'First launch: if macOS blocks the app, choose Open Anyway in System Settings → Privacy & Security.',
-    windows: 'If Windows SmartScreen warns you, choose More info, then Run anyway. First check the download against the published SHA-256 checksum.',
+    windows: `${CHECKSUM_BEFORE_LAUNCH}. ${WINDOWS_SMARTSCREEN_HINT}`,
   };
 
   function appLinks(asset) {
@@ -406,14 +410,25 @@
       : 'Install it, then pick this desktop in the app, or choose Open build request… with the file above.';
     appLinks(asset);
     // Only the release's signing.json can say the OS trusts the app. The hint
-    // warns about an unsigned download, so it carries the release's checksums.
+    // warns about an unsigned download, so it carries the release's checksums:
+    // the link goes on the checksum sentence that comes first.
     const hint = asset.signed === true ? '' : FIRST_LAUNCH_HINTS[OS.id] || '';
     const checksums = downloads.mediaWriter?.sha256sums;
     const hintLine = $q('quick-app-hint');
-    hintLine.replaceChildren(hint);
-    if (hint && checksums) {
-      hintLine.append(' See ',
-        Object.assign(document.createElement('a'), { href: checksums, textContent: 'SHA256SUMS' }), '.');
+    hintLine.replaceChildren();
+    if (hint && OS.id === 'windows') {
+      hintLine.append(CHECKSUM_BEFORE_LAUNCH);
+      if (checksums) {
+        hintLine.append(' (',
+          Object.assign(document.createElement('a'), { href: checksums, textContent: 'SHA256SUMS' }), ')');
+      }
+      hintLine.append(`. ${WINDOWS_SMARTSCREEN_HINT}`);
+    } else if (hint) {
+      hintLine.append(hint);
+      if (checksums) {
+        hintLine.append(' See ',
+          Object.assign(document.createElement('a'), { href: checksums, textContent: 'SHA256SUMS' }), '.');
+      }
     }
     hintLine.hidden = !hint;
     $q('quick-app-linux').hidden = OS.id !== 'linux';

@@ -55,14 +55,14 @@ does not prove that a publisher signed a published Windows binary.
 A signature identifies a publisher; it does not guarantee that SmartScreen will accept a new file.
 [Microsoft describes the checks for file and publisher reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 
-If you trust the source and Windows offers the choice, click **More info**, then **Run anyway**.
-First check the download against the published SHA-256 checksum.
-Windows policy can prevent continuation.
-
-If you want to verify the download first (a good habit): the Releases page
-lists a SHA-256 checksum for each file. In PowerShell,
+First check the download against the published SHA-256 checksum: each file has
+one on the Releases page. In PowerShell,
 `Get-FileHash .\wootc.exe -Algorithm SHA256` prints the older generic download's
-hash; substitute your actual filename.
+hash; substitute your actual filename. Do this before you run the file.
+
+If the checksum matches, and you trust the source, and Windows offers the
+choice, click **More info**, then **Run anyway**.
+Windows policy can prevent continuation.
 
 ## 3. The administrator prompt
 

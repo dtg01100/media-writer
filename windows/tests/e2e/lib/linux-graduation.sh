@@ -158,10 +158,18 @@ echo "host=$(findmnt -n -o SOURCE /run/initramfs/wootc-host 2>/dev/null)"' \
 
     # 5. The give-back must not delete the Linux that now runs from the room.
     step "Replace Windows: uninstall must keep the partitions that hold Linux..."
-    out=$(qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall -remove-partition 2>&1"' 2>&1 || true)
+    # Exit 3 is the one refusal that counts: Linux runs from the space
+    # (app/linux_graduation.go exitLinuxInRoom). Any other failure, such as
+    # the install folder refused as unsafe (run 47502546559), is not a pass.
+    # shellcheck disable=SC2016  # PowerShell variables
+    out=$(qga_powershell '& cmd.exe /d /c "C:\wootc\wootc.exe uninstall -remove-partition 2>&1"; Write-Output ("EXIT=" + $LASTEXITCODE)' 2>&1 || true)
     printf '%s\n' "$out" | tail -4 | sed 's/^/    uninstall: /'
     if printf '%s' "$out" | grep -q 'uninstalled'; then
         product_fail "Replace Windows: uninstall gave the space back while Linux runs from it"
+        return 0
+    fi
+    if ! printf '%s' "$out" | tr -d '\r' | grep -qx 'EXIT=3'; then
+        product_fail "Replace Windows: uninstall failed, but not with the refusal for a Linux in the space (exit 3)"
         return 0
     fi
     if linux_room_observe "$ARTIFACT_DIR/linux-room-kept.json" \
