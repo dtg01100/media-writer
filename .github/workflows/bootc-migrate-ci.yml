@@ -67,7 +67,7 @@ jobs:
           workspaces: bootc-migrate
       # A release tag, not the cargo-llvm-cov tag: upstream rebuilds that tag
       # on each release, and the lockfile check then fails on every PR.
-      - uses: taiki-e/install-action@v2.90.14
+      - uses: taiki-e/install-action@v2.90.15
         with:
           tool: cargo-llvm-cov
       - name: Coverage with regression floor
