@@ -110,6 +110,12 @@ modules:
         skip: [target]
       - type: archive
         url: https://musl.libc.org/releases/musl-1.2.6.tar.gz
+        # musl.libc.org is a single origin without a CDN and times out on cold
+        # caches; flatpak-builder verifies the same sha256 on every mirror.
+        mirror-urls:
+          - https://sources.buildroot.net/musl/musl-1.2.6.tar.gz
+          - https://distfiles.macports.org/musl/musl-1.2.6.tar.gz
+          - https://src.fedoraproject.org/repo/pkgs/musl/musl-1.2.6.tar.gz/sha512/1adad96eddb3a2eb0cacb3e363b0046568925fcdd75cf8b0503f2139df1f693d64730779ca0ce8131b7624ab2d37f4247bb1d3393c523de6e30d2b1d7732555c/musl-1.2.6.tar.gz
         sha256: d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a
         dest: musl-src
       - type: archive
