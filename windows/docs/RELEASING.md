@@ -548,6 +548,7 @@ sets the decision order and verification steps for a bad release.
 1. Download `wootc-Installer-Setup.exe` (or the branded setup for your
    distribution). It is not code-signed yet (alpha) — SmartScreen will warn;
    *More info → Run anyway*. The native shell does not need WebView2.
+   Check the download against the published SHA-256 checksum first.
 2. The setup itself only needs 64-bit Windows 10 build 17763 or later.
    The installed app checks the rest at startup: UEFI, Secure Boot, **BitLocker
    off** (alpha) and free space on `C:`. It needs at least 42 GB free for the
