@@ -127,6 +127,8 @@ final class MacClassifierTests: XCTestCase {
         profile.disk.containerReference = "disk1"
         profile.disk.internal = false
         XCTAssertEqual(MoveEligibility.evaluate(profile, driveMode: false).refusals, [.externalBootDisk])
+        // Only the disk-image rehearsal accepts an external container.
+        XCTAssertEqual(MoveEligibility.evaluate(profile, driveMode: false, imageRehearsal: true).refusals, [])
     }
 
     func testChipFromBrand() {

@@ -112,13 +112,18 @@ public enum SpacePlanner {
         return max(boxMinimumBytes, exportBytes + overhead + boxMarginBytes)
     }
 
-    public static func plan(_ profile: MacProfile, _ request: PlanRequest, driveMode: Bool) -> PlanResult {
-        let eligibility = MoveEligibility.evaluate(profile, driveMode: driveMode)
+    public static func plan(_ profile: MacProfile, _ request: PlanRequest, driveMode: Bool,
+                            imageRehearsal: Bool = false) -> PlanResult {
+        let eligibility = MoveEligibility.evaluate(profile, driveMode: driveMode, imageRehearsal: imageRehearsal)
         guard eligibility.isEligible else { return .refused(.notEligible(eligibility.refusals)) }
         guard let limits = profile.disk.resizeLimits, let container = profile.disk.containerReference else {
             return .refused(.noResizeLimits)
         }
         let generation = eligibility.macClass.generation
+        // The disk-image rehearsal tests diskutil's triplets on both CPUs, so
+        // it always plans the Intel layout. On a real Apple silicon Mac the
+        // asahi backend partitions.
+        let asahiLayout = generation == .appleSilicon && !imageRehearsal
         let snapshots = (profile.disk.localSnapshots ?? 0) > 0
 
         // The smallest container that diskutil accepts and that keeps the
@@ -128,11 +133,11 @@ public enum SpacePlanner {
         let available = max(0, limits.currentSize - floor)
 
         let fixed: [PlannedPartition]
-        switch generation {
-        case .appleSilicon:
+        switch asahiLayout {
+        case true:
             fixed = [PlannedPartition(role: .stub, name: nil, bytes: appleSiliconStubBytes),
                      PlannedPartition(role: .esp, name: nil, bytes: appleSiliconESPBytes)]
-        default:
+        case false:
             fixed = [PlannedPartition(role: .esp, name: "TUNAESP", bytes: intelESPBytes)]
         }
         let fixedBytes = fixed.reduce(0) { $0 + $1.bytes }
@@ -165,7 +170,7 @@ public enum SpacePlanner {
         var partitions = fixed
         // Intel disk order: TUNAESP, TUNABOX, free space. Apple silicon:
         // stub, ESP, root, box (the asahi backend keeps its own order).
-        if generation == .appleSilicon {
+        if asahiLayout {
             partitions.append(PlannedPartition(role: .root, name: nil, bytes: root))
             partitions.append(PlannedPartition(role: .box, name: "TUNABOX", bytes: box))
         } else {
@@ -184,7 +189,7 @@ public enum SpacePlanner {
             partitions: partitions,
             macOSFreeAfterBytes: freeAfter,
             thinSnapshotsFirst: snapshots,
-            resizeCommand: generation == .appleSilicon ? nil
+            resizeCommand: asahiLayout ? nil
                 : intelResizeCommand(container: container, newContainerBytes: newContainer, partitions: partitions)))
     }
 
