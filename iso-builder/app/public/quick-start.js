@@ -232,10 +232,10 @@
   // The checksum check runs before "Run anyway", so a user who follows the
   // steps in order never runs an unverified file.
   const CHECKSUM_BEFORE_LAUNCH = 'First check the download against the published SHA-256 checksum';
-  const WINDOWS_SMARTSREEN_HINT = 'If Windows SmartScreen warns you, choose More info, then Run anyway.';
+  const WINDOWS_SMARTSCREEN_HINT = 'If Windows SmartScreen warns you, choose More info, then Run anyway.';
   const FIRST_LAUNCH_HINTS = {
     macos: 'First launch: if macOS blocks the app, choose Open Anyway in System Settings → Privacy & Security.',
-    windows: `${CHECKSUM_BEFORE_LAUNCH}. ${WINDOWS_SMARTSREEN_HINT}`,
+    windows: `${CHECKSUM_BEFORE_LAUNCH}. ${WINDOWS_SMARTSCREEN_HINT}`,
   };
 
   function appLinks(asset) {
@@ -422,9 +422,13 @@
         hintLine.append(' (',
           Object.assign(document.createElement('a'), { href: checksums, textContent: 'SHA256SUMS' }), ')');
       }
-      hintLine.append(`. ${WINDOWS_SMARTSREEN_HINT}`);
+      hintLine.append(`. ${WINDOWS_SMARTSCREEN_HINT}`);
     } else if (hint) {
       hintLine.append(hint);
+      if (checksums) {
+        hintLine.append(' See ',
+          Object.assign(document.createElement('a'), { href: checksums, textContent: 'SHA256SUMS' }), '.');
+      }
     }
     hintLine.hidden = !hint;
     $q('quick-app-linux').hidden = OS.id !== 'linux';
