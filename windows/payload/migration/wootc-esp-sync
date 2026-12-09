@@ -157,6 +157,8 @@ GRADUATED=0
 NATIVE_BOOT=0
 GRAD_SOURCE_ROOT=""
 GRAD_NATIVE_ROOT=""
+GRAD_SOURCE_BOOT=""
+GRAD_NATIVE_BOOT=""
 if [[ -f "$GRAD_RECORD" ]]; then
     if grad=$(python3 - "$GRAD_RECORD" <<'PY'
 import json, re, sys
@@ -168,10 +170,15 @@ if record.get('state') != 'graduated':
 source, native = record.get('sourceRootUuid', ''), record.get('nativeRootUuid', '')
 if not (uuid.match(source) and uuid.match(native)) or source == native:
     raise SystemExit('invalid UUIDs in the graduation record')
-print(source, native)
+# boot=UUID= names /boot (run 47532598187 booted natively with the
+# boot=UUID= of root.disk); a record without the /boot pair keeps it as is.
+sboot, nboot = record.get('sourceBootUuid', ''), record.get('nativeBootUuid', '')
+if not (uuid.match(sboot) and uuid.match(nboot)) or sboot == nboot:
+    sboot = nboot = '-'
+print(source, native, sboot, nboot)
 PY
     ); then
-        read -r GRAD_SOURCE_ROOT GRAD_NATIVE_ROOT <<<"$grad" || true
+        read -r GRAD_SOURCE_ROOT GRAD_NATIVE_ROOT GRAD_SOURCE_BOOT GRAD_NATIVE_BOOT <<<"$grad" || true
         [[ -z "$GRAD_NATIVE_ROOT" ]] || GRADUATED=1
     else
         log "the graduation record cannot be read; the menu keeps only the Phase 2 entry"
@@ -181,11 +188,15 @@ if [[ "$GRADUATED" -eq 1 ]] && ! tr ' ' '\n' < "$CMDLINE_FILE" | grep -q '^loop=
     NATIVE_BOOT=1
 fi
 
-# native_options <options> <from-uuid> <to-uuid> — root=UUID= swapped, loop= and
-# wootc.graduate= dropped: the native options from Phase 2 ones.
+# native_options <options> <from-root> <to-root> [<from-boot> <to-boot>] —
+# root=UUID= and boot=UUID= swapped, loop= and wootc.graduate= dropped: the
+# native options from Phase 2 ones.
 native_options() {
+    local from_boot="${4:--}" to_boot="${5:--}"
     printf '%s' "$1" | tr ' ' '\n' | { grep -vE '^(loop=|wootc\.graduate=)' || true; } |
-        sed "s/^root=UUID=$2\$/root=UUID=$3/I" | tr '\n' ' ' | sed 's/  */ /g;s/ $//'
+        sed "s/^root=UUID=$2\$/root=UUID=$3/I" |
+        if [[ "$from_boot" != - && "$to_boot" != - ]]; then sed "s/^boot=UUID=$from_boot\$/boot=UUID=$to_boot/I"; else cat; fi |
+        tr '\n' ' ' | sed 's/  */ /g;s/ $//'
 }
 
 # menu_block <grub.cfg> <pattern> — the first top-level menuentry block with
@@ -238,11 +249,11 @@ if [[ "$GRADUATED" -eq 1 ]]; then
             exit 0
         fi
         PHASE2_ENTRY="$kept"
-        NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT")
+        NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT" "$GRAD_SOURCE_BOOT" "$GRAD_NATIVE_BOOT")
     else
         kept=""
         [[ -z "$CURRENT_CFG" ]] || kept=$(menu_block "$CURRENT_CFG" '--id wootc-native')
-        NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT")
+        NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT" "$GRAD_SOURCE_BOOT" "$GRAD_NATIVE_BOOT")
     fi
     if [[ -n "${kept:-}" && "$NATIVE_BOOT" -eq 0 ]]; then
         NATIVE_ENTRY="$kept"

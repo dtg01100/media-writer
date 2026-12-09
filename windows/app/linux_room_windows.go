@@ -42,7 +42,7 @@ func linuxRoomRecorded() (bool, error) {
 		}
 		return false, err
 	}
-	for _, suffix := range []string{"", ".pending", ".removal", ".deleted", ".complete", linuxGraduationArmedMark} {
+	for _, suffix := range []string{"", ".pending", ".removal", ".deleted", ".complete", linuxGraduationArmedMark, linuxGraduatedMark} {
 		if _, err := os.Lstat(path + suffix); err == nil {
 			return true, nil
 		} else if !os.IsNotExist(err) {
@@ -186,8 +186,7 @@ func assessLinuxRoom(receipt LinuxRoomReceipt) (bootPresent, rootPresent bool, e
 	if err != nil {
 		return false, false, err
 	}
-	out, err := runPowerShellOutput(linuxRoomScript(declaration + `
-$location = Get-WootcLinuxRoomLocation -Receipt $receipt
+	out, err := runPowerShellOutput(linuxRoomScript(declaration + linuxRoomLocationCall(linuxRoomGrowthAllowed(receipt)) + `
 Write-Output ('linux-room|{0}|{1}' -f [int]($null -ne $location.Boot), [int]($null -ne $location.Root))`))
 	if err != nil {
 		return false, false, fmt.Errorf("the space set aside for Linux could not be verified: %w (output: %s)", err, strings.TrimSpace(out))
@@ -250,7 +249,7 @@ func removeLinuxRoomAndExtendC(receipt LinuxRoomReceipt) error {
 		if !os.IsNotExist(err) {
 			return fmt.Errorf("deletion record is unsafe or mismatched: %w", err)
 		}
-		out, removalErr := runPowerShellOutput(linuxRoomScript(declaration + "Remove-WootcLinuxRoom -Receipt $receipt -ExplicitRemoval -AllowAbsent -DeferExtension"))
+		out, removalErr := runPowerShellOutput(linuxRoomScript(declaration + linuxRoomRemovalCall(true, linuxRoomGrowthAllowed(receipt))))
 		if removalErr != nil {
 			return fmt.Errorf("removing the space set aside for Linux was not verified: %w (output: %s)", removalErr, strings.TrimSpace(out))
 		}
@@ -265,7 +264,7 @@ func removeLinuxRoomAndExtendC(receipt LinuxRoomReceipt) error {
 			return fmt.Errorf("the space for Linux was removed but the record of it could not be saved: %w", err)
 		}
 	}
-	out, err := runPowerShellOutput(linuxRoomScript(declaration + "Remove-WootcLinuxRoom -Receipt $receipt -ExplicitRemoval -AllowAbsent"))
+	out, err := runPowerShellOutput(linuxRoomScript(declaration + linuxRoomRemovalCall(false, linuxRoomGrowthAllowed(receipt))))
 	if err != nil {
 		return fmt.Errorf("giving the space back to drive C: was not verified: %w (output: %s)", err, strings.TrimSpace(out))
 	}
@@ -298,13 +297,13 @@ func fillLinuxRoomInfo(info *UninstallInfo) {
 		info.LinuxRoomReason = "Space set aside for Linux is kept: its record could not be verified. " + err.Error()
 		return
 	}
+	info.LinuxInRoom = linuxRunsFromRoom(receipt)
 	if _, _, err := assessLinuxRoom(receipt); err != nil {
 		info.LinuxRoomReason = "Space set aside for Linux is kept: it could not be verified. " + err.Error()
 		return
 	}
 	info.LinuxRoom = true
 	info.LinuxRoomGB = receipt.roomGiB()
-	info.LinuxInRoom = linuxRunsFromRoom(receipt)
 }
 
 // prepareLinuxRoomRemoval runs before uninstall deletes anything. It returns

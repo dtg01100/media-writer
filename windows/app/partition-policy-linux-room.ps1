@@ -6,8 +6,14 @@
 
 function Get-WootcLinuxPartitionType { '0fc63daf-8483-4772-8e79-3d69d8477de4' }
 
+# -AllowGrowth is for a room that Linux runs from (stage 3, recorded as
+# graduated). The native system may grow its root partition into the free
+# space after it (bootc-generic-growpart). Then the root may be LARGER than
+# the receipt; every other identity check stays: GUID, type, disk, place after
+# C:, no drive letter, not a system or boot partition. /boot never grows, and
+# neither partition may shrink. Without the switch the sizes must be exact.
 function Get-WootcLinuxRoomLocation {
-    param($Receipt)
+    param($Receipt, [switch]$AllowGrowth)
     $ErrorActionPreference = 'Stop'
     if ($null -eq $Receipt -or $Receipt.schemaVersion -ne 1) { throw 'A valid Linux room receipt is required' }
     $linuxType = Get-WootcLinuxPartitionType
@@ -35,7 +41,9 @@ function Get-WootcLinuxRoomLocation {
         if ($hits.Count -eq 1) {
             $partition = $hits[0]
             if ((Convert-WootcPartitionGuid $partition.GptType) -ne $linuxType) { throw "Linux room $name partition type changed" }
-            if ([uint64]$partition.Size -ne [uint64]$size) { throw "Linux room $name size changed" }
+            if ($AllowGrowth -and $name -eq 'root') {
+                if ([uint64]$partition.Size -lt [uint64]$size) { throw "Linux room $name shrank" }
+            } elseif ([uint64]$partition.Size -ne [uint64]$size) { throw "Linux room $name size changed" }
             if ($partition.DiskNumber -ne $source.DiskNumber) { throw "Linux room $name is not on the Windows disk" }
             if ($partition.IsBoot -eq $true -or $partition.IsSystem -eq $true) { throw "Refusing a system or boot partition as Linux room $name" }
             if ([string]$partition.DriveLetter -match '^[A-Za-z]$') { throw "Linux room $name has a drive letter, so Windows may use it" }
@@ -122,17 +130,17 @@ function New-WootcLinuxRoom {
 }
 
 function Remove-WootcLinuxRoom {
-    param($Receipt, [switch]$ExplicitRemoval, [switch]$AllowAbsent, [switch]$DeferExtension)
+    param($Receipt, [switch]$ExplicitRemoval, [switch]$AllowAbsent, [switch]$DeferExtension, [switch]$AllowGrowth)
     $ErrorActionPreference = 'Stop'
     if (-not $ExplicitRemoval) { throw 'Giving the Linux room back requires the explicit choice' }
-    $location = Get-WootcLinuxRoomLocation -Receipt $Receipt
+    $location = Get-WootcLinuxRoomLocation -Receipt $Receipt -AllowGrowth:$AllowGrowth
     if (($null -eq $location.Boot -or $null -eq $location.Root) -and -not $AllowAbsent) { throw 'Linux room is absent without a recorded removal' }
     # Each destructive call consumes the object that the fresh, full
     # enumeration above bound to the receipt GUID, type and size.
     foreach ($partition in @($location.Boot, $location.Root)) {
         if ($null -ne $partition) { Remove-Partition -InputObject $partition -Confirm:$false -ErrorAction Stop }
     }
-    $remaining = Get-WootcLinuxRoomLocation -Receipt $Receipt
+    $remaining = Get-WootcLinuxRoomLocation -Receipt $Receipt -AllowGrowth:$AllowGrowth
     if ($null -ne $remaining.Boot -or $null -ne $remaining.Root) { throw 'Linux room removal was not observed' }
     if ($DeferExtension) { Write-Output 'linux-room-removal-observed'; return }
     # Give C: back exactly its size from before the room was made. A C: that
@@ -143,7 +151,7 @@ function Remove-WootcLinuxRoom {
         if ($null -eq $supported.SizeMax -or [uint64]$supported.SizeMax -lt $target) { throw 'Windows cannot take back its full earlier size' }
         Resize-Partition -InputObject $remaining.Source -Size $target -ErrorAction Stop
     }
-    $observed = Get-WootcLinuxRoomLocation -Receipt $Receipt
+    $observed = Get-WootcLinuxRoomLocation -Receipt $Receipt -AllowGrowth:$AllowGrowth
     if ($null -ne $observed.Boot -or $null -ne $observed.Root -or [uint64]$observed.Source.Size -lt $target) { throw 'Windows extension was not observed' }
     Write-Output 'linux-room-removal-and-extension-verified'
 }
