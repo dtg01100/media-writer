@@ -107,8 +107,15 @@ func TestBlobIsCachedAndServedFromDisk(t *testing.T) {
 	if n := len(u.seen()); n != 1 {
 		t.Fatalf("upstream asked %d times, want 1", n)
 	}
-	if c.Served("tuna-os/x") != int64(2*len(blob)) || c.HitBytes() != int64(len(blob)) {
-		t.Fatalf("served %d hits %d", c.Served("tuna-os/x"), c.HitBytes())
+	// The server counts a byte after writing it to the connection, so the
+	// counters can lag the client's read by a moment (the client is done as
+	// soon as the last byte arrives). Wait for the totals instead.
+	deadline := time.Now().Add(10 * time.Second)
+	for c.Served("tuna-os/x") != int64(2*len(blob)) || c.HitBytes() != int64(len(blob)) {
+		if time.Now().After(deadline) {
+			t.Fatalf("served %d hits %d", c.Served("tuna-os/x"), c.HitBytes())
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	// The engine's in-run resume: a Range request on a cached blob.
 	code, b := get(t, url+"/v2/tuna-os/x/blobs/"+d, "bytes=10-")
