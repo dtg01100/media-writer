@@ -1,3 +1,4 @@
+import MediaWriterCore
 import SwiftUI
 
 /// The first screen of Bluefin Media Writer: what the app can do, said plainly
@@ -17,21 +18,19 @@ struct WelcomeView: View {
     private struct Point: Identifiable {
         let id = UUID()
         let symbol: String
-        let title: String
-        let detail: String
+        let title: LocalizedStringKey
+        let detail: LocalizedStringKey
     }
 
     private let points: [Point] = [
         .init(symbol: "laptopcomputer",
               title: "Install Bluefin on this Mac",
-              detail: "On a supported M1 or M2 Mac, Bluefin shares this disk with macOS. "
-                    + "You choose how much space to hand over, and you can pick either "
-                    + "system at start-up. The last step happens in Apple's recoveryOS; "
-                    + "we'll walk you through it."),
+              // One literal per string: `+` would make a plain String, and
+              // a plain String skips the localization table.
+              detail: "On a supported M1 or M2 Mac, Bluefin shares this disk with macOS. You choose how much space to hand over, and you can pick either system at start-up. The last step happens in macOS Recovery, and this app shows you each step."),
         .init(symbol: "externaldrive",
               title: "Write a USB installer",
-              detail: "Erases a USB stick, writes the Bluefin installer to it and reads it "
-                    + "back to check it. Start a PC from the stick to install Bluefin there."),
+              detail: "Erases a USB stick, writes the Bluefin installer to it and reads it back to check it. Start a PC from the stick to install Bluefin there."),
         .init(symbol: "hand.raised",
               title: "Nothing happens yet",
               detail: "No disk is changed until you confirm it on a later screen."),
@@ -40,13 +39,12 @@ struct WelcomeView: View {
     var body: some View {
         WizardPage(
             symbol: "sparkles",
-            title: "Bluefin Media Writer",
-            subtitle: "Install Bluefin, Dakota, or Bluefin alongside macOS on this Apple "
-                    + "Silicon Mac, or make a USB installer for another computer."
+            title: Strings.appName,
+            subtitle: String(localized: "Install Bluefin, Dakota, or Bluefin alongside macOS on this Apple Silicon Mac, or make a USB installer for another computer.")
         ) {
             VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
                 ForEach(points) { point in
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: Metrics.itemSpacing) {
                         Image(systemName: point.symbol)
                             .font(.title3)
                             .symbolRenderingMode(.hierarchical)

@@ -33,7 +33,7 @@ struct OptionsView: View {
             Form {
                 Section {
                     LabeledContent("Computer name") {
-                        TextField("Computer name", text: $flow.config.hostname, prompt: Text("bootsahi"))
+                        TextField("Computer name", text: $flow.config.hostname, prompt: Text(verbatim: "bluefin"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 260)
@@ -41,7 +41,7 @@ struct OptionsView: View {
                 } header: {
                     Text("System")
                 } footer: {
-                    Text("Used as the hostname on your network.")
+                    Text("Other devices on your network see this name.")
                 }
 
                 Section {
@@ -69,9 +69,7 @@ struct OptionsView: View {
                     // Plain words: "can use sudo" means nothing to a first-time
                     // user. The facts stay: the app stores only a hash, and the
                     // file it goes into is readable by anyone with the Mac.
-                    Text("This account can change system settings and install software. "
-                         + "This Mac scrambles the password before the app saves it, but "
-                         + "anyone who has this Mac can read the saved file. Choose a strong password.")
+                    Text("This account can change system settings and install software. This Mac scrambles the password before the app saves it, but anyone who has this Mac can read the saved file. Choose a strong password.")
                 }
 
                 // Offering this control while the agent refuses encryption is
@@ -89,16 +87,14 @@ struct OptionsView: View {
                 // it once the manual path implements LUKS is a local change here
                 // plus lifting the agent's refusal.
                 Section {
-                    Toggle("Encrypt the Linux volume", isOn: .constant(false))
+                    Toggle("Encrypt Bluefin", isOn: .constant(false))
                         .disabled(true)
                     // An inline notice rather than grey caption text: a disabled
                     // control with no stated reason reads as a bug, and users
                     // retry it. Saying why, next to it, is the difference
                     // between "broken" and "deliberate".
                     Label {
-                        Text("Not available yet. The installer would have to leave the "
-                             + "volume unencrypted after telling you it was encrypted, "
-                             + "so it declines instead.")
+                        Text("Not available yet. This installer can't encrypt Bluefin, so it doesn't offer it.")
                     } icon: {
                         // Deliberately a symbol that has shipped since SF
                         // Symbols 1 — the deployment target is macOS 13, and a
@@ -125,8 +121,7 @@ struct OptionsView: View {
                             .frame(maxWidth: 260)
                     }
                     Label {
-                        Text("You'll be asked for the Wi-Fi password on this Mac's first "
-                             + "start-up in Linux. It is never written to disk here.")
+                        Text("Bluefin asks for the Wi-Fi password the first time it starts. This app never saves it.")
                     } icon: {
                         Image(systemName: "hand.raised")
                             .foregroundStyle(.tint)
