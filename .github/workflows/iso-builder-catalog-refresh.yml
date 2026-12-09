@@ -66,6 +66,12 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends skopeo
 
       - name: Generate the snapshot from tunaOS main
+        # The generator derives the expected image owner from these, falling back
+        # to GITHUB_REPOSITORY_OWNER (projectbluefin here), which rejects every
+        # tuna-os receipt. Pin them to the owner the receipts record.
+        env:
+          REPO_ORGANIZATION: tuna-os
+          IMAGE_REGISTRY: ghcr.io
         run: |
           set -euo pipefail
           git clone --quiet --depth 1 https://github.com/tuna-os/tunaOS "$TUNAOS"
