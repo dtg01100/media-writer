@@ -58,14 +58,13 @@ enum HardwareGate {
     static func classify(model: String, in list: SupportedModels?) -> Status {
         guard let list else {
             return .unsupported(model: model,
-                                reason: "The list of supported Macs could not be read, so no Mac is accepted.")
+                                reason: String(localized: "The list of supported Macs could not be read, so this app can't install on any Mac."))
         }
         if let entry = list.models.first(where: { $0.model == model }) {
             return .supported(entry)
         }
         return .unsupported(model: model,
-                            reason: "This Mac is not on Bootsahi's list of supported models. "
-                                + "Bootsahi installs only on the M1 and M2 Macs that Asahi Linux supports.")
+                            reason: String(localized: "This app can install Bluefin only on supported Macs with an M1 or M2 chip, and this Mac isn't one of them. You can still write a USB installer."))
     }
 
     /// Whether the welcome screen may continue: only on a listed model, and
@@ -80,23 +79,23 @@ enum HardwareGate {
         var arm64 = Int32(0)
         var arm64Size = MemoryLayout<Int32>.size
         guard sysctlbyname("hw.optional.arm64", &arm64, &arm64Size, nil, 0) == 0, arm64 != 0 else {
-            return .unsupported(model: "non-Apple-Silicon", reason: "Bootsahi requires an Apple Silicon Mac.")
+            return .unsupported(model: "non-Apple-Silicon", reason: String(localized: "This app can install Bluefin only on a Mac with Apple silicon. You can still write a USB installer."))
         }
         var size = 0
         guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 1 else {
-            return .unsupported(model: "unknown", reason: "The Mac model could not be identified safely.")
+            return .unsupported(model: "unknown", reason: String(localized: "This app couldn't tell which Mac this is, so it can't install Bluefin on it. You can still write a USB installer."))
         }
         var bytes = [UInt8](repeating: 0, count: size)
         let result = bytes.withUnsafeMutableBytes { buffer in
             sysctlbyname("hw.model", buffer.baseAddress, &size, nil, 0)
         }
         guard result == 0 else {
-            return .unsupported(model: "unknown", reason: "The Mac model could not be identified safely.")
+            return .unsupported(model: "unknown", reason: String(localized: "This app couldn't tell which Mac this is, so it can't install Bluefin on it. You can still write a USB installer."))
         }
         let end = bytes.firstIndex(of: 0) ?? bytes.endIndex
         return classify(model: String(decoding: bytes[..<end], as: UTF8.self), in: models)
         #else
-        return .unsupported(model: "non-macOS", reason: "Bootsahi can only run on an Apple Silicon Mac.")
+        return .unsupported(model: "non-macOS", reason: String(localized: "This app can install Bluefin only on a Mac with Apple silicon."))
         #endif
     }
 }

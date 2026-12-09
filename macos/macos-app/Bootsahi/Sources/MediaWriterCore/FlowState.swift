@@ -207,7 +207,7 @@ public struct FlowState: Equatable, Sendable {
 
     // 4. Done
     public var outcome: Outcome?
-    /// Helper log for "Show details" (stderr + `log` events of the last job).
+    /// Helper log for "Show Details" (stderr + `log` events of the last job).
     public var log = ""
 
     /// macOS cannot boot these images (Apple Silicon) or is the wrong place to
