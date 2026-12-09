@@ -505,6 +505,9 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             // No Foreground inside a list item: it would break the selected
             // state in high contrast, where the line keeps full contrast.
             text.Children.Add(new TextBlock { Text = MigrateFlow.ImageDetail(image), Style = TextStyle("BodyTextBlockStyle"), Opacity = highContrast ? 1 : 0.8 });
+            // The code name in small print (catalog/README.md "Display names").
+            if (MigrateFlow.ImageCodeName(image) is { Length: > 0 } codeName)
+                text.Children.Add(new TextBlock { Text = codeName, Style = TextStyle("CaptionTextBlockStyle"), Opacity = highContrast ? 1 : 0.7 });
             if (!image.Admitted) text.Children.Add(new TextBlock { Text = image.AdmissionBlockedReason, TextWrapping = TextWrapping.Wrap });
             var item = new ListViewItem { Content = text, Tag = image };
             AutomationProperties.SetAutomationId(item, $"ImageChoice{index++}");

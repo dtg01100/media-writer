@@ -51,7 +51,9 @@ internal static class NativeConfigurationProtocol
             Validate(property.PropertyType,field.Value);
         }
         foreach (var field in properties.Keys)
-            if (!seen.Contains(field) && !(type == typeof(Image) && field == "mokEnroll")) throw Refused();
+            if (!seen.Contains(field) && !(type == typeof(Image) && OptionalImageFields.Contains(field))) throw Refused();
     }
+    // Go marks these `omitempty`: absent means "", null is still refused.
+    private static readonly HashSet<string> OptionalImageFields = new(StringComparer.Ordinal) { "mokEnroll", "distinguisher" };
     private static InvalidDataException Refused() => new("Native configuration observation is incomplete or unsupported");
 }

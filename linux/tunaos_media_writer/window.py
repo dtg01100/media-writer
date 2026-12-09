@@ -994,9 +994,13 @@ class MigratePages:
         self.experimental_group.set_visible(any(offer.experimental for offer in offers))
         for offer in offers:
             row = Adw.ActionRow(title=GLib.markup_escape_text(offer.title), activatable=True)
-            # The rule's line first, then what the catalog says about it.
-            subtitle = "\n".join(line for line in (offer.subtitle, offer.description) if line)
-            row.set_subtitle(GLib.markup_escape_text(subtitle))
+            # The rule's line first, then what the catalog says about it,
+            # then the code name in small print.
+            subtitle = GLib.markup_escape_text("\n".join(line for line in (offer.subtitle, offer.description) if line))
+            if offer.code_name:
+                small = f"<small>{GLib.markup_escape_text(offer.code_name)}</small>"
+                subtitle = f"{subtitle}\n{small}" if subtitle else small
+            row.set_subtitle(subtitle)
             if offer.emoji:
                 row.add_prefix(_label(offer.emoji, "title-3", wrap=False))
             if offer.experimental:

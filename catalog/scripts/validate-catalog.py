@@ -27,6 +27,43 @@ PASS_RATE = re.compile(r"^(\d+)/(\d+)$")
 # the most proven entries first: green on Windows, then verified on macOS, then
 # everything else (experimental).
 OFFER_RANKS = ("green", "verified", "experimental")
+# A TunaOS image (README.md "Display names"): the apps title it by its desktop.
+TUNAOS_REGISTRY = "ghcr.io/tuna-os/"
+
+
+def is_tunaos(entry: dict) -> bool:
+    return any(offer["imageRef"].startswith(TUNAOS_REGISTRY) for offer in entry["platforms"].values())
+
+
+def name_errors(entries: list[dict]) -> list[str]:
+    """One title per system. Two TunaOS images with the same desktop both carry
+    a `distinguisher`, and no two carry the same one. The code name stays out
+    of the title."""
+    errors: list[str] = []
+    by_desktop: dict[str, list[dict]] = {}
+    for entry in entries:
+        if is_tunaos(entry):
+            by_desktop.setdefault(entry.get("desktopName") or entry["name"], []).append(entry)
+        elif "distinguisher" in entry:
+            errors.append(f"{entry['id']}: distinguisher is for TunaOS images; the apps title this image by its name")
+    for desktop, group in by_desktop.items():
+        seen: dict[str, str] = {}
+        for entry in group:
+            mark = entry.get("distinguisher")
+            if len(group) == 1:
+                if mark is not None:
+                    errors.append(f"{entry['id']}: distinguisher not needed; no other TunaOS image is {desktop}")
+                continue
+            if mark is None:
+                others = ", ".join(e["id"] for e in group if e is not entry)
+                errors.append(f"{entry['id']}: needs a distinguisher; {others} also show as TunaOS {desktop}")
+                continue
+            if entry["name"].casefold() in mark.casefold():
+                errors.append(f"{entry['id']}: distinguisher {mark!r} names the code name; use the base")
+            prior = seen.setdefault(mark.casefold(), entry["id"])
+            if prior != entry["id"]:
+                errors.append(f"{entry['id']}: distinguisher {mark!r} already used by {prior} for {desktop}")
+    return errors
 
 
 def offer_rank(entry: dict) -> int:
@@ -86,6 +123,8 @@ def rule_errors(doc: dict) -> list[str]:
                         f"{where}: cosign signer {signer[0]!r} is not in trustedSigners; "
                         "the bootstrap agent would refuse it at first boot, after repartitioning"
                     )
+
+    errors.extend(name_errors(doc["entries"]))
 
     ranks = [offer_rank(entry) for entry in doc["entries"]]
     for prev, cur, entry in zip(ranks, ranks[1:], doc["entries"][1:]):

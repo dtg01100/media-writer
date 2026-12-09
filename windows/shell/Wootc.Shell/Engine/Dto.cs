@@ -699,6 +699,13 @@ public class Image
     [JsonPropertyName("desktopName")]
     public string DesktopName { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Distinguisher is the short base ("Fedora") that tells two TunaOS
+    /// images with one desktop apart: "TunaOS GNOME (Fedora base)".
+    /// </summary>
+    [JsonPropertyName("distinguisher")]
+    public string? Distinguisher { get; set; }
+
     [JsonPropertyName("imageRef")]
     public string ImageRef { get; set; } = string.Empty;
 

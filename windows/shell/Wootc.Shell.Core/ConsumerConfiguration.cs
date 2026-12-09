@@ -7,7 +7,7 @@ namespace Wootc.Shell.Core;
 // an independent image catalogue or authorization to change this computer.
 public sealed record ConfigurationImage(string Id, string Name, string ImageRef, string Status,
     bool Admitted, string AdmissionBlockedReason, bool RequiresMokEnrollment, string MokEnrollment, bool ContentVerified,
-    string DesktopName = "", string Base = "");
+    string DesktopName = "", string Base = "", string Distinguisher = "");
 public sealed record ConfigurationDefaults(int DiskSizeGb, string Encryption, string Bootloader, bool ComposeFs, bool WindowsLook);
 public sealed record ConfigurationStorage(string Id, string DriveLetter, string DiskGuid, string PartitionGuid,
     string NtfsSerial, long FreeBytes, int MaximumRootDiskSizeGb);

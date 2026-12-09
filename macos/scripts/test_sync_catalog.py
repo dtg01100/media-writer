@@ -46,13 +46,15 @@ class SyncCatalog(unittest.TestCase):
     def test_macos_description_overrides_the_entry_description(self):
         catalog, _ = sc.project(self.doc)
         bonito = next(e for e in catalog["entries"] if e["variant"] == "bonito")
-        self.assertEqual(bonito["description"], "Bonito with GNOME, Asahi build.")
+        self.assertEqual(bonito["description"], mac(self.doc, "bonito-gnome")["description"])
+        self.assertNotEqual(bonito["description"], next(e for e in self.doc["entries"] if e["id"] == "bonito-gnome")["description"])
 
     def test_entries_carry_the_display_name_fields(self):
-        # The app titles an entry "TunaOS GNOME" over "Based on Fedora 44 · Bonito".
+        # The app titles an entry "Bluefin GNOME (Fedora base)" over "Based on Fedora 44".
         catalog, _ = sc.project(self.doc)
         bonito = next(e for e in catalog["entries"] if e["variant"] == "bonito")
-        self.assertEqual((bonito["name"], bonito["desktopName"], bonito["base"]), ("Bonito", "GNOME", "Fedora 44"))
+        self.assertEqual((bonito["name"], bonito["desktopName"], bonito["base"], bonito["distinguisher"]),
+                         ("Bonito", "GNOME", "Fedora 44", "Fedora"))
 
     def test_verified_without_evidence_is_refused(self):
         del mac(self.doc, "grouper-gnome")["evidence"]

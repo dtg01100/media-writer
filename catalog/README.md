@@ -47,19 +47,28 @@ then all other entries (experimental). Keep the order inside each group.
 
 ## Display names
 
-Every app names a system with the same rule. Put the desktop first for TunaOS
-images. Put the product name first for other products.
+Every app names a system with the same rule. One system has one name in every
+app. Put the desktop first for TunaOS images. Put the product name first for
+other products.
 
 | Image | Title | Subtitle | Example |
 |---|---|---|---|
-| TunaOS (`imageRef` starts with `ghcr.io/tuna-os/`) | "TunaOS `desktopName`" | "Based on `base` · `name`" | "TunaOS GNOME", "Based on Fedora 44 · Bonito" |
+| TunaOS (`imageRef` starts with `ghcr.io/tuna-os/`) | "<app brand> `desktopName` (`distinguisher` base)" | "Based on `base`" | "Bluefin GNOME (Fedora base)", "Based on Fedora 44" |
+| TunaOS, the only image with its desktop | "<app brand> `desktopName`" | "Based on `base`" | "Bluefin Tuna Desktop", "Based on GNOME OS (composefs)" |
 | Other products (Bluefin, Aurora, Bazzite, Dakota) | "`name`" | "`desktopName`, based on `base`" | "Bluefin", "GNOME, based on Universal Blue (Fedora)" |
 
-- `name` is the code name of a TunaOS image. It is small print, not the title.
+- `name` is the code name of a TunaOS image, for example "Bonito". It is never
+  in the title or the subtitle. An app can show it as small detail text, for
+  example "Code name: Bonito".
+- `distinguisher` is a short, plain base name. Two TunaOS images with the same
+  desktop each carry one. `validate-catalog.py` makes sure that each such
+  image has one and that no two titles are the same. An image with a unique
+  desktop has none.
 - No entry is "recommended". The apps show all entries in the same way.
-- "Write a USB installer" uses the same order: "TunaOS GNOME · based on Fedora 44".
+- "Write a USB installer" uses the same order: "Bluefin GNOME · based on Fedora 44".
   The desktop and base labels come from the helper's `catalog` event.
-- Each projection keeps `name`, `desktopName` and `base`, so that each app can apply the rule.
+- Each projection keeps `name`, `desktopName`, `distinguisher` and `base`, so
+  that each app can apply the rule.
 
 ## Notes
 

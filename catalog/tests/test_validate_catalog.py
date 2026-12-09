@@ -145,3 +145,35 @@ def test_cli_exit_codes(tmp_path, doc):
     bad.write_text(json.dumps(doc))
     assert vc.main(["x", str(bad)]) == 1
     assert vc.main(["x", str(tmp_path / "missing.json")]) == 2
+
+
+# One title per system (README.md "Display names").
+def test_shared_desktop_without_distinguisher_is_rejected(doc):
+    del entry(doc, "bonito-gnome")["distinguisher"]
+    assert any(e.startswith("bonito-gnome:") and "distinguisher" in e for e in errors(doc))
+
+
+def test_two_images_with_one_distinguisher_are_rejected(doc):
+    entry(doc, "grouper-gnome")["distinguisher"] = entry(doc, "bonito-gnome")["distinguisher"]
+    assert any("bonito-gnome" in e and "grouper-gnome" in e for e in errors(doc))
+
+
+def test_distinguisher_on_a_unique_desktop_is_rejected(doc):
+    entry(doc, "ohio")["distinguisher"] = "GNOME OS"
+    assert any(e.startswith("ohio:") for e in errors(doc))
+
+
+def test_distinguisher_on_another_product_is_rejected(doc):
+    entry(doc, "bluefin")["distinguisher"] = "Fedora"
+    assert any(e.startswith("bluefin:") for e in errors(doc))
+
+
+def test_code_name_in_distinguisher_is_rejected(doc):
+    entry(doc, "bonito-gnome")["distinguisher"] = "Bonito"
+    assert any(e.startswith("bonito-gnome:") for e in errors(doc))
+
+
+def test_shipped_titles_are_unique():
+    titles = [(e.get("desktopName") or e["name"], e.get("distinguisher")) if vc.is_tunaos(e) else e["name"]
+              for e in CATALOG["entries"]]
+    assert len(titles) == len(set(titles))

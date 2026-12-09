@@ -87,16 +87,19 @@ def project(core: dict) -> tuple[dict, dict]:
                 "passRate": ev["passRate"], "harnessRef": ev["ref"], "verifiedAt": ev["date"],
             })
 
-        entries.append({
+        entry = {
             # The shared ID: managed preferences (AllowedImages, DefaultImage) name images by it.
             "id": src["id"],
             "variant": variant, "desktop": desktop, "stream": stream, "imgref": imgref,
-            # The display rule (../catalog/README.md "Display names") needs these three.
+            # The display rule (../catalog/README.md "Display names") needs these fields.
             "name": src["name"], "desktopName": src["desktopName"], "base": src["base"],
             "cosignIdentity": signer[0], "cosignIssuer": signer[1],
             "description": mac.get("description", src["description"]),
             "verified": mac["verified"],
-        })
+        }
+        if "distinguisher" in src:
+            entry["distinguisher"] = src["distinguisher"]
+        entries.append(entry)
 
     if not entries:
         raise CatalogError(f"no {PLATFORM} entries in the shared catalog")

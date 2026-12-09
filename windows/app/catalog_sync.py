@@ -49,10 +49,10 @@ HARDWARE_FLAVOR_TOKENS = frozenset(("nvidia", "hwe", "cachyos", "asahi", "x13s",
 # (payload/deployer/deploy.sh, "Resolve deployment backend"); see snapshot_backend.
 SNAPSHOT_BACKEND_FACT = "bootBackend"
 IMAGE_FIELDS = (
-    "id", "name", "emoji", "base", "desktop", "desktopName", "imageRef",
+    "id", "name", "emoji", "base", "desktop", "desktopName", "distinguisher", "imageRef",
     "description", "bootloader", "composeFs", "family", "status", "mokEnroll",
 )
-ENTRY_FIELDS = ("id", "name", "emoji", "base", "desktop", "desktopName", "description", "family")
+ENTRY_FIELDS = ("id", "name", "emoji", "base", "desktop", "desktopName", "distinguisher", "description", "family")
 OFFER_FIELDS = ("imageRef", "bootloader", "status", "mokEnroll")
 # wootc's explicitly reviewed supported stacks. This is not upstream boot evidence.
 SUPPORTED_STACKS = (("ostree", "grub2"), ("composefs", "systemd-boot"))

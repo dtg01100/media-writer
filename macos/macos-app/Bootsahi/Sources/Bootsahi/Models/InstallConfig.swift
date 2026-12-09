@@ -99,17 +99,20 @@ struct CatalogEntry: Codable, Identifiable, Hashable {
     /// image reference.
     var catalogId: String? = nil
     /// The display rule's fields (catalog/README.md "Display names" in the
-    /// monorepo): the code name ("Bonito"), the desktop ("GNOME") and the
-    /// base ("Fedora 44"). Optional so an older catalog still decodes.
+    /// monorepo): the code name ("Bonito"), the desktop ("GNOME"), the
+    /// base ("Fedora 44") and the short base ("Fedora") that tells two
+    /// TunaOS images with one desktop apart. Optional so an older catalog
+    /// still decodes.
     var name: String? = nil
     var desktopName: String? = nil
     var base: String? = nil
+    var distinguisher: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case catalogId = "id"
         case variant, desktop, stream, imgref, description
         case cosignIdentity, cosignIssuer, verified
-        case name, desktopName, base
+        case name, desktopName, base, distinguisher
     }
 }
 
@@ -118,24 +121,31 @@ extension CatalogEntry {
 
     var isTunaOS: Bool { imgref.hasPrefix(Self.tunaOSRegistry) }
 
-    /// "Bluefin GNOME" for a Bluefin image; the product name ("Bluefin") for
-    /// any other.
+    /// "Bluefin GNOME (Fedora base)" for a TunaOS image; the product name
+    /// ("Bluefin") for any other. The code name is never part of it.
     var title: String {
         let codeName = nonEmpty(name) ?? variant.capitalized
-        return isTunaOS ? "Bluefin \(nonEmpty(desktopName) ?? codeName)" : codeName
+        guard isTunaOS else { return codeName }
+        let desktopTitle = "Bluefin \(nonEmpty(desktopName) ?? codeName)"
+        guard let shortBase = nonEmpty(distinguisher) else { return desktopTitle }
+        return "\(desktopTitle) (\(shortBase) base)"
     }
 
-    /// "Based on Fedora 44 · Bonito" for a Bluefin image; "GNOME, based on
+    /// "Based on Fedora 44" for a TunaOS image; "GNOME, based on
     /// Universal Blue (Fedora)" for any other.
     var subtitle: String {
         let shownDesktop = nonEmpty(desktopName)
         let basedOn = nonEmpty(base).map { "Based on \($0)" }
-        if isTunaOS {
-            let codeName: String? = shownDesktop == nil ? nil : (nonEmpty(name) ?? variant.capitalized)
-            return [basedOn, codeName].compactMap { $0 }.joined(separator: " · ")
-        }
+        if isTunaOS { return basedOn ?? "" }
         if let shownDesktop, let shownBase = nonEmpty(base) { return "\(shownDesktop), based on \(shownBase)" }
         return shownDesktop ?? basedOn ?? ""
+    }
+
+    /// Small print under a TunaOS entry: "Code name: Bonito". Nil when the
+    /// title already shows the name.
+    var codeNameDetail: String? {
+        guard isTunaOS, nonEmpty(desktopName) != nil else { return nil }
+        return "Code name: \(nonEmpty(name) ?? variant.capitalized)"
     }
 
     private func nonEmpty(_ text: String?) -> String? {

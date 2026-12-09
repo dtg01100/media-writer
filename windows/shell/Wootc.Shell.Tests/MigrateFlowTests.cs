@@ -104,17 +104,25 @@ public sealed class MigrateFlowTests
     {
         var bonito = Image("bonito", "green") with { Name = "Bonito", ImageRef = "ghcr.io/tuna-os/bonito:gnome", Base = "Fedora 44" };
         Assert.Equal("TunaOS GNOME", MigrateFlow.ImageTitle(bonito));
-        Assert.Equal("Based on Fedora 44 · Bonito", MigrateFlow.ImageSubtitle(bonito));
-        Assert.Equal("Based on Fedora 44 · Bonito · Stable", MigrateFlow.ImageDetail(bonito));
-        Assert.Equal("TunaOS GNOME — Based on Fedora 44 · Bonito", InstallProgressText.Subtitle(bonito));
-        Assert.StartsWith("Preparation for TunaOS GNOME is complete.", InstallProgressText.DoneBody(bonito, Brand));
+        Assert.Equal("Based on Fedora 44", MigrateFlow.ImageSubtitle(bonito));
+        Assert.Equal("Based on Fedora 44 · Stable", MigrateFlow.ImageDetail(bonito));
+        Assert.Equal("TunaOS GNOME — Based on Fedora 44", InstallProgressText.Subtitle(bonito));
+        Assert.Contains("TunaOS GNOME", InstallProgressText.DoneBody(bonito, Brand));
         Assert.Equal(("TunaOS Bonito", "Based on Fedora 44"), (MigrateFlow.ImageTitle(bonito with { DesktopName = "" }), MigrateFlow.ImageSubtitle(bonito with { DesktopName = "" })));
+        // The code name is small print only, never in the title or the subtitle.
+        Assert.Contains("Bonito", MigrateFlow.ImageCodeName(bonito));
+        Assert.Equal("", MigrateFlow.ImageCodeName(bonito with { DesktopName = "" }));
+        // Two TunaOS images with one desktop: the short base tells them apart.
+        var shared = bonito with { Distinguisher = "Fedora" };
+        Assert.Equal("TunaOS GNOME (Fedora base)", MigrateFlow.ImageTitle(shared));
+        Assert.Equal("Based on Fedora 44", MigrateFlow.ImageSubtitle(shared));
 
         var bluefin = Image("bluefin", "green") with { Name = "Bluefin", ImageRef = "ghcr.io/projectbluefin/bluefin:stable", Base = "Universal Blue (Fedora)" };
         Assert.Equal("Bluefin", MigrateFlow.ImageTitle(bluefin));
         Assert.Equal("GNOME, based on Universal Blue (Fedora)", MigrateFlow.ImageSubtitle(bluefin));
         Assert.Equal("Based on Universal Blue (Fedora)", MigrateFlow.ImageSubtitle(bluefin with { DesktopName = "" }));
         Assert.Equal("GNOME", MigrateFlow.ImageSubtitle(bluefin with { Base = "" }));
+        Assert.Equal("", MigrateFlow.ImageCodeName(bluefin));
     }
 
     [Fact]

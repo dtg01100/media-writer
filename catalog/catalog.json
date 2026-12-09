@@ -42,6 +42,7 @@
       "base": "AlmaLinux Kitten 10",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "AlmaLinux Kitten",
       "family": "el10",
       "backend": "ostree",
       "platforms": {
@@ -66,6 +67,7 @@
       "base": "AlmaLinux Kitten 10",
       "desktop": "kde",
       "desktopName": "KDE Plasma",
+      "distinguisher": "AlmaLinux Kitten",
       "family": "el10",
       "backend": "ostree",
       "platforms": {
@@ -90,6 +92,7 @@
       "base": "Fedora 44",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "Fedora",
       "family": "fedora",
       "backend": "ostree",
       "platforms": {
@@ -105,7 +108,7 @@
           "imageRef": "ghcr.io/tuna-os/bonito:gnome-asahi",
           "verified": true,
           "stream": "stable",
-          "description": "Bonito with GNOME, Asahi build.",
+          "description": "GNOME on Fedora, made for Macs with Apple silicon.",
           "cosign": {
             "identity": "https://github.com/tuna-os/tunaOS/.github/workflows/reusable-build-image.yml@refs/heads/main",
             "issuer": "https://token.actions.githubusercontent.com"
@@ -129,6 +132,7 @@
       "base": "Fedora 44",
       "desktop": "kde",
       "desktopName": "KDE Plasma",
+      "distinguisher": "Fedora",
       "family": "fedora",
       "backend": "ostree",
       "platforms": {
@@ -153,6 +157,7 @@
       "base": "AlmaLinux Kitten 10",
       "desktop": "xfce",
       "desktopName": "XFCE",
+      "distinguisher": "AlmaLinux Kitten",
       "family": "el10",
       "backend": "ostree",
       "platforms": {
@@ -174,6 +179,7 @@
       "base": "Fedora 44",
       "desktop": "niri",
       "desktopName": "Niri",
+      "distinguisher": "Fedora",
       "family": "fedora",
       "backend": "ostree",
       "platforms": {
@@ -195,6 +201,7 @@
       "base": "CentOS Stream 10",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "CentOS",
       "family": "el10",
       "backend": "ostree",
       "platforms": {
@@ -219,6 +226,7 @@
       "base": "AlmaLinux 10",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "AlmaLinux",
       "family": "el10",
       "backend": "ostree",
       "platforms": {
@@ -295,6 +303,7 @@
       "base": "Ubuntu 26.04 LTS",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "Ubuntu",
       "family": "debian",
       "backend": "composefs",
       "platforms": {
@@ -310,7 +319,7 @@
           "imageRef": "ghcr.io/tuna-os/grouper:gnome-asahi",
           "verified": true,
           "stream": "stable",
-          "description": "Grouper with GNOME, Asahi build.",
+          "description": "GNOME on Ubuntu 26.04 LTS, made for Macs with Apple silicon.",
           "cosign": {
             "identity": "https://github.com/tuna-os/tunaOS/.github/workflows/reusable-build-image.yml@refs/heads/main",
             "issuer": "https://token.actions.githubusercontent.com"
@@ -334,6 +343,7 @@
       "base": "Debian sid",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "Debian unstable",
       "family": "debian",
       "backend": "composefs",
       "platforms": {
@@ -455,6 +465,7 @@
       "base": "Fedora 44",
       "desktop": "xfce",
       "desktopName": "XFCE",
+      "distinguisher": "Fedora",
       "family": "fedora",
       "backend": "ostree",
       "platforms": {
@@ -473,6 +484,7 @@
       "base": "Arch Linux",
       "desktop": "niri",
       "desktopName": "Niri",
+      "distinguisher": "Arch Linux",
       "family": "arch",
       "backend": "composefs",
       "platforms": {
@@ -491,6 +503,7 @@
       "base": "Arch Linux",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "Arch Linux",
       "family": "arch",
       "backend": "composefs",
       "platforms": {
@@ -531,6 +544,7 @@
       "base": "Debian 13 Trixie",
       "desktop": "gnome",
       "desktopName": "GNOME",
+      "distinguisher": "Debian",
       "family": "debian",
       "backend": "composefs",
       "platforms": {

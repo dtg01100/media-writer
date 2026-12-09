@@ -169,10 +169,14 @@ MIGRATE_NOT_BOOTC = _("This computer runs a system that cannot switch to Bluefin
 MIGRATE_PROBE_PERMISSION = _("Checking this computer needs your permission. Try again and confirm when asked.")
 MIGRATE_CHOOSE_TITLE = _("Choose a system")
 MIGRATE_CHOOSE_DESCRIPTION = _("This computer switches to the system you pick the next time it restarts.")
-# One system in the list (catalog/README.md "Display names"). A Bluefin
-# image: "Bluefin GNOME" over "Based on Fedora 44 · Bonito". Any other
-# product: "Bluefin" over "GNOME, based on Universal Blue (Fedora)".
+# One system in the list (catalog/README.md "Display names"). A TunaOS
+# image: "Bluefin GNOME (Fedora base)" over "Based on Fedora 44", with the
+# code name in small print. Any other product: "Bluefin" over "GNOME,
+# based on Universal Blue (Fedora)".
 OFFER_TITLE_TUNAOS = _("Bluefin {desktop}")
+# Two TunaOS images with one desktop: the short base tells them apart.
+OFFER_TITLE_TUNAOS_DISTINCT = _("Bluefin {desktop} ({base} base)")
+OFFER_CODE_NAME = _("Code name: {name}")
 OFFER_BASED_ON = _("Based on {base}")
 OFFER_PRODUCT_SUBTITLE = _("{desktop}, based on {base}")
 MIGRATE_NO_OFFERS = _("No Other Systems Available")
