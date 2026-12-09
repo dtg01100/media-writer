@@ -1,0 +1,36 @@
+{
+  "disk": {
+    "containerFree": 700000000000,
+    "containerReference": "disk3",
+    "containerSize": 1000000000000,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 1,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 1000000000000,
+      "maximumSize": 1000000000000,
+      "minimumSize": 200000000000,
+      "preferredMinimumSize": 210000000000
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "arm64",
+    "bridge": "none",
+    "cpuBrand": "Apple M2 Pro",
+    "model": "Mac14,9",
+    "translated": false,
+    "virtualMachine": false
+  },
+  "os": {
+    "fileVault": false,
+    "productVersion": "15.1",
+    "sip": "enabled"
+  },
+  "probeErrors": {},
+  "version": 1
+}

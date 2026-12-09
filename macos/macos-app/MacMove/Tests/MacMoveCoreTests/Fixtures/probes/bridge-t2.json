@@ -1,0 +1,10 @@
+{
+  "SPiBridgeDataType": [
+    {
+      "ibridge_boot_uuid": "00000000-0000-0000-0000-000000000000",
+      "ibridge_build": "22P5072",
+      "ibridge_model_name": "Apple T2 Security Chip",
+      "ibridge_secure_boot": "Full Security"
+    }
+  ]
+}

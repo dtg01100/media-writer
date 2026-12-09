@@ -1,0 +1,36 @@
+{
+  "disk": {
+    "containerFree": 40000000000,
+    "containerReference": "disk1",
+    "containerSize": 64000000000,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 0,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 64000000000,
+      "maximumSize": 64000000000,
+      "minimumSize": 20000000000,
+      "preferredMinimumSize": 22000000000
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "x86_64",
+    "bridge": "none",
+    "cpuBrand": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "model": "iMacPro1,1",
+    "translated": false,
+    "virtualMachine": true
+  },
+  "os": {
+    "fileVault": false,
+    "productVersion": "15.0",
+    "sip": "enabled"
+  },
+  "probeErrors": {},
+  "version": 1
+}

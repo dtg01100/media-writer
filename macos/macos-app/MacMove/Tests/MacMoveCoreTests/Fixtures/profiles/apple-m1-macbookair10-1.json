@@ -1,0 +1,36 @@
+{
+  "disk": {
+    "containerFree": 140000000000,
+    "containerReference": "disk3",
+    "containerSize": 256000000000,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 0,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 256000000000,
+      "maximumSize": 256000000000,
+      "minimumSize": 90000000000,
+      "preferredMinimumSize": 95000000000
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "arm64",
+    "bridge": "none",
+    "cpuBrand": "Apple M1",
+    "model": "MacBookAir10,1",
+    "translated": false,
+    "virtualMachine": false
+  },
+  "os": {
+    "fileVault": true,
+    "productVersion": "14.6.1",
+    "sip": "enabled"
+  },
+  "probeErrors": {},
+  "version": 1
+}

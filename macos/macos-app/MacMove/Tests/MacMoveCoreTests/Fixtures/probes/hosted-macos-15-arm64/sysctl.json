@@ -1,0 +1,18 @@
+{
+  "statuses" : {
+    "bridge" : 0,
+    "diskInfo" : 0,
+    "fileVault" : 0,
+    "resizeLimits" : 0,
+    "sip" : 0,
+    "snapshots" : 0,
+    "wifi" : 0
+  },
+  "sysctl" : {
+    "hw.model" : "VirtualMac2,1",
+    "hw.optional.arm64" : "1",
+    "kern.hv_vmm_present" : "1",
+    "machdep.cpu.brand_string" : "Apple M1 (Virtual)",
+    "sysctl.proc_translated" : "0"
+  }
+}

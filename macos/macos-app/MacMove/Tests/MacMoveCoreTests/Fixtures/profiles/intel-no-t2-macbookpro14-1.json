@@ -1,0 +1,41 @@
+{
+  "disk": {
+    "containerFree": 120000000000,
+    "containerReference": "disk1",
+    "containerSize": 250000000000,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 0,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 250000000000,
+      "maximumSize": 250000000000,
+      "minimumSize": 110000000000,
+      "preferredMinimumSize": 115000000000
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "x86_64",
+    "bridge": "none",
+    "cpuBrand": "Intel(R) Core(TM) i5-7360U CPU @ 2.30GHz",
+    "model": "MacBookPro14,1",
+    "translated": false,
+    "virtualMachine": false
+  },
+  "os": {
+    "fileVault": false,
+    "productVersion": "13.6.9",
+    "sip": "enabled"
+  },
+  "probeErrors": {},
+  "version": 1,
+  "wifi": {
+    "cardType": "Wi-Fi  (0x14E4, 0x170)",
+    "interface": "en0",
+    "vendor": "broadcom"
+  }
+}

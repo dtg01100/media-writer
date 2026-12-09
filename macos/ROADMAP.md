@@ -101,6 +101,20 @@ Stable requires a supportable lifecycle, not only a successful fresh install:
 - [ ] Record release health signals: successful hardware sweeps, confirmed
       installs, installation failures by stage, and time to recovery.
 
+## Move this Mac to Linux
+
+The move flow covers Intel Macs and Apple silicon, and the export of user
+data. Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
+
+- [x] The Mac profile and the generation class (Intel with no T2, Intel with
+      T2, Apple silicon, virtual). The class comes from `SPiBridgeDataType`
+      and `kern.hv_vmm_present`, never from `hw.model` alone. The app refuses
+      a virtual Mac outside Drive mode.
+- [x] The space planner with a dry run. Copy-in is the default. Bridge mode
+      comes only when the space is too small. macOS keeps 38 GB free.
+      If even bridge mode does not fit, the planner refuses and gives the
+      shortfall.
+
 ## Catalog currency contract
 
 A catalog entry is a recommendation to write a specific image to a user's disk,

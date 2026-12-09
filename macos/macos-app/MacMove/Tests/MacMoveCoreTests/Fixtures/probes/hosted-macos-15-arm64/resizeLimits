@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ContainerCurrentSize</key>
+	<integer>343073095680</integer>
+	<key>CurrentSize</key>
+	<integer>343073095680</integer>
+	<key>MaximumSize</key>
+	<integer>343073098752</integer>
+	<key>MinimumSizeNoGuard</key>
+	<integer>316577677312</integer>
+	<key>MinimumSizePreferred</key>
+	<integer>327315095552</integer>
+	<key>Type</key>
+	<string>APFSContainerReference</string>
+</dict>
+</plist>

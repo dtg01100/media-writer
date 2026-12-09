@@ -1,0 +1,36 @@
+{
+  "disk": {
+    "containerFree": 115757010944,
+    "containerReference": "disk1",
+    "containerSize": 348622118912,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 0,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 348622118912,
+      "maximumSize": 348755308544,
+      "minimumSize": 249072871014,
+      "preferredMinimumSize": 259810289254
+    },
+    "solidState": false
+  },
+  "hardware": {
+    "arch": "x86_64",
+    "bridge": "none",
+    "cpuBrand": "Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz",
+    "model": "Macmini6,2",
+    "translated": false,
+    "virtualMachine": true
+  },
+  "os": {
+    "fileVault": false,
+    "productVersion": "15.7.9",
+    "sip": "disabled"
+  },
+  "probeErrors": {},
+  "version": 1
+}

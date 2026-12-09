@@ -1,0 +1,42 @@
+{
+  "disk": {
+    "containerFree": 250000000000,
+    "containerReference": "disk1",
+    "containerSize": 500000000000,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 2,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 500000000000,
+      "maximumSize": 500000000000,
+      "minimumSize": 150000000000,
+      "preferredMinimumSize": 160000000000
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "x86_64",
+    "bridge": "t2",
+    "bridgeName": "Apple T2 Security Chip",
+    "cpuBrand": "Intel(R) Core(TM) i9-9880H CPU @ 2.30GHz",
+    "model": "MacBookPro16,1",
+    "translated": false,
+    "virtualMachine": false
+  },
+  "os": {
+    "fileVault": true,
+    "productVersion": "15.1",
+    "sip": "enabled"
+  },
+  "probeErrors": {},
+  "version": 1,
+  "wifi": {
+    "cardType": "Wi-Fi  (0x14E4, 0x7BF)",
+    "interface": "en0",
+    "vendor": "broadcom"
+  }
+}

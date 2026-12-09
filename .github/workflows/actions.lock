@@ -97,6 +97,9 @@ workflows:
     '.github/workflows/macos-build-payload.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
+    '.github/workflows/macos-move.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/macos-selftest.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'

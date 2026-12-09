@@ -1,0 +1,36 @@
+{
+  "disk": {
+    "containerFree": 46926151680,
+    "containerReference": "disk2",
+    "containerSize": 343073095680,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 0,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 343073095680,
+      "maximumSize": 343073098752,
+      "minimumSize": 316577677312,
+      "preferredMinimumSize": 327315095552
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "arm64",
+    "bridge": "none",
+    "cpuBrand": "Apple M1 (Virtual)",
+    "model": "VirtualMac2,1",
+    "translated": false,
+    "virtualMachine": true
+  },
+  "os": {
+    "fileVault": false,
+    "productVersion": "15.8.2",
+    "sip": "disabled"
+  },
+  "probeErrors": {},
+  "version": 1
+}

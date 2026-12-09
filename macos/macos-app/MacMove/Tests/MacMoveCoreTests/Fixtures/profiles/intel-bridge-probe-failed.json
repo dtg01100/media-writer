@@ -1,0 +1,38 @@
+{
+  "disk": {
+    "containerFree": 250000000000,
+    "containerReference": "disk1",
+    "containerSize": 500000000000,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 0,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 500000000000,
+      "maximumSize": 500000000000,
+      "minimumSize": 150000000000,
+      "preferredMinimumSize": 160000000000
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "x86_64",
+    "bridge": "unknown",
+    "cpuBrand": "Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz",
+    "model": "MacBookPro15,1",
+    "translated": false,
+    "virtualMachine": false
+  },
+  "os": {
+    "fileVault": false,
+    "productVersion": "14.7",
+    "sip": "enabled"
+  },
+  "probeErrors": {
+    "bridge": "exit 1"
+  },
+  "version": 1
+}

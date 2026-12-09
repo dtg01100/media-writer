@@ -1,0 +1,18 @@
+{
+  "SPiBridgeDataType" : [
+    {
+      "ibridge_boot_uuid" : "EA8813EE-BAEF-4C55-ADB9-56D07E308761",
+      "ibridge_build" : "iBoot-11881.140.96.703.5",
+      "ibridge_extra_boot_policies" : " ",
+      "ibridge_model_identifier_top" : "VirtualMac2,1",
+      "ibridge_sb_boot_args" : "Disabled",
+      "ibridge_sb_ctrr" : "Disabled",
+      "ibridge_sb_device_mdm" : "No",
+      "ibridge_sb_manual_mdm" : "No",
+      "ibridge_sb_other_kext" : "No",
+      "ibridge_sb_sip" : "Disabled",
+      "ibridge_sb_ssv" : "Enabled",
+      "ibridge_secure_boot" : "Permissive Security"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+name: macos-move
+
+# "Move this Mac to Linux", phase 1: the parts of the app side that
+# hosted runners can prove with no real Mac.
+#
+#   core     MacMoveCore on Linux: the classifier, the planner and the
+#            parsers over fixtures. Fast, and catches a Darwin-only API in
+#            the core.
+#   profile  The live profile collector on an arm64 and an Intel hosted
+#            runner. Both are VMs: the gate must say "virtual" and refuse.
+#            The raw probe output is uploaded, so fixtures come from real
+#            runners and not from memory. Then the planner's dry run on
+#            the boot disk (read-only resize limits).
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - "macos/macos-app/MacMove/**"
+      - ".github/workflows/macos-move.yml"
+  push:
+    branches: [main]
+    paths:
+      - "macos/macos-app/MacMove/**"
+      - ".github/workflows/macos-move.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: macos/macos-app/MacMove
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: swift --version
+        run: swift --version
+      - name: swift test
+        run: swift test
+
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: swift --version
+        run: swift --version
+      - name: swift test (with the live profile)
+        env:
+          MACMOVE_LIVE_EXPECT: ${{ matrix.arch }}
+        run: swift test
+      - name: profile of this runner
+        env:
+          RUNNER_LABEL: ${{ matrix.runner }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile"
+          swift run tunaos-mac-move profile | tee "$RUNNER_TEMP/profile/profile.json"
+          swift run tunaos-mac-move raw "$RUNNER_TEMP/profile/raw" | tee "$RUNNER_TEMP/profile/raw.json"
+          # The gate must see a VM and refuse it outside Drive mode.
+          jq -e '.profile.hardware.virtualMachine == true' "$RUNNER_TEMP/profile/profile.json"
+          jq -e '.eligibility.refusals | index("virtual-mac") != null' "$RUNNER_TEMP/profile/profile.json"
+          swift run tunaos-mac-move profile --drive-mode > "$RUNNER_TEMP/profile/profile-drive.json"
+          jq -e '.eligibility.refusals | index("virtual-mac") == null' "$RUNNER_TEMP/profile/profile-drive.json"
+          {
+            echo "### Mac profile on $RUNNER_LABEL"
+            echo
+            echo '```json'
+            jq '{class: .eligibility.macClass, refusals: .eligibility.refusals, notes: .eligibility.notes, model: .profile.hardware.model, bridge: .profile.hardware.bridge, probeErrors: .profile.probeErrors}' "$RUNNER_TEMP/profile/profile.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The planner's dry run on the runner's own boot disk. It reads the
+      # resize limits (read-only) and prints a plan or a refusal. The
+      # container must keep its size: nothing ran.
+      - name: plan dry run on the boot disk
+        run: |
+          before=$(jq '.profile.disk.resizeLimits.currentSize // .profile.disk.containerSize' "$RUNNER_TEMP/profile/profile.json")
+          swift run tunaos-mac-move plan --live --export-bytes 5000000000 --drive-mode | tee "$RUNNER_TEMP/profile/plan.json"
+          jq -e '.decision == "plan" or .decision == "refused"' "$RUNNER_TEMP/profile/plan.json"
+          swift run tunaos-mac-move profile > "$RUNNER_TEMP/profile/profile-after.json"
+          after=$(jq '.profile.disk.resizeLimits.currentSize // .profile.disk.containerSize' "$RUNNER_TEMP/profile/profile-after.json")
+          echo "container before=$before after=$after"
+          [ "$before" = "$after" ]
+          {
+            echo "### Plan dry run (5 GB export, Drive mode)"
+            echo
+            echo '```json'
+            jq '{decision, mode: .plan.mode, linuxSpace: (.plan.partitions // [] | map(.bytes) | add), refusal, limits}' "$RUNNER_TEMP/profile/plan.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: mac-profile-${{ matrix.runner }}
+          path: ${{ runner.temp }}/profile
+          if-no-files-found: warn

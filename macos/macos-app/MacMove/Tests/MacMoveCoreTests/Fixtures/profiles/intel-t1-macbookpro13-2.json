@@ -1,0 +1,42 @@
+{
+  "disk": {
+    "containerFree": 90000000000,
+    "containerReference": "disk1",
+    "containerSize": 250000000000,
+    "filesystem": "apfs",
+    "fusion": false,
+    "internal": true,
+    "localSnapshots": 0,
+    "physicalStores": [
+      "disk0s2"
+    ],
+    "resizeLimits": {
+      "currentSize": 250000000000,
+      "maximumSize": 250000000000,
+      "minimumSize": 140000000000,
+      "preferredMinimumSize": 150000000000
+    },
+    "solidState": true
+  },
+  "hardware": {
+    "arch": "x86_64",
+    "bridge": "t1",
+    "bridgeName": "Apple T1 Security Chip",
+    "cpuBrand": "Intel(R) Core(TM) i5-6267U CPU @ 2.90GHz",
+    "model": "MacBookPro13,2",
+    "translated": false,
+    "virtualMachine": false
+  },
+  "os": {
+    "fileVault": false,
+    "productVersion": "12.7.6",
+    "sip": "enabled"
+  },
+  "probeErrors": {},
+  "version": 1,
+  "wifi": {
+    "cardType": "Wi-Fi  (0x14E4, 0x170)",
+    "interface": "en0",
+    "vendor": "broadcom"
+  }
+}
