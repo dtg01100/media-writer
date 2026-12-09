@@ -98,10 +98,9 @@ macOS unhappy in ways unrelated to this installer.
 The screen shows the current step in plain words. In one step, the app
 installs m1n1 and U-Boot, so that the Mac can start a system other than macOS.
 
-**Show details** reveals the full backend log. Each line is marked with a
-symbol as well as a colour, so warnings and errors are distinguishable without
-relying on colour perception. If you are filing a bug, this pane is selectable
-and copyable.
+**Show Details** shows the full backend log. Each line has a symbol as well
+as a colour, so you can tell warnings from errors without colour. If you are
+filing a bug, this pane is selectable and copyable.
 
 Leave the Mac plugged in and awake.
 
@@ -112,10 +111,14 @@ Leave the Mac plugged in and awake.
 This is the step no installer can do for you, and the one where first-time
 Asahi users most often get stuck.
 
-After the Mac shuts down you must **press and hold** the power button — a
-normal press just starts macOS again. Keep holding until "Loading startup
-options…" appears, then choose the new install from the volume list and follow
-the prompts.
+After the Mac shuts down, **press and hold** the power button. A short press
+starts macOS again. Hold the button until "Loading startup options…" appears.
+Then choose Bluefin from the list of start-up disks and follow the instructions.
+
+Select **Continue** on this screen to go to the last screen. The app does not
+shut down the Mac. The last screen tells you to shut it down from the Apple
+menu. It also repeats the press-and-hold step. You cannot go back to this
+screen from there.
 
 The QR code on this screen points at the online version of these instructions.
 Scan it before you shut down: the Mac's screen is about to go dark, and the
@@ -140,9 +143,9 @@ Both prompts come from `systemd-ask-password` before the login screen appears.
 The installer is built to fail before it destroys anything rather than after.
 If it stops with an error:
 
-1. The failure reason on the final screen is selectable — copy it.
+1. Open **Details** on the final screen and copy the failure reason.
 2. `install-config.json` is deliberately **kept** on the EFI system partition
    after a failure so the run can be retried and diagnosed. It contains no
    passwords, by design.
 3. Open an issue with the reason string and, if you have it, the log from the
-   **Show details** pane.
+   **Show Details** pane.

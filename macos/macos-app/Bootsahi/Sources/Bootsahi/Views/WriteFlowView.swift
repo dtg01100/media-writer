@@ -103,7 +103,7 @@ private struct WriteChooseView: View {
     }
 
     @ViewBuilder private var catalogPlaceholder: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Metrics.sectionSpacing) {
             Spacer()
             if let failure = state.catalogError {
                 Image(systemName: "wifi.exclamationmark")
@@ -129,7 +129,8 @@ private struct WriteChooseView: View {
     }
 
     private var desktopGrid: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: Metrics.sectionSpacing)],
+                  spacing: Metrics.sectionSpacing) {
             ForEach(state.availableDesktops) { desktop in
                 WriteDesktopCard(desktop: desktop, selected: desktop.id == state.desktopID) {
                     writer.send(.selectDesktop(desktop.id))
@@ -178,7 +179,7 @@ private struct WriteDesktopCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
                 HStack {
                     Text(desktop.label).font(.headline)
                     Spacer()
@@ -194,13 +195,13 @@ private struct WriteDesktopCard: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
             }
-            .padding(14)
+            .padding(Metrics.sectionSpacing)
             .background(
                 RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous)
                     .fill(selected ? Color.accentColor.opacity(0.10) : Color(nsColor: .controlBackgroundColor)))
             .overlay(
                 RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.25),
+                    .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor),
                                   lineWidth: selected ? 2 : 1))
             .contentShape(RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous))
         }
@@ -242,7 +243,7 @@ private struct WriteDestinationView: View {
             title: Strings.destinationTitle,
             subtitle: Strings.destinationSubtitle
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Metrics.itemSpacing) {
                 Label(sourceSummary, systemImage: "shippingbox")
                     .foregroundStyle(.secondary)
                 if let cellImage {
@@ -260,7 +261,16 @@ private struct WriteDestinationView: View {
                 }
                 driveList
                 if let error = state.drivesError {
-                    Text(error).font(.callout).foregroundStyle(.red)
+                    // A symbol as well as red: colour alone does not carry
+                    // meaning for everyone.
+                    Label {
+                        Text(error)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         } actions: {
@@ -295,7 +305,7 @@ private struct WriteDestinationView: View {
 
     @ViewBuilder private var driveList: some View {
         if state.drives.isEmpty {
-            HStack(spacing: 12) {
+            HStack(spacing: Metrics.itemSpacing) {
                 ProgressView().controlSize(.small)
                 Text(Strings.noDrives).foregroundStyle(.secondary)
             }
@@ -308,7 +318,7 @@ private struct WriteDestinationView: View {
                 get: { writer.state.selectedDriveID },
                 set: { writer.send(.selectDrive($0)) })
             ) { drive in
-                HStack(spacing: 12) {
+                HStack(spacing: Metrics.itemSpacing) {
                     Image(systemName: drive.bus == "sd" ? "sdcard.fill" : "externaldrive.fill")
                         .font(.title2)
                         .foregroundStyle(.secondary)
@@ -357,7 +367,7 @@ private struct WriteProgressView: View {
             symbol: "arrow.down.circle",
             title: state.job?.writesDrive == false ? Strings.progressTitleISO : Strings.progressTitleUSB
         ) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
                 Spacer()
                 Text(state.stage.label).font(.title2.weight(.medium))
                 if let fraction = state.fraction, state.stage != .waitingForPermission {
@@ -403,7 +413,7 @@ private struct WriteDoneView: View {
 
     var body: some View {
         WizardPage(symbol: symbol, title: title) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
                 switch writer.state.outcome {
                 case .wroteDrive?:
                     Text(Strings.doneMessageUSB)
@@ -468,7 +478,7 @@ private struct WriteDetailsDisclosure: View {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             Button(isExpanded ? Strings.hideDetails : Strings.showDetails) { isExpanded.toggle() }
                 .buttonStyle(.link)
             if isExpanded {
@@ -481,7 +491,7 @@ private struct WriteDetailsDisclosure: View {
                 }
                 .frame(height: 150)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
             }
         }
     }

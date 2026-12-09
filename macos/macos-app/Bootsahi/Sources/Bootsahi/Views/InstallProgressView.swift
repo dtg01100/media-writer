@@ -34,14 +34,14 @@ struct InstallProgressView: View {
             // and any button offering to move on would either lie or abandon a
             // half-written disk. The disclosure control is the only affordance.
             Toggle(isOn: $showLog) {
-                Label(showLog ? "Hide details" : "Show details",
+                Label(showLog ? "Hide Details" : "Show Details",
                       systemImage: showLog ? "chevron.down" : "chevron.right")
             }
             .toggleStyle(.button)
             .controlSize(.large)
 
             if flow.step == .diskSlider && flow.pendingAsk == nil {
-                Button("Start installation") {
+                Button("Start Installation") {
                     flow.startBundledBackend()
                 }
                 .primaryAction()
@@ -56,15 +56,15 @@ struct InstallProgressView: View {
     /// would be fiction — and a progress bar that lies is worse than one that
     /// simply spins.
     private var activity: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Metrics.itemSpacing) {
             ProgressView()
                 .controlSize(.small)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(InstallStage.current(in: flow.log))
                     .font(.body)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("This can take a while. Select Show details to see each step.")
+                Text("This can take a while. Select Show Details to see each step.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -99,7 +99,7 @@ struct InstallProgressView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(10)
+                .padding(Metrics.rowSpacing)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: 140)
@@ -145,7 +145,7 @@ private struct AskView: View {
     @State private var choice: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Metrics.itemSpacing) {
             Text(ask.prompt)
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
@@ -155,26 +155,29 @@ private struct AskView: View {
                 choicePicker
 
             case .yesno:
-                HStack(spacing: 10) {
-                    Button("Continue") { respond(.bool(true)) }.primaryAction()
+                // macOS order: Cancel leading, the default button trailing.
+                HStack(spacing: Metrics.itemSpacing) {
                     Button("Cancel") { respond(.bool(false)) }
                         .secondaryAction()
                         .keyboardShortcut(.cancelAction)
+                    Button("Continue") { respond(.bool(true)) }.primaryAction()
                 }
 
             case .size:
                 sizeSlider
 
             case .password, .input:
-                HStack(spacing: 10) {
+                HStack(spacing: Metrics.itemSpacing) {
                     Group {
                         if ask.kind == .password {
                             SecureField("Password", text: $textValue)
                         } else {
-                            TextField("", text: $textValue)
+                            TextField("Answer", text: $textValue)
                         }
                     }
                     .textFieldStyle(.roundedBorder)
+                    // VoiceOver reads the question, not a bare "text field".
+                    .accessibilityLabel(Text(ask.prompt))
                     .frame(maxWidth: 280)
                     Button("Continue") { respond(.string(textValue)) }.primaryAction()
                 }
@@ -192,8 +195,8 @@ private struct AskView: View {
         // exactly what `.radioGroup` means on macOS. A row of buttons instead
         // fires an irreversible action on first click, with no chance to read
         // the other options first.
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("", selection: $choice) {
+        VStack(alignment: .leading, spacing: Metrics.itemSpacing) {
+            Picker(ask.prompt, selection: $choice) {
                 ForEach(sortedOptions, id: \.key) { key, label in
                     Text(label).tag(String?.some(key))
                 }
@@ -215,7 +218,7 @@ private struct AskView: View {
     /// answer on the wire — this ask is the APFS resize, so the number decides
     /// how much of the user's disk macOS keeps.
     private var sizeSlider: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Metrics.itemSpacing) {
             HStack(alignment: .firstTextBaseline) {
                 Text(format(Int64(sizeBytes)))
                     .font(.title2.weight(.medium).monospacedDigit())
