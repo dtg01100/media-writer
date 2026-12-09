@@ -8,7 +8,7 @@ require (
 	github.com/syndtr/goleveldb v1.0.0
 	github.com/tredoe/osutil v1.5.0
 	github.com/tuna-os/wootc/slurp v0.0.0
-	golang.org/x/crypto v0.60.0
+	golang.org/x/crypto v0.61.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0
