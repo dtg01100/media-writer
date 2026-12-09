@@ -167,8 +167,71 @@ fi
 echo "PROGRESS 100"
 
 # 2. Swap: unbind the Windows folder, move the native copy into place.
+#
+# A music player, Files or a terminal with a file open in the folder makes
+# umount fail with "target is busy". Wait a little, since a thumbnailer or an
+# indexer lets go on its own. If an app still holds it, stop with
+# EXIT_BUSY and name the apps. Nothing is killed and nothing is lazily
+# unmounted, because the folder must not disappear under an app that is
+# writing to it. The bind mount stays and so does the staging copy, so the
+# next try only copies what changed.
+EXIT_BUSY=75
+umount_tries="${WOOTC_UMOUNT_TRIES:-5}"
+umount_wait="${WOOTC_UMOUNT_WAIT:-2}"
+
+# Prints the names of the programs that have a file, a working directory or a
+# mapping inside $1, one per line, without duplicates. It reads /proc, as
+# fuser does; `fuser -m` on a bind mount would list every user of the whole
+# Windows volume, not only of this folder.
+folder_holders() {
+    local dir="$1" proc="${WOOTC_PROC:-/proc}" p pid link comm
+    for p in "$proc"/[0-9]*; do
+        pid="${p##*/}"
+        [[ "$pid" == "$$" || "$pid" == "${BASHPID:-}" ]] && continue
+        for link in "$p"/cwd "$p"/root "$p"/fd/*; do
+            [[ -L "$link" ]] || continue
+            case "$(readlink -- "$link" 2>/dev/null)" in
+                "$dir"|"$dir"/*) ;;
+                *) continue ;;
+            esac
+            comm=$(cat -- "$p/comm" 2>/dev/null) || continue
+            [[ -n "$comm" ]] && printf '%s\n' "$comm"
+            continue 2
+        done
+        if [[ -r "$p/maps" ]] && D="$dir" awk 'BEGIN { d = ENVIRON["D"] }
+                { f = $6; for (i = 7; i <= NF; i++) f = f " " $i }
+                f == d || index(f, d "/") == 1 { found = 1; exit } END { exit !found }' "$p/maps" 2>/dev/null; then
+            comm=$(cat -- "$p/comm" 2>/dev/null || true)
+            [[ -n "$comm" ]] && printf '%s\n' "$comm"
+        fi
+        true
+    done 2>/dev/null | sort -u
+}
+
 if mountpoint -q "$dst"; then
-    umount "$dst"
+    dst_real=$(realpath -m -- "$dst")
+    try=1
+    until umount_err=$(LC_ALL=C umount "$dst" 2>&1); do
+        if ! mountpoint -q "$dst" 2>/dev/null; then
+            break  # someone else unmounted it meanwhile
+        fi
+        if [[ "${umount_err,,}" != *busy* ]]; then
+            log "ERROR: could not detach the Windows $folder: $umount_err"
+            exit 1
+        fi
+        if (( try >= umount_tries )); then
+            apps=$(folder_holders "$dst_real" | paste -sd, - | sed 's/,/, /g')
+            if [[ -n "$apps" ]]; then
+                why="$folder is open in $apps. Close these apps and try again."
+            else
+                why="$folder is in use by an app. Close any app that is playing or showing files from $folder, such as a music player, Files or a terminal, and try again."
+            fi
+            log "BUSY: $why Nothing was lost: your files are still in Windows, and the copy made so far is kept, so the next try continues from there."
+            exit "$EXIT_BUSY"
+        fi
+        try=$((try + 1))
+        sleep "$umount_wait"
+    done
 fi
 # The mountpoint may expose pre-existing native files after unmount. A failed
 # removal must stop the conversion, retaining both those files and staging.
