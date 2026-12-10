@@ -13,7 +13,6 @@
   "text": "#e2e8f0",
   "installVerb": "Install",
   "catalog": [
-    "bluefin",
     "dakota-nvidia"
   ],
   "defaultImage": "dakota-nvidia",

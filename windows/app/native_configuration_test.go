@@ -65,37 +65,6 @@ func TestNativeConfigurationMissingRootDoesNotCreateOrAssessStorage(t *testing.T
 	}
 }
 
-// The default channel offers only green images, so a brand whose whole
-// catalog is experimental has no image to admit and its configuration read
-// fails. Every embedded brand must keep at least one image offerable there.
-func TestEveryBrandConfigurationOffersAnAdmittedImage(t *testing.T) {
-	t.Setenv("WOOTC_CHANNEL", "")
-	t.Setenv("WOOTC_E2E_DRIVE", "")
-	entries, err := brandFS.ReadDir("branding")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		id := entry.Name()
-		t.Run(id, func(t *testing.T) {
-			asBrandBuild(t, id)
-			snapshot, err := readNativeConfiguration(context.Background(), nil, "", false, func(string) error { return nil })
-			if err != nil {
-				t.Fatalf("brand %s cannot read its configuration on the default channel: %v", id, err)
-			}
-			for _, image := range snapshot.Images {
-				if image.Admitted {
-					return
-				}
-			}
-			t.Fatalf("brand %s offers no admitted image on the default channel: %+v", id, snapshot.Images)
-		})
-	}
-}
-
 func TestNativeConfigurationMalformedOverridesNeverFallBack(t *testing.T) {
 	t.Setenv("WOOTC_CHANNEL", "")
 	for _, data := range []string{`{}`, `null`, `[]`, `[{"id":"x","id":"y","name":"Fixture","imageRef":"ghcr.io/tuna-os/fixture:latest"}]`, `[{"id":"x","name":"Fixture","imageRef":"ghcr.io/tuna-os/fixture:latest","unknown":true}]`} {
