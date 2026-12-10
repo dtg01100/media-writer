@@ -26,12 +26,15 @@ REQUIRED = {
 # linux-room-made and linux-room-returned: the "Replace Windows" stage 1
 # proof (media-writer#35, run-e2e.sh --replace-windows); linux-graduated,
 # linux-graduated-windows-return, linux-native-boot, linux-room-kept and
-# linux-uninstall-kept: its
-# stage 3 proof on the same run (lib/linux-graduation.sh).
+# linux-uninstall-kept: its stage 3 proof on the same run
+# (lib/linux-graduation.sh); windows-removed, windows-removed-boot,
+# windows-removed-files and windows-removed-space: the stage 4 proof
+# (lib/remove-windows.sh, run-e2e.sh --remove-windows).
 OPTIONAL = {'gui-install', 'native-shell', 'native-shell-unelevated', 'native-engine-elevated',
             'user-data-second-boot', 'linux-room-made', 'linux-room-returned',
             'linux-graduated', 'linux-graduated-windows-return', 'linux-native-boot', 'linux-room-kept',
-            'linux-uninstall-kept'}
+            'linux-uninstall-kept',
+            'windows-removed', 'windows-removed-boot', 'windows-removed-files', 'windows-removed-space'}
 DOMAINS = {'runner', 'infrastructure', 'product'}
 
 

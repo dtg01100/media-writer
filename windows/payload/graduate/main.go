@@ -209,6 +209,15 @@ func (l *logger) write1(msg string) {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "remove-windows":
+			os.Exit(removeWindowsMain(os.Args[2:]))
+		case "var-move":
+			varMoveMain()
+			return
+		}
+	}
 	cmdline, err := os.ReadFile(envOr("WOOTC_GRADUATE_CMDLINE", "/proc/cmdline"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "wootc-graduate:", err)

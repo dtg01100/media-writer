@@ -153,6 +153,22 @@ OPTIONS=$(printf '%s' "$OPTIONS" | tr ' ' '\n' | grep -v '\$' | grep -vE '^(quie
 #     the Phase 2 entry exactly as it is on the menu.
 HOST_DIR="${WOOTC_HOST_DIR:-/run/initramfs/wootc-host}"
 GRAD_RECORD="$HOST_DIR/wootc/install/linux-graduation.json"
+# Stage 4 ("Remove Windows", wootc-graduate remove-windows) keeps a copy of
+# the record on the Linux root, because the Windows volume goes away, and
+# its own stage in remove-windows.json.
+RW_DIR="${WOOTC_RW_DIR:-/var/lib/wootc}"
+[[ -f "$GRAD_RECORD" ]] || GRAD_RECORD="$RW_DIR/linux-graduation.json"
+RW_STAGE=$(python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1])).get("stage",""))
+except Exception: print("")' "$RW_DIR/remove-windows.json" 2>/dev/null || true)
+# RW_DETACHED: the native entry no longer mounts Windows (wootc.host_uuid=
+# dropped). RW_GONE: Windows and root.disk are deleted; the menu has only
+# the native entry.
+RW_DETACHED=0 RW_GONE=0
+case "$RW_STAGE" in
+    detach-armed|detached) RW_DETACHED=1 ;;
+    windows-deleted|var-armed|var-moved|root-grown|done) RW_DETACHED=1 RW_GONE=1 ;;
+esac
 GRADUATED=0
 NATIVE_BOOT=0
 GRAD_SOURCE_ROOT=""
@@ -193,7 +209,10 @@ fi
 # native options from Phase 2 ones.
 native_options() {
     local from_boot="${4:--}" to_boot="${5:--}"
-    printf '%s' "$1" | tr ' ' '\n' | { grep -vE '^(loop=|wootc\.graduate=)' || true; } |
+    local drop='^(loop=|wootc\.graduate=|wootc\.varmove='
+    [[ "$RW_DETACHED" -eq 0 ]] || drop+='|wootc\.host_uuid='
+    drop+=')'
+    printf '%s' "$1" | tr ' ' '\n' | { grep -vE "$drop" || true; } |
         sed "s/^root=UUID=$2\$/root=UUID=$3/I" |
         if [[ "$from_boot" != - && "$to_boot" != - ]]; then sed "s/^boot=UUID=$from_boot\$/boot=UUID=$to_boot/I"; else cat; fi |
         tr '\n' ' ' | sed 's/  */ /g;s/ $//'
@@ -218,10 +237,18 @@ done
 # EFI/wootc/grubenv). GRUB clears it before the kernel starts, so a power loss
 # during the copy cannot repeat the move, and it boots the Phase 2 entry (the
 # first one) with wootc.graduate= appended.
+# The second one-time variable, wootc_varmove, is the /var move of stage 4
+# ("Remove Windows"); it goes to the native entry as wootc.varmove=.
 # shellcheck disable=SC2016  # GRUB expands these, not the shell
 GRAD_HOOK='set wootc_graduate_args=""
+set wootc_native_args=""
 if [ -f /EFI/wootc/grubenv ]; then
-    load_env -f /EFI/wootc/grubenv wootc_graduate
+    load_env -f /EFI/wootc/grubenv wootc_graduate wootc_varmove
+fi
+if [ -n "${wootc_varmove}" ]; then
+    set wootc_native_args="wootc.varmove=${wootc_varmove}"
+    set wootc_varmove=""
+    save_env -f /EFI/wootc/grubenv wootc_varmove
 fi
 if [ -n "${wootc_graduate}" ]; then
     set wootc_graduate_args="wootc.graduate=${wootc_graduate}"
@@ -240,7 +267,10 @@ NATIVE_ENTRY=""
 DEFAULT_ENTRY=0
 if [[ "$GRADUATED" -eq 1 ]]; then
     DEFAULT_ENTRY=wootc-native
-    if [[ "$NATIVE_BOOT" -eq 1 ]]; then
+    if [[ "$RW_GONE" -eq 1 ]]; then
+        # Windows and root.disk are gone: no way back to keep.
+        NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT")
+    elif [[ "$NATIVE_BOOT" -eq 1 ]]; then
         # Keep the way back exactly as it is: its ostree= path is in root.disk.
         kept=""
         [[ -z "$CURRENT_CFG" ]] || kept=$(menu_block "$CURRENT_CFG" '/EFI/wootc/phase2-vmlinuz')
@@ -255,11 +285,11 @@ if [[ "$GRADUATED" -eq 1 ]]; then
         [[ -z "$CURRENT_CFG" ]] || kept=$(menu_block "$CURRENT_CFG" '--id wootc-native')
         NATIVE_OPTIONS=$(native_options "$OPTIONS" "$GRAD_SOURCE_ROOT" "$GRAD_NATIVE_ROOT" "$GRAD_SOURCE_BOOT" "$GRAD_NATIVE_BOOT")
     fi
-    if [[ -n "${kept:-}" && "$NATIVE_BOOT" -eq 0 ]]; then
+    if [[ -n "${kept:-}" && "$NATIVE_BOOT" -eq 0 && "$RW_DETACHED" -eq 0 ]]; then
         NATIVE_ENTRY="$kept"
     else
         NATIVE_ENTRY="menuentry \"wootc Linux\" --id wootc-native {
-    linux /EFI/wootc/native-vmlinuz $NATIVE_OPTIONS console=tty1
+    linux /EFI/wootc/native-vmlinuz $NATIVE_OPTIONS console=tty1 \${wootc_native_args}
     initrd /EFI/wootc/native-initramfs.img
 }"
     fi
@@ -269,6 +299,15 @@ fi
 # assuming a vendor name (fedora today, target-signed vendors tomorrow).
 # The Phase 2 entry stays the first one: wootc-esp-control reads the first
 # kernel path as the one this boot came from.
+if [[ "$RW_GONE" -eq 1 ]]; then
+    WANT_CFG="# wootc - boot the installed system (auto-synced)
+set default=wootc-native
+set timeout=3
+$GRAD_HOOK
+
+$NATIVE_ENTRY
+"
+else
 WANT_CFG="# wootc Phase 2 - boot installed system from root disk (auto-synced)
 set default=$DEFAULT_ENTRY
 set timeout=3
@@ -285,6 +324,7 @@ menuentry \"Windows\" {
     chainloader /EFI/Microsoft/Boot/bootmgfw.efi
 }
 "
+fi
 changed=0
 report() {
     if [[ "$changed" -eq 1 ]]; then
@@ -334,7 +374,11 @@ clear_graduate_env() {
     local env="$WOOTC_DIR/grubenv"
     [[ -f "$env" && ! -L "$env" ]] || return 0
     grep -q '^wootc_graduate=.' "$env" || return 0
-    local block=$'# GRUB Environment Block\nwootc_graduate=\n'
+    # Keep any other variable (the stage 4 /var move).
+    local block=$'# GRUB Environment Block\nwootc_graduate=\n' line
+    while IFS= read -r line; do
+        case "$line" in wootc_varmove=?*) block+="$line"$'\n' ;; esac
+    done < "$env"
     while (( ${#block} < 1024 )); do block+='#'; done
     printf '%s' "$block" > "$env.new" && mv -f "$env.new" "$env" &&
         log "cleared the one-time move request in EFI/wootc/grubenv"

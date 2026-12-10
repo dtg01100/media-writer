@@ -2913,6 +2913,18 @@ QGAEOF
         err "  [FAIL] target image lacks Python 3 and the stdlib needed for first-boot evidence: $(tail -c 400 "$PROBE_ERR" 2>/dev/null | tr '\n' ' ')"
         exit 1
     fi
+    # Stage 4 of "Replace Windows" (#35): the engine (the static
+    # wootc-graduate) and the unit that counts native boots and continues a
+    # confirmed removal. Optional: an older deployer image has neither.
+    if [[ -x /usr/lib/wootc/99wootc-boot/wootc-graduate ]]; then
+        install -D -m755 /usr/lib/wootc/99wootc-boot/wootc-graduate \
+            "$DEPLOY_ROOT/var/usrlocal/bin/wootc-graduate"
+        install -D -m644 /usr/lib/wootc/migration/wootc-remove-windows.service \
+            "$DEPLOY_ROOT/etc/systemd/system/wootc-remove-windows.service"
+        mkdir -p "$DEPLOY_ROOT/etc/systemd/system/multi-user.target.wants"
+        ln -sf ../wootc-remove-windows.service \
+            "$DEPLOY_ROOT/etc/systemd/system/multi-user.target.wants/wootc-remove-windows.service"
+    fi
     install -m755 /usr/lib/wootc/migration/wootc-firstboot-evidence \
         "$DEPLOY_ROOT/var/usrlocal/bin/wootc-firstboot-evidence"
     install -m644 /usr/lib/wootc/migration/wootc-firstboot-evidence.service \

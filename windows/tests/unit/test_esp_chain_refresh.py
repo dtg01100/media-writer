@@ -184,4 +184,42 @@ else:
         self.assertTrue(data.startswith(b'# GRUB Environment Block\nwootc_graduate=\n#'))
         self.assertEqual(data.rstrip(b'#'),b'# GRUB Environment Block\nwootc_graduate=\n')
 
+    # Stage 4 ("Remove Windows"): the stage record on the Linux root drives
+    # the native entry and the menu.
+    def remove_windows_stage(self,stage):
+        rw=self.root/'rw';rw.mkdir(exist_ok=True)
+        (rw/'remove-windows.json').write_text(json.dumps({'schemaVersion':1,'stage':stage}))
+        self.env['WOOTC_RW_DIR']=str(rw)
+    def native_boot(self):
+        self.graduate()
+        self.assertEqual(self.run_sync().returncode,0)
+        self.cmd.write_text('root=UUID='+self.NATIVE+' wootc.host_uuid=0123456789ABCDEF\n')
+        (self.boot/'loader/entries/test.conf').write_text('linux /vmlinuz-new\ninitrd /initrd-new\noptions root=UUID='+self.NATIVE+' rw wootc.host_uuid=0123456789ABCDEF ostree=/ostree/boot.0/y\n')
+    def test_detached_native_entry_no_longer_mounts_windows(self):
+        self.native_boot();self.remove_windows_stage('detach-armed')
+        result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
+        config=(self.esp/'EFI/fedora/grub.cfg').read_text()
+        native=[e for e in self.entries(config) if '--id wootc-native' in e][0]
+        self.assertNotIn('wootc.host_uuid=',native);self.assertIn('root=UUID='+self.NATIVE,native)
+        self.assertIn('${wootc_native_args}',native)
+        self.assertIn('/EFI/wootc/phase2-vmlinuz',config);self.assertIn('menuentry "Windows"',config)
+    def test_after_windows_is_deleted_the_menu_has_only_linux(self):
+        self.native_boot();self.remove_windows_stage('done')
+        (self.root/'host/wootc/install/linux-graduation.json').rename(self.root/'rw/linux-graduation.json')
+        result=self.run_sync();self.assertEqual(result.returncode,0,result.stderr)
+        config=(self.esp/'EFI/fedora/grub.cfg').read_text()
+        entries=self.entries(config)
+        self.assertEqual(len(entries),1,config);self.assertIn('/EFI/wootc/native-vmlinuz',entries[0])
+        self.assertNotIn('Windows',config);self.assertNotIn('phase2-vmlinuz',config)
+        self.assertIn('set default=wootc-native\n',config)
+        self.assertIn('load_env -f /EFI/wootc/grubenv wootc_graduate wootc_varmove',config)
+    def test_clearing_a_stuck_graduation_keeps_the_var_move(self):
+        env=self.esp/'EFI/wootc/grubenv'
+        body=b'# GRUB Environment Block\nwootc_graduate=a,b\nwootc_varmove=cccccccc-0000-0000-0000-000000000007\n'
+        env.write_bytes(body+b'#'*(1024-len(body)))
+        self.assertEqual(self.run_sync().returncode,0)
+        data=env.read_bytes()
+        self.assertEqual(len(data),1024);self.assertIn(b'\nwootc_varmove=cccccccc-0000-0000-0000-000000000007\n',data)
+        self.assertIn(b'\nwootc_graduate=\n',data)
+
 if __name__=='__main__':unittest.main()

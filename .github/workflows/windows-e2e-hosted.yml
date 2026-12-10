@@ -77,6 +77,7 @@ on:
       # Windows install on a larger sparse disk: a restored base image keeps
       # its 80G C:, which cannot hold the room beside root.disk.
       replace_windows: { type: boolean, default: false }
+      remove_windows: { type: boolean, default: false }
       # Fault-injection axis (#288): injects simulated failure or cancellation
       # at an install boundary: "root-disk", "image-pull", "efi-staging", "bcd-arming", "pre-reboot", "deploy-failure".
       fault_inject: { type: string, default: '' }
@@ -641,6 +642,7 @@ jobs:
           [ "${{ inputs.gui_install }}" = "true" ] && FLAGS+=(--gui-install)
           [ "${{ inputs.uninstall_check }}" = "true" ] && FLAGS+=(--uninstall-check)
           [ "${{ inputs.replace_windows }}" = "true" ] && FLAGS+=(--replace-windows)
+          [ "${{ inputs.remove_windows }}" = "true" ] && FLAGS+=(--remove-windows)
           [ -n "$WOOTC_FAULT_INJECT" ] && FLAGS+=("--fault-inject=$WOOTC_FAULT_INJECT")
           # tee the run's own log. GitHub withholds workflow logs until the
           # ENTIRE matrix finishes, so without this a failing cell cannot be

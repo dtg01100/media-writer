@@ -142,6 +142,46 @@ block_device() {
     grep -q 'inst /usr/lib/wootc/99wootc-boot/wootc-graduate.service$' "$REPO_ROOT/payload/deployer/module-setup.sh"
 }
 
+# Stage 4 ("Remove Windows", #35): the /var move runs in the native
+# initramfs from the same binary, and the installed system carries the
+# engine and the unit that counts boots and continues a confirmed removal.
+@test "the /var move runs after the root device and before root is checked or mounted" {
+    U="$D/wootc-varmove.service"
+    unit_value "$U" After | grep -qw initrd-root-device.target
+    for before in sysroot.mount systemd-fsck-root.service initrd-root-fs.target; do
+        unit_value "$U" Before | grep -qw "$before"
+    done
+    [ "$(unit_value "$U" ExecStart)" = "/usr/lib/wootc/wootc-graduate var-move" ]
+    [ "$(unit_value "$U" ConditionKernelCommandLine)" = wootc.varmove ]
+    run grep -E '^(Requires|BindsTo|OnFailure)=' "$U"
+    [ "$status" -ne 0 ]
+}
+
+@test "behavioral: the overlay wires the /var move beside the graduation" {
+    src="$T/src"
+    mkdir -p "$src" "$T/ovl"
+    for f in wootc-attach.service wootc-attach-loop.sh wootc-stage-shutdown.sh wootc-umount-host.sh wootc-graduate.service wootc-varmove.service; do
+        cp "$D/$f" "$src/"
+    done
+    printf '#!/bin/sh\n' > "$src/wootc-graduate"; chmod +x "$src/wootc-graduate"
+    sed "s|/usr/lib/wootc/99wootc-boot|$src|g" "$REPO_ROOT/payload/deployer/phase2-overlay.sh" > "$T/overlay.sh"
+    run bash -c "log() { :; }; err() { :; }; dso_closure() { return 1; }; source '$T/overlay.sh'; stage_wootc_overlay '$T/ovl'"
+    [ "$status" -eq 0 ]
+    cmp "$D/wootc-varmove.service" "$T/ovl/usr/lib/systemd/system/wootc-varmove.service"
+    [ "$(readlink "$T/ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-varmove.service")" = ../wootc-varmove.service ]
+}
+
+@test "the installed system gets the stage 4 engine and its unit" {
+    grep -q 'install -D -m755 /usr/lib/wootc/99wootc-boot/wootc-graduate' "$REPO_ROOT/payload/deployer/deploy.sh"
+    grep -q 'multi-user.target.wants/wootc-remove-windows.service' "$REPO_ROOT/payload/deployer/deploy.sh"
+    grep -q 'inst /usr/lib/wootc/migration/wootc-remove-windows.service$' "$REPO_ROOT/payload/deployer/module-setup.sh"
+    U="$REPO_ROOT/payload/migration/wootc-remove-windows.service"
+    [ "$(unit_value "$U" ExecStart)" = "/var/usrlocal/bin/wootc-graduate remove-windows boot" ]
+    # Without Windows the kernel refresh still runs.
+    run grep -E '^Requires=.*wootc-host-bind' "$REPO_ROOT/payload/migration/wootc-esp-sync.service"
+    [ "$status" -ne 0 ]
+}
+
 @test "behavioral: the overlay carries a runnable e2fsprogs closure for an ext4 /boot" {
     # Runs 47502546559 and 47516625850 (yellowfin): ext4 /boot, an initrd
     # without tune2fs. bash stands in for both tools: it is a real dynamic

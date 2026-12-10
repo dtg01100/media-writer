@@ -1,0 +1,19 @@
+[Unit]
+Description=wootc: count native boots and continue "Remove Windows"
+Documentation=https://github.com/tuna-os/media-writer/issues/35
+# Stage 4 of "Replace Windows" (payload/graduate/removewin.go). Each boot
+# that reaches here from the native partitions counts toward the offer (3
+# boots and 24 hours). After the person confirmed, it continues the removal
+# and restarts when the next step needs it.
+After=local-fs.target wootc-esp-sync.service
+ConditionPathExists=/var/usrlocal/bin/wootc-graduate
+
+[Service]
+Type=oneshot
+Environment=PATH=/var/usrlocal/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/var/usrlocal/bin/wootc-graduate remove-windows boot
+# A restart is how this unit continues; exit 10 says one was requested.
+SuccessExitStatus=10
+
+[Install]
+WantedBy=multi-user.target

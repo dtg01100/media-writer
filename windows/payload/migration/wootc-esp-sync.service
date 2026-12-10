@@ -6,7 +6,9 @@ After=local-fs.target systemd-udev-settle.service wootc-host-bind.service
 # sysroot lock that `bootc status` (the controller's measurement) waits on
 # (E2E 39874539856). Ordering only: a no-op where the unit does not exist.
 After=bootc-unified-storage.service
-Requires=wootc-host-bind.service
+# Wants, not Requires: after "Remove Windows" (stage 4) there is no Windows
+# volume, and the native kernel must still be kept current.
+Wants=wootc-host-bind.service
 ConditionPathExists=/etc/wootc/host-esp.conf
 
 [Service]

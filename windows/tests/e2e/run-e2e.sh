@@ -111,6 +111,8 @@ OFFLINE=false
 # "Replace Windows" stage 1 proof (media-writer#35): see linux_room_made_check.
 REPLACE_WINDOWS=false
 [ "${WOOTC_E2E_REPLACE_WINDOWS:-0}" = 1 ] && REPLACE_WINDOWS=true
+# "Remove Windows" stage 4 (media-writer#35): see lib/remove-windows.sh.
+REMOVE_WINDOWS=false
 for arg in "$@"; do
     case "$arg" in
         --skip-build)   SKIP_BUILD=true ;;
@@ -120,6 +122,7 @@ for arg in "$@"; do
         --gui-install)  GUI_INSTALL=true ;;  # arm via the REAL native shell
         --uninstall-check) WOOTC_E2E_UNINSTALL=1 ;;  # after Windows returns: prove leaving works
         --replace-windows) REPLACE_WINDOWS=true ;;  # #35 stage 1: make room after C:, then give it back
+        --remove-windows) REMOVE_WINDOWS=true ;;  # #35 stage 4: after stage 3, delete Windows; the run ends in Linux
         --fault-inject=*) FAULT_INJECT="${arg#--fault-inject=}" ; RECOVERY_CHECK=true ;;
         --recovery-check) RECOVERY_CHECK=true ;;
         --offline)      OFFLINE=true ;;  # guest has no NIC; deploy from a pre-staged bundle (#217)
@@ -149,6 +152,17 @@ IMAGE_REF="${IMAGE_REF:-ghcr.io/tuna-os/yellowfin:gnome}"
 #     100 GiB for the 30 GB directive disk, and a restored 80G base image
 #     keeps its small C: even when the disk grows;
 #   - the uninstall stage, which gives the space back (-remove-partition).
+if [ "$REMOVE_WINDOWS" = true ] && [ "$REPLACE_WINDOWS" != true ]; then
+    echo "[FAIL] --remove-windows needs --replace-windows: stage 4 removes the Windows of stage 3" >&2
+    exit 2
+fi
+# The BitLocker fixture adds a second NTFS data partition (setup-wootc.ps1,
+# "wootc-data"); stage 4 refuses a disk with more than one Windows data
+# partition, so that cell can never pass.
+if [ "$REMOVE_WINDOWS" = true ] && [ "${WOOTC_E2E_BITLOCKER:-off}" = on ]; then
+    echo "[FAIL] --remove-windows cannot combine with WOOTC_E2E_BITLOCKER=on: its wootc-data partition is a second Windows data partition, which stage 4 refuses" >&2
+    exit 2
+fi
 if [ "$REPLACE_WINDOWS" = true ]; then
     if [ "$GUI_INSTALL" != true ]; then
         echo "[FAIL] --replace-windows needs --gui-install: only the engine makes the room" >&2
@@ -159,6 +173,8 @@ if [ "$REPLACE_WINDOWS" = true ]; then
         exit 2
     fi
     export WOOTC_E2E_REPLACE_WINDOWS=1 WOOTC_E2E_UNINSTALL=1
+    # After stage 4 there is no Windows to uninstall from.
+    if [ "$REMOVE_WINDOWS" = true ]; then export WOOTC_E2E_UNINSTALL=0; fi
     # The migration suite stays advisory here: see migration_record.
     export WOOTC_E2E_MIGRATION_ADVISORY=1
     export WOOTC_E2E_DISK_SIZE="${WOOTC_E2E_DISK_SIZE:-160G}"
@@ -265,8 +281,14 @@ if [ "$GUI_INSTALL" = true ] && [ "$RECOVERY_CHECK" = false ] && [ "$RESULT_SCEN
     # Stage 3 rides on the same run: the move into the partitions, the way
     # back, the native boot and the refused give-back (linux-graduation.sh).
     if [ "$REPLACE_WINDOWS" = true ]; then
-        RESULT_REQUIRED="$RESULT_REQUIRED,linux-room-made,linux-room-returned"
+        RESULT_REQUIRED="$RESULT_REQUIRED,linux-room-made"
         RESULT_REQUIRED="$RESULT_REQUIRED,linux-graduated,linux-graduated-windows-return,linux-native-boot,linux-room-kept,linux-uninstall-kept"
+        # Stage 4 ends in Linux: no give-back, but the removal's own proof.
+        if [ "$REMOVE_WINDOWS" = true ]; then
+            RESULT_REQUIRED="$RESULT_REQUIRED,windows-removed,windows-removed-boot,windows-removed-files,windows-removed-space"
+        else
+            RESULT_REQUIRED="$RESULT_REQUIRED,linux-room-returned"
+        fi
     fi
 fi
 # The BitLocker cell boots Phase 2 twice: the bridge unlocks C: on every boot,
@@ -696,6 +718,8 @@ source "$SCRIPT_DIR/lib/mok.sh"
 source "$SCRIPT_DIR/lib/phase2-second-boot.sh"
 # shellcheck source=tests/e2e/lib/linux-graduation.sh
 source "$SCRIPT_DIR/lib/linux-graduation.sh"
+# shellcheck source=tests/e2e/lib/remove-windows.sh
+source "$SCRIPT_DIR/lib/remove-windows.sh"
 # shellcheck source=tests/e2e/lib/phase2-units.sh
 source "$SCRIPT_DIR/lib/phase2-units.sh"
 
@@ -5409,6 +5433,11 @@ else
         if _grad_root=$(guest_wootc_root); then
             linux_graduation_check "$PHASE2_GUID" "$_grad_root" phase2_monitor_reset \
                 || { capture_vm_diagnostics; exit 1; }
+            # Stage 4: from here the run ends in Linux.
+            if [ "$REMOVE_WINDOWS" = true ]; then
+                remove_windows_check "$PHASE2_GUID" "$_grad_root" phase2_monitor_reset \
+                    || { capture_vm_diagnostics; exit 1; }
+            fi
         else
             infra_fail "Replace Windows: cannot find the unique storage volume holding \\wootc"
         fi

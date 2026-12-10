@@ -53,6 +53,13 @@ stage_wootc_overlay() {
             "$ovl/usr/lib/systemd/system/wootc-graduate.service"
         ln -sf ../wootc-graduate.service \
             "$ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-graduate.service"
+        # Stage 4 moves /var with the same binary (wootc.varmove=).
+        if [[ -f /usr/lib/wootc/99wootc-boot/wootc-varmove.service ]]; then
+            install -D -m0644 /usr/lib/wootc/99wootc-boot/wootc-varmove.service \
+                "$ovl/usr/lib/systemd/system/wootc-varmove.service"
+            ln -sf ../wootc-varmove.service \
+                "$ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-varmove.service"
+        fi
         stage_graduate_tools "$ovl"
     else
         log "  [WARN] early-cpio: no wootc-graduate in the deployer; this Phase 2 cannot move to its own partitions"

@@ -1,0 +1,20 @@
+[Unit]
+Description=wootc: move /var to its own partition after Windows is removed
+Documentation=https://github.com/tuna-os/media-writer/issues/35
+DefaultDependencies=no
+# Stage 4 of "Replace Windows" (payload/graduate/varmove.go). The root
+# device is there, and nothing has mounted it yet, so a copy of /var is
+# consistent. Only a boot armed with wootc.varmove= runs it. It never fails
+# the boot: on a refusal the old /var stays in use.
+After=initrd-root-device.target systemd-udevd.service
+Before=sysroot.mount systemd-fsck-root.service initrd-root-fs.target
+ConditionKernelCommandLine=wootc.varmove
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/wootc/wootc-graduate var-move
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=initrd-root-device.target

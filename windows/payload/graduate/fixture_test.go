@@ -159,6 +159,7 @@ func (f *fakeTools) SetUUID(fsType, dev, uuid string) error {
 func (f *fakeTools) Mount(dev, fsType, dir string) error {
 	f.calls = append(f.calls, "mount "+filepath.Base(dev))
 	os.RemoveAll(dir)
+	os.MkdirAll(dir, 0o755)
 	for rel, body := range f.trees[dev] {
 		p := filepath.Join(dir, rel)
 		os.MkdirAll(filepath.Dir(p), 0o755)

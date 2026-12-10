@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -39,6 +40,75 @@ func openExclusive(path string, flag int) (*os.File, error) {
 func mountFS(dev, fsType, dir string) error { return syscall.Mount(dev, dir, fsType, 0, "") }
 
 func unmountFS(dir string) error { return syscall.Unmount(dir, 0) }
+
+// linkXattrs copies extended attributes without following symbolic links
+// (llistxattr, lgetxattr, lsetxattr), so SELinux labels of links survive.
+type linkXattrs struct{}
+
+func xattrCall(trap uintptr, path, name string, buf []byte, flags uintptr) (int, error) {
+	p, err := syscall.BytePtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	var np *byte
+	if name != "" {
+		if np, err = syscall.BytePtrFromString(name); err != nil {
+			return 0, err
+		}
+	}
+	var bp unsafe.Pointer
+	if len(buf) > 0 {
+		bp = unsafe.Pointer(&buf[0])
+	}
+	var r uintptr
+	var errno syscall.Errno
+	if trap == syscall.SYS_LLISTXATTR {
+		r, _, errno = syscall.Syscall(trap, uintptr(unsafe.Pointer(p)), uintptr(bp), uintptr(len(buf)))
+	} else {
+		r, _, errno = syscall.Syscall6(trap, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(np)), uintptr(bp), uintptr(len(buf)), flags, 0)
+	}
+	if errno != 0 {
+		return 0, errno
+	}
+	return int(r), nil
+}
+
+func (linkXattrs) List(path string) ([]string, error) {
+	n, err := xattrCall(syscall.SYS_LLISTXATTR, path, "", nil, 0)
+	if err != nil || n == 0 {
+		return nil, err
+	}
+	buf := make([]byte, n)
+	if n, err = xattrCall(syscall.SYS_LLISTXATTR, path, "", buf, 0); err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, s := range strings.Split(string(buf[:n]), "\x00") {
+		if s != "" {
+			names = append(names, s)
+		}
+	}
+	return names, nil
+}
+
+func (linkXattrs) Get(path, name string) ([]byte, error) {
+	n, err := xattrCall(syscall.SYS_LGETXATTR, path, name, nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	buf := make([]byte, n)
+	if n > 0 {
+		if n, err = xattrCall(syscall.SYS_LGETXATTR, path, name, buf, 0); err != nil {
+			return nil, err
+		}
+	}
+	return buf[:n], nil
+}
+
+func (linkXattrs) Set(path, name string, value []byte) error {
+	_, err := xattrCall(syscall.SYS_LSETXATTR, path, name, value, 0)
+	return err
+}
 
 type sysXattrs struct{}
 

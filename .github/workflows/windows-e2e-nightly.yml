@@ -26,6 +26,7 @@ on:
       phase3: { description: 'Run rung-3 graduate (full 1→2→3 onto a blank 2nd disk)', type: boolean, default: false }
       bootloader: { description: 'Force Phase-2 bootloader: grub2 (ostree) | systemd (composefs) | blank=auto', type: string, default: '' }
       replace_windows: { description: '"Replace Windows" stages 1 and 3 (#35): needs gui_install; room made, Linux moved into it and booted natively, uninstall refuses, then the space is given back', type: boolean, default: false }
+      remove_windows: { description: '"Remove Windows" stage 4 (#35): needs replace_windows; after stage 3, Windows is deleted and its space goes to Linux; the run ends in Linux', type: boolean, default: false }
       flake_retry: { description: 'Internal: set by the auto-retry job on its single re-dispatch of a flake-classified failure. Leave empty when dispatching by hand.', type: string, default: '' }
 
 permissions:
@@ -64,6 +65,7 @@ jobs:
       phase3: ${{ github.event.inputs.phase3 == 'true' }}
       bootloader: ${{ github.event.inputs.bootloader || '' }}
       replace_windows: ${{ github.event.inputs.replace_windows == 'true' }}
+      remove_windows: ${{ github.event.inputs.remove_windows == 'true' }}
 
   # ── flake auto-retry ──────────────────────────────────────────────────────
   # Mirrors windows-e2e-gui.yml: when the harness classifies a failure as an
@@ -91,6 +93,7 @@ jobs:
       PHASE3: ${{ inputs.phase3 && 'true' || 'false' }}
       BOOTLOADER: ${{ inputs.bootloader || '' }}
       REPLACE_WINDOWS: ${{ inputs.replace_windows && 'true' || 'false' }}
+      REMOVE_WINDOWS: ${{ inputs.remove_windows && 'true' || 'false' }}
       VERDICT: ${{ needs.e2e.outputs.flake_verdict }}
     steps:
       - run: |
@@ -99,4 +102,4 @@ jobs:
             -f image="$IMAGE" -f win_version="$WIN_VERSION" -f gui_documents="$GUI_DOCUMENTS" \
             -f bitlocker="$BITLOCKER" -f use_base_image="$USE_BASE_IMAGE" -f gui_install="$GUI_INSTALL" \
             -f gui_frontend="$GUI_FRONTEND" -f phase3="$PHASE3" -f bootloader="$BOOTLOADER" \
-            -f replace_windows="$REPLACE_WINDOWS" -f flake_retry=1
+            -f replace_windows="$REPLACE_WINDOWS" -f remove_windows="$REMOVE_WINDOWS" -f flake_retry=1

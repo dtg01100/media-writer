@@ -152,6 +152,8 @@ install() {
     # 99wootc-boot. The Containerfile builds the binary into this tree.
     inst /usr/lib/wootc/99wootc-boot/wootc-graduate
     inst /usr/lib/wootc/99wootc-boot/wootc-graduate.service
+    inst /usr/lib/wootc/99wootc-boot/wootc-varmove.service
+    inst /usr/lib/wootc/migration/wootc-remove-windows.service
     inst /usr/lib/wootc/99wootc-boot/wootc-umount-host.sh
 
     # User Data Bridge (native passthrough) unit files, injected into the
