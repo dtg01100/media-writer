@@ -86,10 +86,12 @@ var bluefinSigner = Signer{
 }
 
 // dakotaSigner publishes the dakota images. The identity is the release
-// workflow's own: publish.yml on testing (or a merge-queue ref), which is what
-// projectbluefin/dakota checks before it moves stable.
+// workflow's own: publish.yml on testing, which is what projectbluefin/dakota
+// checks before it moves stable. A merge-queue run signs under
+// refs/heads/gh-readonly-queue/..., which the SourceRef pin below already
+// refuses; it is not part of the policy.
 var dakotaSigner = Signer{
-	IdentityRegexp:   regexp.MustCompile(`^https://github\.com/projectbluefin/dakota/\.github/workflows/publish\.yml@refs/heads/(testing|gh-readonly-queue/testing/.+)$`),
+	IdentityRegexp:   regexp.MustCompile(`^https://github\.com/projectbluefin/dakota/\.github/workflows/publish\.yml@refs/heads/testing$`),
 	SourceRepository: "https://github.com/projectbluefin/dakota",
 	SourceRef:        "refs/heads/testing",
 }
