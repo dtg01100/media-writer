@@ -267,6 +267,12 @@ func build(ctx context.Context, em *protocol.Emitter, stderr io.Writer, target, 
 	if native, err = buildreq.Native(pinned); err != nil {
 		return err
 	}
+	if reg.Registry == "" {
+		reg.Registry = buildreq.DirectRegistry
+	}
+	if native, err = verifySource(ctx, registry.New(reg.Registry), native); err != nil {
+		return err
+	}
 	fmt.Fprintf(stderr, "engine %s (tacklebox %s)\nrequest:\n%s\n", enginePath, engineVersion(), native)
 	res, err := engine.Build(ctx, engine.Options{
 		Engine: enginePath, Request: native, Out: out, WorkParent: workdir, Clean: clean,
@@ -281,6 +287,11 @@ func build(ctx context.Context, em *protocol.Emitter, stderr io.Writer, target, 
 	}{"done", res})
 	return nil
 }
+
+// verifySource checks the source image's signature and pins the request to
+// the verified platform manifest digest; tests replace it so they never reach
+// a registry.
+var verifySource = buildreq.VerifySource
 
 // pinOverlay is the live-overlay preflight; tests replace it so they never
 // reach a registry.

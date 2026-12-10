@@ -12,10 +12,12 @@ import "testing"
 // be handed a firmware prompt.
 func TestCatalogMokEnrollment_FollowsTheImagesAkmodsKey(t *testing.T) {
 	needs := map[string]bool{
-		"bluefin":      true,
-		"aurora":       true,
-		"bazzite":      true,
-		"bazzite-deck": true,
+		"bluefin":             true,
+		"aurora":              true,
+		"bazzite":             true,
+		"bazzite-deck":        true,
+		"bazzite-nvidia-open": true,
+		"bazzite-nvidia":      true,
 	}
 	// Every brand build resolves imageNeedsMok against its own catalog; none
 	// of them may disagree with the image about its key.

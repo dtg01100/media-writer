@@ -38,13 +38,13 @@ func preloadAndCheckImageHardware(ctx context.Context, imageRef string, emit fun
 		Step: StepInstallerDownloadingYourLinuxSystem, PhaseID: StepInstallerDownloadingYourLinuxSystem,
 		Message: "Checking the Linux image for this PC's hardware support…", Percent: 4,
 	})
-	return enforceHardwareCompatibility(assessStagedHardware(), StepInstallerDownloadingYourLinuxSystem, 4, emit)
+	return enforceHardwareCompatibility(assessStagedHardware(imageRef), StepInstallerDownloadingYourLinuxSystem, 4, emit)
 }
 
 // assessStagedHardware compares Windows' active PnP devices with the image
 // already downloaded for offline installation. Failure to inventory either
 // side is an explicit warning, never a false compatibility pass or refusal.
-func assessStagedHardware() HardwareReport {
+func assessStagedHardware(imageRef string) HardwareReport {
 	target, err := inspectOCIBundle(filepath.Join(bundleDir(), "oci"))
 	if err != nil {
 		return HardwareReport{Findings: []HardwareFinding{{
@@ -53,7 +53,10 @@ func assessStagedHardware() HardwareReport {
 			Detail:   fmt.Sprintf("%v. Installation may continue, but confirm that the image supports this PC's storage, network and graphics hardware before restarting.", err),
 		}}}
 	}
-	return assessHardware(readHostHardware(), *target)
+	host := readHostHardware()
+	report := assessHardware(host, *target)
+	report.Findings = append(report.Findings, gpuSteeringFindings(host, imageRef)...)
+	return report
 }
 
 func enforceHardwareCompatibility(report HardwareReport, step string, percent float64, emit func(ProgressEvent)) error {

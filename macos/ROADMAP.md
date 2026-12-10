@@ -118,6 +118,9 @@ Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
 - [x] The rehearsal on a disk image. The app runs the real
       `diskutil apfs resizeContainer` with TUNAESP and TUNABOX on an APFS
       image. A shrink refuses a container that is not on the named disk.
+- [ ] The UI. The first screen for each generation is in Drive mode
+      (`BOOTSAHI_MOVE_PROFILE`). The category list, the space slider and
+      the Apple steps with pictures are not done.
 
 Intel Phase 1, agent side: the post-restart installer and the Startup Disk
 step have landed. No run on real hardware proves them yet. This does not

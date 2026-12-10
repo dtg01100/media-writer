@@ -166,6 +166,30 @@ func (c *Client) ManifestBytes(ctx context.Context, repo, ref string) ([]byte, s
 	return body, digest, nil
 }
 
+// Blob fetches a blob by digest and checks the body against it. A response
+// longer than limit is refused before it is buffered.
+func (c *Client) Blob(ctx context.Context, repo, digest string, limit int64) ([]byte, error) {
+	if !strings.HasPrefix(digest, "sha256:") {
+		return nil, fmt.Errorf("blob %s: not a sha256 digest", digest)
+	}
+	resp, err := c.Get(ctx, repo, "blobs/"+digest, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("blob %s is larger than %d bytes", digest, limit)
+	}
+	if got := Digest(b); got != digest {
+		return nil, fmt.Errorf("blob %s: content digest is %s", digest, got)
+	}
+	return b, nil
+}
+
 // Manifest fetches and decodes a manifest; the returned digest is the body's.
 func (c *Client) Manifest(ctx context.Context, repo, ref string) (*Manifest, string, error) {
 	body, digest, err := c.ManifestBytes(ctx, repo, ref)

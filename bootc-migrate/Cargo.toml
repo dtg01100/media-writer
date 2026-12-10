@@ -35,6 +35,9 @@ missing_debug_implementations = "deny"
 [workspace.lints.clippy]
 dbg_macro = "deny"
 todo = "deny"
+# Function-length ratchet (hive#182): threshold in clippy.toml. New oversized
+# functions fail `-D warnings`; existing ones carry an explicit allow.
+too_many_lines = "warn"
 
 # Smaller, faster release binaries for distribution.
 [profile.release]

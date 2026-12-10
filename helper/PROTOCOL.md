@@ -41,6 +41,10 @@ Error kinds with extra fields:
 - `image-mismatch` (no extra fields): the published live overlay does not fit
   any copy of the image that the registry still has. `build` finds this
   before it downloads the image.
+- `verify-mismatch` (no extra fields): the source image has no keyless cosign
+  signature, its certificate is not the signer the helper trusts, or the
+  request names a Project Bluefin image but fetches it from a registry other
+  than ghcr.io. `build` finds this before it downloads the image.
 
 ## Subcommands
 
@@ -86,6 +90,23 @@ Error kinds with extra fields:
      registry no longer has that base, the build stops with
      `image-mismatch`. When no overlay is published, the request does not
      change.
+   - **Signature.** A `ghcr.io/projectbluefin` source image (Bluefin, Dakota,
+     Utah) must carry a keyless cosign signature on its platform manifest.
+     The helper resolves the tag to the platform manifest digest, verifies
+     the legacy cosign signature in the
+     `sha256-<digest>.sig` tag against the signer policy in
+     `helper/internal/buildreq/signers.go` (certificate identity, issuer,
+     source repository and source ref), and pins the request to that digest
+     (`resolvedInputs.platformManifestDigest`) so the engine fetches exactly
+     the bytes that were checked. A missing signature, a signature for
+     another digest, or another signer stops the build with
+     `verify-mismatch`. So does a request that names a `projectbluefin/*`
+     image but sets `registry` to another host: only ghcr.io is accepted
+     (`https://ghcr.io`, `https://ghcr.io:443` and an unset `registry` all
+     mean ghcr.io), because a mirror could drop the `.sig` tag or serve
+     other bytes. Images with no declared policy (`tuna-os/*`, `ublue-os/*`,
+     and other custom images) keep the old behaviour and may come from any
+     registry.
    - **Free space** (`storage` error, see above). The model is
      `helper/internal/engine/space.go` `Requirement`: the ISO is about
      8 × the catalog's `compressedSize`. The work folder needs the ISO size

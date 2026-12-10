@@ -643,6 +643,7 @@ fn dtb_matches_compatible(dtb: &str, compat: &str) -> bool {
 }
 
 /// Compare `host` with the target kernel inventory.
+#[allow(clippy::too_many_lines)]
 pub fn assess(host: &HostHardware, target: &TargetKernel) -> HardwareReport {
     let mut report = HardwareReport {
         target_kernel: Some(target.kver.clone()),
@@ -1258,6 +1259,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn assess_table() {
         struct Case {
             name: &'static str,

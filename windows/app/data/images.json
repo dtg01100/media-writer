@@ -296,6 +296,36 @@
     "status": "experimental"
   },
   {
+    "id": "bazzite-nvidia-open",
+    "name": "Bazzite (NVIDIA Open)",
+    "emoji": "🎮",
+    "base": "Universal Blue (Fedora)",
+    "desktop": "kde",
+    "desktopName": "KDE Plasma",
+    "imageRef": "ghcr.io/ublue-os/bazzite-nvidia-open:stable",
+    "description": "Bazzite for NVIDIA RTX 20-series, GTX 16-series and newer, with the open kernel module driver.",
+    "bootloader": "grub2",
+    "composeFs": false,
+    "family": "fedora",
+    "status": "experimental",
+    "mokEnroll": "universalblue"
+  },
+  {
+    "id": "bazzite-nvidia",
+    "name": "Bazzite (NVIDIA Legacy)",
+    "emoji": "🎮",
+    "base": "Universal Blue (Fedora)",
+    "desktop": "kde",
+    "desktopName": "KDE Plasma",
+    "imageRef": "ghcr.io/ublue-os/bazzite-nvidia:stable",
+    "description": "Bazzite for older NVIDIA cards (Pascal, Maxwell and before), with the proprietary driver.",
+    "bootloader": "grub2",
+    "composeFs": false,
+    "family": "fedora",
+    "status": "experimental",
+    "mokEnroll": "universalblue"
+  },
+  {
     "id": "bazzite-deck",
     "name": "Bazzite Deck",
     "emoji": "🕹️",

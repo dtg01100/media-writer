@@ -1346,6 +1346,7 @@ impl PackageInstallConfig<'_> {
 
 impl InstallConfig<'_> {
     /// Run the shared alongside-install route.
+    #[allow(clippy::too_many_lines)]
     fn run(&self) -> Result<()> {
         validate_target_image(self.target_image)?;
         if self.dry_run {
