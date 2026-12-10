@@ -636,6 +636,17 @@ public class Branding
     public bool HideCustomImage { get; set; }
 
     /// <summary>
+    /// AdmitExperimentalImages lets a brand build offer the images its own
+    /// catalog names even while they are still experimental (bluefin.exe ships
+    /// dakota-nvidia, #182). The entry keeps its status: the card says
+    /// experimental and a channel that admits it elsewhere is unchanged. It is
+    /// read only with a non-empty catalog, so it can never open the shared
+    /// catalog to every unproven image.
+    /// </summary>
+    [JsonPropertyName("admitExperimentalImages")]
+    public bool AdmitExperimentalImages { get; set; }
+
+    /// <summary>
     /// PreloadImage asks the app to download the OCI image on Windows so the
     /// deployer never needs the network (laptops have no Wi-Fi in the
     /// initramfs — docs/branding-and-distribution.md §3).

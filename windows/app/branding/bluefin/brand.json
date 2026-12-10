@@ -13,11 +13,11 @@
   "text": "#e2e8f0",
   "installVerb": "Install",
   "catalog": [
-    "bluefin",
     "dakota-nvidia"
   ],
   "defaultImage": "dakota-nvidia",
   "hideCustomImage": true,
+  "admitExperimentalImages": true,
   "preloadImage": true,
   "publisher": "Universal Blue",
   "fileDescription": "Bluefin Installer"

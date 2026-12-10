@@ -106,6 +106,7 @@ func mergeBranding(base *Branding, over Branding) {
 	set(&base.FontDataURI, over.FontDataURI)
 	set(&base.ThemeCSS, over.ThemeCSS)
 	base.HideCustomImage = base.HideCustomImage || over.HideCustomImage
+	base.AdmitExperimentalImages = base.AdmitExperimentalImages || over.AdmitExperimentalImages
 	base.PreloadImage = base.PreloadImage || over.PreloadImage
 }
 

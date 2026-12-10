@@ -22,7 +22,7 @@ func TestEmbeddedCatalogStatusesAreReviewed(t *testing.T) {
 		"bluefin": "green", "dakota": "experimental", "dakota-nvidia": "experimental",
 		"dakota-gaming": "experimental", "dakota-nvidia-gaming": "experimental",
 		"yellowfin-gnome": "green",
-		"yellowfin-kde": "green", "bonito-gnome": "green", "bonito-kde": "green",
+		"yellowfin-kde":   "green", "bonito-gnome": "green", "bonito-kde": "green",
 		"yellowfin-xfce": "green", "bonito-xfce": "experimental", "bonito-niri": "green",
 		"skipjack-gnome": "green", "albacore-gnome": "green",
 		"marlin-niri": "experimental", "marlin-gnome": "experimental", "aurora": "green",
@@ -109,6 +109,48 @@ func TestPrivateBrandOverridesKeepThePublicImageContract(t *testing.T) {
 	got, err = resolveImageCatalogue(assets, "acme", Branding{}, SupportPolicy{}, nil)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("private brand bypassed channel gate: %+v, %v", got, err)
+	}
+}
+
+// A brand build installs the images its owner chose for it, even before they
+// are proven (bluefin.exe ships dakota-nvidia, #182). The flag stays scoped to
+// the brand's own catalog and leaves the channel's image admission unchanged.
+func TestBrandExperimentalAdmissionStaysInsideItsCatalog(t *testing.T) {
+	assets := fstest.MapFS{"branding/acme/images.json": {Data: []byte(`[
+		{"id":"acme","name":"Acme","imageRef":"registry.example/acme:1","status":"experimental"},
+		{"id":"other","name":"Other","imageRef":"registry.example/other:1","status":"experimental"}]`)}}
+	brand := Branding{Catalog: []string{"acme"}, AdmitExperimentalImages: true}
+	got, err := resolveImageCatalogue(assets, "acme", brand, SupportPolicy{}, nil)
+	if err != nil || len(got) != 1 || got[0].ID != "acme" {
+		t.Fatalf("brand-admitted catalogue = %+v, %v", got, err)
+	}
+	// The flag cannot open the shared catalog when no brand list scopes it.
+	got, err = resolveImageCatalogue(assets, "acme", Branding{AdmitExperimentalImages: true}, SupportPolicy{}, nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("flag without a brand catalog admitted %+v, %v", got, err)
+	}
+	// The scenario gate keeps refusing refs outside the brand list and stays
+	// on the channel's policy: a brand image does not loosen BitLocker or
+	// custom OCI refs.
+	pol := supportPolicyFor("alpha", Branding{Catalog: []string{"acme"}, AdmitExperimentalImages: true, HideCustomImage: true}, false)
+	if pol.Channel != "alpha" || pol.ExperimentalImages || pol.CustomImageAllowed || pol.BitLockerSupported {
+		t.Fatalf("brand admission changed the channel policy: %+v", pol)
+	}
+}
+
+// nativeImageAdmission applies the same brand-only rule as the catalogue.
+func TestNativeImageAdmissionHonorsABrandExperimentalImage(t *testing.T) {
+	image := Image{ID: "acme", Name: "Acme", ImageRef: "registry.example/acme:1", Status: "experimental"}
+	brand := Branding{Catalog: []string{"acme"}, AdmitExperimentalImages: true}
+	if ok, reason := nativeImageAdmission(image, brand, SupportPolicy{Channel: "alpha"}); !ok {
+		t.Fatalf("brand image blocked: %s", reason)
+	}
+	if ok, _ := nativeImageAdmission(image, Branding{AdmitExperimentalImages: true}, SupportPolicy{Channel: "alpha"}); ok {
+		t.Fatal("admission flag without a brand catalog admitted an image")
+	}
+	other := Image{ID: "other", Name: "Other", ImageRef: "registry.example/other:1", Status: "experimental"}
+	if ok, _ := nativeImageAdmission(other, brand, SupportPolicy{Channel: "alpha"}); ok {
+		t.Fatal("brand admission leaked outside the brand catalog")
 	}
 }
 

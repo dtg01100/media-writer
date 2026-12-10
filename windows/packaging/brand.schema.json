@@ -102,6 +102,9 @@
     "preloadImage": {
       "type": "boolean"
     },
+    "admitExperimentalImages": {
+      "type": "boolean"
+    },
     "catalog": {
       "type": "array",
       "items": {

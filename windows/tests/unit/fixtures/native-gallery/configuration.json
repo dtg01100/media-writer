@@ -4,7 +4,7 @@
   "rootBinding": "",
   "rootScope": "none",
   "catalogueSource": "embedded",
-  "catalogueMetadataSha256": "74065781003b35fbd15d79e611b79b15342581152c667befabda70da5d0d38bb",
+  "catalogueMetadataSha256": "cb0722dc07b2c640dd72e92f997275de3bbdefc094b693ac7d2ce38528cb2a22",
   "policySource": "default",
   "policy": {
     "channel": "alpha",
@@ -36,6 +36,7 @@
     "catalog": null,
     "defaultImage": "",
     "hideCustomImage": false,
+    "admitExperimentalImages": false,
     "preloadImage": false,
     "fontFamily": "",
     "logoDataUri": "",
@@ -309,26 +310,6 @@
         "bootloader": "systemd-boot",
         "composeFs": true,
         "family": "debian",
-        "status": "green"
-      },
-      "admitted": true,
-      "admissionBlockedReason": "",
-      "requiresMokEnrollment": false,
-      "contentVerified": false
-    },
-    {
-      "image": {
-        "id": "dakota-nvidia",
-        "name": "Dakota NVIDIA",
-        "emoji": "🐬",
-        "base": "Universal Blue (Fedora, composefs)",
-        "desktop": "gnome",
-        "desktopName": "GNOME",
-        "imageRef": "ghcr.io/projectbluefin/dakota-nvidia:stable",
-        "description": "Bluefin Dakota unified image (works on NVIDIA and non-NVIDIA hardware).",
-        "bootloader": "systemd-boot",
-        "composeFs": true,
-        "family": "fedora",
         "status": "green"
       },
       "admitted": true,

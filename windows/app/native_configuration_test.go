@@ -65,8 +65,9 @@ func TestNativeConfigurationMissingRootDoesNotCreateOrAssessStorage(t *testing.T
 	}
 }
 
-// The default channel offers only green images, so a brand whose whole
-// catalog is experimental has no image to admit and its configuration read
+// The default channel offers only green images, unless a brand explicitly
+// admits an experimental image from its own catalog. A brand whose whole
+// catalog is unadmitted has no image to offer and its configuration read
 // fails. Every embedded brand must keep at least one image offerable there.
 func TestEveryBrandConfigurationOffersAnAdmittedImage(t *testing.T) {
 	t.Setenv("WOOTC_CHANNEL", "")
