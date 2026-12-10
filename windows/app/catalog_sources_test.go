@@ -22,11 +22,12 @@ func TestEmbeddedCatalogStatusesAreReviewed(t *testing.T) {
 		"bluefin": "green", "dakota": "experimental", "dakota-nvidia": "experimental",
 		"dakota-gaming": "experimental", "dakota-nvidia-gaming": "experimental",
 		"yellowfin-gnome": "green",
-		"yellowfin-kde": "green", "bonito-gnome": "green", "bonito-kde": "green",
+		"yellowfin-kde":   "green", "bonito-gnome": "green", "bonito-kde": "green",
 		"yellowfin-xfce": "green", "bonito-xfce": "experimental", "bonito-niri": "green",
 		"skipjack-gnome": "green", "albacore-gnome": "green",
 		"marlin-niri": "experimental", "marlin-gnome": "experimental", "aurora": "green",
-		"bazzite": "green", "bazzite-deck": "experimental", "flounder-gnome": "experimental",
+		"bazzite": "green", "bazzite-deck": "experimental",
+		"bazzite-nvidia-open": "experimental", "bazzite-nvidia": "experimental", "flounder-gnome": "experimental",
 		"grouper-gnome": "green", "flounder-gnome-sid": "green",
 	}
 	if len(embeddedCatalog) != len(wantStatuses) {
