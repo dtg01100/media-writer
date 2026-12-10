@@ -260,6 +260,7 @@ fn check_root_privilege() -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)]
 fn main() {
     let args = Args::parse();
     bootc_migrate_core::migration::kernel_options::set_debug_boot(args.debug_boot);

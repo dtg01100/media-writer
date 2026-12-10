@@ -139,6 +139,7 @@ fn size(bytes: u64) -> String {
 
 /// Assess `facts` for the package → ostree install. `compressed_image_bytes`
 /// is the target image's size in the registry, when known.
+#[allow(clippy::too_many_lines)]
 pub fn assess(facts: &PackageHostFacts, compressed_image_bytes: Option<u64>) -> Vec<Check> {
     use Verdict::*;
     let mut out = Vec::new();

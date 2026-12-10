@@ -474,6 +474,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn classify_covers_every_three_way_shape() {
         struct Case {
             name: &'static str,

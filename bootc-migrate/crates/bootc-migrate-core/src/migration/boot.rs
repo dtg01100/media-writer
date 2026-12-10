@@ -107,6 +107,7 @@ fn bootc_bls_entry_targets_verity(entry_path: &Path, verity: &str) -> Result<boo
 
 // ---- Phase 5 ----
 
+#[allow(clippy::too_many_lines)]
 pub fn phase5_setup_bootloader(
     report: &PreflightReport,
     verity: &VerityDigest,

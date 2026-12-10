@@ -600,6 +600,7 @@ pub struct IdentityMerge {
 /// never cross the boundary.  Numeric collisions are allocated fresh ids and
 /// returned as a cycle-safe ownership remap.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_lines)]
 pub fn merge_identity(
     source_passwd: &str,
     source_group: &str,

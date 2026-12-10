@@ -21,6 +21,7 @@ use crate::motd;
 use anyhow::{Context, Result};
 use std::path::{Component, Path, PathBuf};
 
+#[allow(clippy::too_many_lines)]
 pub fn commit(dry_run: bool) -> Result<()> {
     println!("=== Committing composefs deployment as permanent default ===");
     if dry_run {
@@ -784,6 +785,7 @@ fn mount_sysroot_for_cleanup() -> Result<SysrootCleanupMount> {
 /// Undo a partial or failed migration. Removes all composefs artifacts
 /// (staged deployments, boot artifacts, BLS entries, loopback images,
 /// composefs object store) while leaving the OSTree deployment intact.
+#[allow(clippy::too_many_lines)]
 pub fn undo(dry_run: bool, full: bool) -> Result<()> {
     // Always release the migration lock so a subsequent run doesn't fail
     // with "already running". The lock guard drops automatically at process

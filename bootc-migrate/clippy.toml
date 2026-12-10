@@ -1,0 +1,2 @@
+# Function-length ratchet (hive#182). Existing offenders carry #[allow(clippy::too_many_lines)].
+too-many-lines-threshold = 150

@@ -360,6 +360,7 @@ impl SystemInfo {
     /// Probe the running system: bootc backend, firmware mode, ESP location
     /// and free space, root filesystem, reflink support, bootloader tooling,
     /// and pending OSTree transactions.
+    #[allow(clippy::too_many_lines)]
     pub fn gather() -> Result<Self> {
         // 1. Check bootc status
         let output = Command::new("bootc")
