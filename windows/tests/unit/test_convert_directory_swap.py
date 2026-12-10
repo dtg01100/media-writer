@@ -199,6 +199,20 @@ class ConversionSwap(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertEqual((self.staging / 'work.txt').read_bytes(), b'Windows original\n')
 
+    def test_busy_folder_without_rsync_omits_resume_claim(self):
+        calls = self.busy_umount(fails=99)
+        real = os.path.realpath(self.dst)
+        proc = self.fake_proc({4242: ('rhythmbox', f'{real}/song.flac')})
+        result = self.run_script(path=self.path_without_rsync(),
+                                 extra_env=self.busy_env(proc))
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        self.assertEqual(len(calls.read_text().split()), 3, 'umount was not retried')
+        busy = [l for l in result.stdout.splitlines() if 'BUSY: ' in l]
+        self.assertEqual(len(busy), 1, result.stdout)
+        self.assertIn('rhythmbox', busy[0])
+        self.assertNotIn('continues', busy[0].lower())
+        self.assertFalse(self.marker.exists())
+
     def test_busy_folder_detects_cwd_and_memory_mapped_holders(self):
         self.busy_umount(fails=99)
         real = os.path.realpath(self.dst)
