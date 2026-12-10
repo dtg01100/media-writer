@@ -4,8 +4,24 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+// The alpha channel admits green images only, but a brand may ship an image it
+// admits by name (bluefin.exe ships dakota-nvidia, #182), so the policy line
+// must not claim that every offered image is fully tested.
+func TestAlphaPolicyNamesTheBrandImageItAdmits(t *testing.T) {
+	brand := Branding{Catalog: []string{"dakota-nvidia"}, AdmitExperimentalImages: true}
+	pol := supportPolicyFor("alpha", brand, false)
+	if pol.ExperimentalImages || !strings.Contains(pol.Reason, "image this installer ships") {
+		t.Fatalf("alpha brand policy = %+v", pol)
+	}
+	generic := supportPolicyFor("alpha", Branding{}, false)
+	if strings.Contains(generic.Reason, "image this installer ships") {
+		t.Fatalf("generic alpha policy claims a brand image: %+v", generic)
+	}
+}
 
 func TestInstallPolicyValidatesWithoutAppOrWindows(t *testing.T) {
 	var calls []string

@@ -15,11 +15,9 @@
   "catalog": [
     "dakota-nvidia"
   ],
-  "fallbackCatalog": [
-    "bluefin"
-  ],
   "defaultImage": "dakota-nvidia",
   "hideCustomImage": true,
+  "admitExperimentalImages": true,
   "preloadImage": true,
   "publisher": "Universal Blue",
   "fileDescription": "Bluefin Installer"

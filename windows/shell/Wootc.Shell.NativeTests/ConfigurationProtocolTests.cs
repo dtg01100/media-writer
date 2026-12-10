@@ -62,16 +62,14 @@ public sealed class ConfigurationProtocolTests
     }
 
     [Fact]
-    public void NilCatalogueListsMatchTheGoBrandingContract()
+    public void NilCatalogueMatchesTheGoBrandingContract()
     {
         var node=JsonNode.Parse(JsonSerializer.Serialize(Observed()))!.AsObject();
         node["branding"]!["catalog"]=null;
-        node["branding"]!["fallbackCatalog"]=null;
         using var nil=JsonDocument.Parse(node.ToJsonString());
         var result=NativeConfigurationProtocol.Decode(nil.RootElement,"wootc");
         Assert.Null(result.Branding.Catalog);
-        Assert.Null(result.Branding.FallbackCatalog);
-        node["branding"]!["fallbackCatalog"]="bluefin";
+        node["branding"]!["catalog"]="bluefin";
         using var malformed=JsonDocument.Parse(node.ToJsonString());
         Assert.Throws<InvalidDataException>(()=>NativeConfigurationProtocol.Decode(malformed.RootElement,"wootc"));
     }

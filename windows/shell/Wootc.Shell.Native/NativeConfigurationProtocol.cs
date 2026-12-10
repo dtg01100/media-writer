@@ -47,7 +47,7 @@ internal static class NativeConfigurationProtocol
         {
             if (!seen.Add(field.Name) || !properties.TryGetValue(field.Name,out var property)) throw Refused();
             // The canonical Go branding contract permits a nil catalogue list.
-            if (type == typeof(Branding) && field.Name is "catalog" or "fallbackCatalog" && field.Value.ValueKind == JsonValueKind.Null) continue;
+            if (type == typeof(Branding) && field.Name == "catalog" && field.Value.ValueKind == JsonValueKind.Null) continue;
             Validate(property.PropertyType,field.Value);
         }
         foreach (var field in properties.Keys)

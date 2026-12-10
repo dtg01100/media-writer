@@ -69,6 +69,13 @@ func supportPolicyFor(channel string, brand Branding, driveMode bool) SupportPol
 	if brand.HideCustomImage {
 		pol.CustomImageAllowed = false
 	}
+	// A brand build installs the image its owner chose for it (bluefin.exe
+	// ships dakota-nvidia, d6f14b28). On alpha that image is experimental, so
+	// the channel line must say the brand's own image is still offered; the
+	// channel itself keeps admitting green images only.
+	if !pol.ExperimentalImages && brand.AdmitExperimentalImages && len(brand.Catalog) != 0 {
+		pol.Reason = "Alpha — fully-tested images and unencrypted disks are offered, plus the image this installer ships. More unlock as testing goes green."
+	}
 	// The E2E harness exists precisely to test images BEFORE they are green;
 	// in drive mode the channel gate must not hide them, or a directive for
 	// an experimental image finds no card and the run silently installs the

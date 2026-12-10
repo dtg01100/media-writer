@@ -52,7 +52,7 @@ An invalid catalog causes an error. It does not select another distro.
 | `supportURL` | Help button and Apps support link |
 | `tagline`, `installVerb` | User-facing copy |
 | `accent`, `accentText`, `background`, `card`, `text` | Color tokens; use readable contrast |
-| `catalog`, `fallbackCatalog`, `defaultImage` | Image choice, channel-safe alternate, and default |
+| `catalog`, `defaultImage` | Image choice and default |
 | `hideCustomImage`, `preloadImage` | Restrict image choice; fetch payload before the reboot |
 
 Links must use HTTPS. Fonts and artwork stay inside the binary.

@@ -36,7 +36,7 @@
     "catalog": null,
     "defaultImage": "",
     "hideCustomImage": false,
-    "fallbackCatalog": null,
+    "admitExperimentalImages": false,
     "preloadImage": false,
     "fontFamily": "",
     "logoDataUri": "",

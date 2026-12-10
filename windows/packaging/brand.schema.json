@@ -102,12 +102,8 @@
     "preloadImage": {
       "type": "boolean"
     },
-    "fallbackCatalog": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "uniqueItems": true
+    "admitExperimentalImages": {
+      "type": "boolean"
     },
     "catalog": {
       "type": "array",

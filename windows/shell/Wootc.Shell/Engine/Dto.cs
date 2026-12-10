@@ -636,14 +636,15 @@ public class Branding
     public bool HideCustomImage { get; set; }
 
     /// <summary>
-    /// FallbackCatalog lists images to offer when the channel admits none of
-    /// Catalog (bluefin.exe ships dakota-nvidia, which is experimental on
-    /// alpha, #182). The fallback passes the same channel gate, so it cannot
-    /// offer an image the channel refuses. It is read only with a non-empty
-    /// Catalog, so it can never open the shared catalog.
+    /// AdmitExperimentalImages lets a brand build offer the images its own
+    /// catalog names even while they are still experimental (bluefin.exe ships
+    /// dakota-nvidia, #182). The entry keeps its status: the card says
+    /// experimental and a channel that admits it elsewhere is unchanged. It is
+    /// read only with a non-empty catalog, so it can never open the shared
+    /// catalog to every unproven image.
     /// </summary>
-    [JsonPropertyName("fallbackCatalog")]
-    public List<string> FallbackCatalog { get; set; } = new();
+    [JsonPropertyName("admitExperimentalImages")]
+    public bool AdmitExperimentalImages { get; set; }
 
     /// <summary>
     /// PreloadImage asks the app to download the OCI image on Windows so the
