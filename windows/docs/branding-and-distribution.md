@@ -117,13 +117,12 @@ fields:
   `app/branding/<brand>/images.json` can omit `catalog`. TunaOS does this:
   `catalog_sync.py` generates its list with only the proven images (see
   [architecture-boundary.md](architecture-boundary.md)).
-- `admitExperimentalImages`: offer the experimental images this brand's own
-  `catalog` names, without promoting them. `dakota-nvidia` is still
-  experimental (#182), and the default alpha channel offers only green
-  images, so `bluefin.exe` would otherwise have an empty catalog and refuse
-  to start. The flag needs a non-empty `catalog`; it never opens the shared
-  catalog, and the channel's other gates (BitLocker, custom OCI refs) are
-  unchanged.
+- `admitExperimentalImages`: offer the experimental images that this brand's
+  own `catalog` names. `dakota-nvidia` is still experimental (#182), and the
+  default alpha channel offers green images only. Without this flag,
+  `bluefin.exe` would have an empty catalog and refuse to start. The flag
+  needs a non-empty `catalog`. It never opens the shared catalog. It keeps
+  the other channel gates (BitLocker, custom OCI refs).
 - `defaultImage`: pre-selected card.
 - `policyKey`: the Group Policy key below `HKLM\SOFTWARE\Policies`. Each brand
   needs its own key. A runtime `brand.json` cannot change it. See
