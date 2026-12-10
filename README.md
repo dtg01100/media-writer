@@ -41,6 +41,10 @@ which shows every screen of every app.
 | **Windows** | **Website** |
 | <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/windows/startup.png" width="380" alt="Windows app: the start page"> | <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/website/01-home.png" width="380" alt="projectbluefin.io: the download page"> |
 
+## Quality dashboard
+
+See the [quality dashboard](docs/quality.md) for test results and CI alerts.
+
 ## One process on every platform
 
 [`docs/migrators.md`](docs/migrators.md) sets the steps, the three switch

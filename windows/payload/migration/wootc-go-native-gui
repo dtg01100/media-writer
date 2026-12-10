@@ -11,6 +11,7 @@
 #
 # Engine/parsing logic is isolated in GoNativeEngine so it can be smoke-tested
 # with no display:  wootc-go-native-gui --self-test
+import datetime
 import gettext
 import json
 import os
@@ -32,6 +33,76 @@ def helper_path(name):
 
 
 ENGINE = os.environ.get("WOOTC_GN_BIN", helper_path("wootc-go-native"))
+# Stage 4 of "Replace Windows" (#35): the static engine, which pkexec runs by
+# its installed path (polkit action org.tunaos.wootc.remove-windows).
+GRADUATE = os.environ.get("WOOTC_GRADUATE_BIN", "/var/usrlocal/bin/wootc-graduate")
+# The status that the engine publishes as root (wootc-remove-windows.service
+# on every boot, and each run when it ends). This app runs as the desktop
+# user, which cannot read the GPT or the engine's state file, so it reads
+# this file and never runs `status` itself.
+RW_STATUS_FILE = os.environ.get("WOOTC_RW_STATUS_FILE", "/run/wootc-remove-windows-status.json")
+RW_EXIT_RESTART = 10  # a restart continues the removal
+RW_EXIT_REFUSED = 3
+
+
+def remove_windows_text(status):
+    """What the confirmation says: what goes and what stays. Pure, so the
+    wording can be checked without a display."""
+    goes = [_("Windows and every program installed in it"),
+            _("Windows settings and accounts"),
+            _("The copy of Linux on the Windows drive, which is the way back to Windows")]
+    stays = [_("Your files: they are copied into Linux before anything is removed")]
+    folders = status.get("bridged") or []
+    if folders:
+        stays.append(_("Folders still on Windows, copied first: {list}").format(
+            list=", ".join(os.path.basename(f) for f in folders)))
+    stays.append(_("Linux, with all the space Windows used"))
+    body = (_("This cannot be undone.") + "\n\n" + _("Removed:") + "\n" +
+            "\n".join("• " + g for g in goes) + "\n\n" + _("Kept:") + "\n" +
+            "\n".join("• " + s for s in stays) + "\n\n" +
+            _("The computer restarts twice. Keep it plugged in."))
+    return {
+        "heading": _("Remove Windows?"),
+        "body": body,
+        "acknowledge": _("I understand Windows and its programs will be removed for good"),
+        "remove": _("Remove Windows"),
+    }
+
+
+def remove_windows_progress(status):
+    """A line for a removal that has started, or None."""
+    stage = (status or {}).get("stage") or ""
+    if not stage:
+        return None
+    if stage == "done":
+        return _("Windows is removed. Linux has the whole drive.")
+    reason = (status or {}).get("reason") or ""
+    if reason:
+        # A refusal that a restart does not fix (for example /var did not
+        # move after its tries): say why instead of asking for a restart.
+        return _("Removing Windows has stopped: {reason}").format(reason=reason)
+    return _("Removing Windows is under way. Restart the computer to continue it.")
+
+
+def remove_windows_offered(status, now=None):
+    """True when the engine offers stage 4. The engine publishes its status
+    at boot; when the one-day wait was the only reason left, it gives the
+    time the offer starts (offerAt), so the offer need not wait for the next
+    boot. `run --confirm` checks everything again as root."""
+    if not status:
+        return False
+    if status.get("offered"):
+        return True
+    offer_at, reasons = status.get("offerAt"), status.get("reasons") or []
+    if not offer_at or len(reasons) != 1 or status.get("stage"):
+        return False
+    try:
+        at = datetime.datetime.fromisoformat(offer_at.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if at.tzinfo is None:
+        return False
+    return (now or datetime.datetime.now(datetime.timezone.utc)) >= at
 
 
 class GoNativeEngine:
@@ -105,6 +176,37 @@ class GoNativeEngine:
         """Install the running OS onto a spare disk (reversible: Windows +
         root.disk untouched). Elevated + gated."""
         return self._run_root(f"migrate --to-disk {device} --execute")
+
+    def remove_windows_status(self, path=None):
+        """The stage 4 status that the engine published (RW_STATUS_FILE), or
+        None when there is none: no engine, or it has not run this boot."""
+        try:
+            with open(path or RW_STATUS_FILE, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def remove_windows(self, graduate=None):
+        """Start the removal after the person's confirmation. It runs as root
+        through pkexec, with no shell, and restarts the computer when a step
+        needs it. Returns True when a restart was requested."""
+        graduate = graduate or GRADUATE
+        cmd = [graduate, "remove-windows", "run", "--confirm", "--reboot"]
+        if self.pkexec:
+            cmd = ["pkexec"] + cmd
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        if p.returncode == 0:
+            return False
+        if p.returncode == RW_EXIT_RESTART:
+            return True
+        msg = p.stderr.strip()
+        if p.returncode == RW_EXIT_REFUSED:
+            # A refusal is written for the person (for example "Music is
+            # open in rhythmbox. Close these apps and try again."); show that
+            # sentence, not the tool's prefix.
+            msg = msg.rsplit("remove-windows: refused:", 1)[-1].strip()
+        raise RuntimeError(msg or _("Removing Windows did not start"))
 
     def reclaim(self):
         """Delete Windows and grow Linux (IRREVERSIBLE). Elevated + gated; the
@@ -271,10 +373,19 @@ def build_gui():
                 b = self._button(_("Move Linux to Its Own Drive…"), "suggested-action")
                 b.connect("clicked", lambda *_a: self.show_graduate())
                 p.append(b)
-            if st.get("canReclaim"):
+            rw = eng.remove_windows_status()
+            progress = remove_windows_progress(rw)
+            if progress:
+                p.append(self._chip(rw.get("stage") == "done", progress))
+            elif remove_windows_offered(rw):
                 b = self._button(_("Remove Windows…"), "destructive-action")
-                b.connect("clicked", lambda *_a: self.show_plan("reclaim"))
+                b.connect("clicked", lambda *_a, rw=rw: self.confirm_remove_windows(rw))
                 p.append(b)
+            elif rw and not st["onLoopback"] and rw.get("reasons"):
+                why = Adw.PreferencesGroup(title=_("Removing Windows Is Not Ready Yet"))
+                for reason in rw["reasons"]:
+                    why.add(self._chip(False, reason))
+                p.append(why)
             elif not st["onLoopback"]:
                 note = Gtk.Label(
                     label=_("To remove Windows, first move every folder you use to Linux."),
@@ -284,6 +395,44 @@ def build_gui():
             p.append(self._technical(_("Linux starts from: {source}").format(
                 source=st.get("rootSource") or _("unknown"))))
             self._swap("status", p)
+
+        # ── stage 4: remove Windows ──────────────────────────────────────────
+        # One AdwAlertDialog, as the HIG asks for an irreversible action: it
+        # lists what goes and what stays, and its destructive button stays
+        # off until the person ticks the acknowledgement (#35 decision 2; no
+        # typed word, which breaks in other languages and screen readers).
+        def confirm_remove_windows(self, rw):
+            text = remove_windows_text(rw)
+            dlg = Adw.AlertDialog(heading=text["heading"], body=text["body"])
+            check = Gtk.CheckButton(label=text["acknowledge"])
+            dlg.set_extra_child(check)
+            dlg.add_response("cancel", _("Cancel"))
+            dlg.add_response("remove", text["remove"])
+            dlg.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+            dlg.set_response_enabled("remove", False)
+            dlg.set_default_response("cancel")
+            dlg.set_close_response("cancel")
+            check.connect("toggled", lambda c: dlg.set_response_enabled("remove", c.get_active()))
+            dlg.connect("response", lambda _d, r: r == "remove" and check.get_active() and self.run_remove_windows())
+            dlg.present(self)
+
+        def run_remove_windows(self):
+            p = self._page(_("Removing Windows…"),
+                           _("Your files are copied to Linux first. The computer restarts twice. "
+                             "Keep it plugged in."))
+            p.append(Adw.Spinner(height_request=32))
+            self._swap("run", p)
+
+            def worker():
+                try:
+                    eng.remove_windows()
+                    GLib.idle_add(self.show_status)
+                except Exception as e:
+                    GLib.idle_add(self.done, False, str(e))
+
+            import threading
+            threading.Thread(target=worker, daemon=True).start()
+            return True
 
         # ── graduate: pick a spare disk ──────────────────────────────────────
         def show_graduate(self):

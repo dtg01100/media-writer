@@ -120,6 +120,9 @@ install() {
     # no longer needs it (it drives the loader directly), so this is the
     # belt-and-braces second path, hence -o.
     inst_multiple -o restorecon ldd
+    # e2fsck and tune2fs: stage_graduate_tools (phase2-overlay.sh) copies them
+    # with their closure into the Phase 2 overlay, for wootc-graduate.
+    inst_multiple -o e2fsck tune2fs
     inst /usr/lib/systemd/systemd-cryptsetup
 
     # The 99wootc-boot dracut module payload, injected into the installed

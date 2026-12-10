@@ -101,6 +101,10 @@ install() {
         inst_simple "$moddir/wootc-graduate" /usr/lib/wootc/wootc-graduate
         inst_simple "$moddir/wootc-graduate.service" "$unitdir/wootc-graduate.service"
         ln -sf "../wootc-graduate.service" "$wantsdir/wootc-graduate.service"
+        # The UUID tools of each filesystem the move can copy (xfs, ext4,
+        # btrfs). A regenerated initramfs gets them with their libraries from
+        # dracut; without them wootc-graduate refuses before it writes.
+        inst_multiple -o xfs_db xfs_admin e2fsck tune2fs btrfstune
     else
         dwarn "wootc-boot: no wootc-graduate in $moddir; this initramfs cannot move the system to its own partitions"
     fi

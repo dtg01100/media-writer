@@ -1,0 +1,51 @@
+name: AI audit
+
+# Weekly audit trail of AI-assisted changes: lists recent merged pull
+# requests that carry a hive trailer or an AI label, and writes the list
+# to the run summary and a downloadable artifact. Read-only.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ai-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Collect AI-assisted merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          since=$(date -u -d '7 days ago' +%Y-%m-%d)
+          gh pr list --repo "$REPO" --state merged \
+            --search "merged:>=$since" --limit 200 \
+            --json number,title,author,mergedAt,labels,body \
+            --jq '[.[] | select(
+                (.body | test("Hive-Run:|hive: backend=")) or
+                (.labels | map(.name) | any(test("^(ai|agent)"; "i")))
+              ) | {number, title, author: .author.login, mergedAt}]' \
+            > ai-audit.json
+          {
+            echo "## AI audit since $since"
+            echo
+            echo "| PR | Title | Author | Merged |"
+            echo "|---|---|---|---|"
+            jq -r '.[] | "| #\(.number) | \(.title) | \(.author) | \(.mergedAt) |"' ai-audit.json
+            echo
+            echo "Total: $(jq length ai-audit.json)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload audit report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ai-audit
+          path: ai-audit.json
