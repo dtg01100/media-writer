@@ -137,7 +137,11 @@ public struct MoveEligibility: Codable, Equatable {
 
     /// - Parameter driveMode: the E2E Drive mode is on. Only then does the
     ///   app accept a virtual Mac.
-    public static func evaluate(_ profile: MacProfile, driveMode: Bool) -> MoveEligibility {
+    /// - Parameter imageRehearsal: the container is on a disk image that the
+    ///   rehearsal made (an external disk to macOS). Only the disk-image
+    ///   rehearsal sets it.
+    public static func evaluate(_ profile: MacProfile, driveMode: Bool,
+                                imageRehearsal: Bool = false) -> MoveEligibility {
         let macClass = MacClassifier.classify(profile)
         var refusals: [MoveRefusal] = []
         var notes: [MoveNote] = []
@@ -178,7 +182,7 @@ public struct MoveEligibility: Codable, Equatable {
             refusals.append(.bootDiskUnknown)
         }
         if disk.fusion == true { refusals.append(.fusionDrive) }
-        if disk.internal == false { refusals.append(.externalBootDisk) }
+        if disk.internal == false, !imageRehearsal { refusals.append(.externalBootDisk) }
         if disk.filesystem != nil, disk.containerReference == nil, !refusals.contains(.bootDiskNotAPFS) {
             refusals.append(.bootDiskUnknown)
         }

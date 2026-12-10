@@ -11,6 +11,10 @@ name: macos-move
 #            The raw probe output is uploaded, so fixtures come from real
 #            runners and not from memory. Then the planner's dry run on
 #            the boot disk (read-only resize limits).
+#   rehearsal  The shrink-and-box step on an APFS disk image: the real
+#            `diskutil apfs resizeContainer` with TUNAESP and TUNABOX
+#            triplets, through the app's own code
+#            (macos/scripts/mac-move-rehearsal.sh).
 
 permissions:
   contents: read
@@ -19,11 +23,13 @@ on:
   pull_request:
     paths:
       - "macos/macos-app/MacMove/**"
+      - "macos/scripts/mac-move-*"
       - ".github/workflows/macos-move.yml"
   push:
     branches: [main]
     paths:
       - "macos/macos-app/MacMove/**"
+      - "macos/scripts/mac-move-*"
       - ".github/workflows/macos-move.yml"
   workflow_dispatch:
 
@@ -112,4 +118,51 @@ jobs:
         with:
           name: mac-profile-${{ matrix.runner }}
           path: ${{ runner.temp }}/profile
+          if-no-files-found: warn
+
+  rehearsal:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: build tunaos-mac-move
+        run: swift build
+      - name: shrink and box on a disk image
+        working-directory: macos
+        run: |
+          bin="$(cd macos-app/MacMove && swift build --show-bin-path)/tunaos-mac-move"
+          scripts/mac-move-rehearsal.sh "$bin" "$RUNNER_TEMP/rehearsal"
+      - name: summary
+        if: always()
+        env:
+          RUNNER_LABEL: ${{ matrix.runner }}
+        run: |
+          out="$RUNNER_TEMP/rehearsal"
+          {
+            echo "### Disk-image rehearsal on $RUNNER_LABEL"
+            echo
+            echo '```'
+            cat "$out/diskutil-list.txt" 2>/dev/null || echo "no diskutil list"
+            echo '```'
+            echo '```json'
+            jq '{outcome: .shrink.outcome, reason: .shrink.reason, mode: .plan.plan.mode, command: .shrink.command}' "$out/shrink.json" 2>/dev/null || echo "no shrink report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: detach the image
+        if: always()
+        run: |
+          whole=$(jq -r '.wholeDisk // empty' "$RUNNER_TEMP/rehearsal/image.json" 2>/dev/null || true)
+          [ -z "$whole" ] || hdiutil detach -force "$whole" || true
+          rm -f "$RUNNER_TEMP/rehearsal/rehearsal.sparseimage"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: mac-move-rehearsal-${{ matrix.runner }}
+          path: ${{ runner.temp }}/rehearsal
           if-no-files-found: warn

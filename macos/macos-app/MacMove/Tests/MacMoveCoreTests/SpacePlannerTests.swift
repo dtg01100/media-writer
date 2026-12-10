@@ -126,6 +126,12 @@ final class SpacePlannerTests: XCTestCase {
         let plan = try expectPlan(plan("apple-m1-macbookair10-1", export: 10 * gb))
         XCTAssertEqual(plan.generation, .appleSilicon)
         XCTAssertNil(plan.resizeCommand)
+        // The disk-image rehearsal plans the Intel layout on Apple silicon too.
+        let rehearsal = SpacePlanner.plan(try Fixtures.profile("apple-m1-macbookair10-1"),
+                                          PlanRequest(exportBytes: 10 * gb), driveMode: false, imageRehearsal: true)
+        guard case .plan(let image) = rehearsal else { return XCTFail("\(rehearsal)") }
+        XCTAssertEqual(image.partitions.map(\.role), [.esp, .box, .root])
+        XCTAssertNotNil(image.resizeCommand)
     }
 
     func testRefusedMacsGetNoPlan() throws {

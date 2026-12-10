@@ -115,6 +115,9 @@ Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
       comes only when the space is too small. macOS keeps 38 GB free.
       If even bridge mode does not fit, the planner refuses and gives the
       shortfall.
+- [x] The rehearsal on a disk image. The app runs the real
+      `diskutil apfs resizeContainer` with TUNAESP and TUNABOX on an APFS
+      image. A shrink refuses a container that is not on the named disk.
 
 Intel Phase 1, agent side: the post-restart installer and the Startup Disk
 step have landed. No run on real hardware proves them yet. This does not

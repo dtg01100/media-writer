@@ -11,10 +11,13 @@ public protocol CommandRunning {
 public struct CommandResult: Equatable {
     public var status: Int32
     public var output: Data
+    /// Standard error. Probes ignore it; the shrink report keeps it.
+    public var errorOutput: Data
 
-    public init(status: Int32, output: Data) {
+    public init(status: Int32, output: Data, errorOutput: Data = Data()) {
         self.status = status
         self.output = output
+        self.errorOutput = errorOutput
     }
 
     public var text: String { String(decoding: output, as: UTF8.self) }
@@ -142,7 +145,8 @@ public struct MacProfileCollector {
 // ── the live system ────────────────────────────────────────────────────────
 
 /// Runs a command with `Process`, with no shell, and collects standard
-/// output. Standard error goes to the null device.
+/// output. Standard error goes to a temporary file, so a large error
+/// output cannot block the child while this reads standard output.
 public struct ProcessRunner: CommandRunning {
     public init() {}
 
@@ -153,7 +157,12 @@ public struct ProcessRunner: CommandRunning {
         process.arguments = Array(arguments.dropFirst())
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
+        let errorURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tunaos-mac-move-\(UUID().uuidString).stderr")
+        FileManager.default.createFile(atPath: errorURL.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: errorURL) }
+        let errorHandle = try? FileHandle(forWritingTo: errorURL)
+        process.standardError = errorHandle ?? FileHandle.nullDevice
         do {
             try process.run()
         } catch {
@@ -161,7 +170,9 @@ public struct ProcessRunner: CommandRunning {
         }
         let output = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return CommandResult(status: process.terminationStatus, output: output)
+        try? errorHandle?.close()
+        let errorOutput = (try? Data(contentsOf: errorURL)) ?? Data()
+        return CommandResult(status: process.terminationStatus, output: output, errorOutput: errorOutput)
     }
 }
 
