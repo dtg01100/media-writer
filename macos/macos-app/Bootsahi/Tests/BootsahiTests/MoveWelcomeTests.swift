@@ -94,6 +94,21 @@ final class MoveWelcomeTests: XCTestCase {
                                                       "BOOTSAHI_MOVE_PROFILE": "/nonexistent.json"]))
     }
 
+    /// A profile path that cannot be read or decoded is reported, with the path.
+    func testUnusableProfileIsReported() throws {
+        let bad = FileManager.default.temporaryDirectory.appendingPathComponent("move-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: bad) }
+        try Data("not json".utf8).write(to: bad)
+        for path in ["/nonexistent.json", bad.path] {
+            var lines: [String] = []
+            XCTAssertNil(MoveLaunch.current(
+                environment: ["BOOTSAHI_E2E_DRIVE": "1", "BOOTSAHI_MOVE_PROFILE": path],
+                report: { lines.append($0) }))
+            XCTAssertEqual(lines.count, 1)
+            XCTAssertTrue(lines.first?.contains(path) == true)
+        }
+    }
+
     // ── each generation renders ───────────────────────────────────────────
 
     /// Opt-in, like ScreenshotCaptureTests: a plain `swift test` opens no window.

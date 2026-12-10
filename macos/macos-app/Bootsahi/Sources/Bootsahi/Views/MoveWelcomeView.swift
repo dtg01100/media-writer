@@ -107,10 +107,15 @@ struct MoveWelcomeView: View {
 /// the screenshot job set `BOOTSAHI_MOVE_PROFILE` to a profile JSON file, or
 /// to "live" to read this Mac.
 enum MoveLaunch {
+    static func writeToStandardError(_ line: String) {
+        FileHandle.standardError.write(Data("bootsahi: \(line)\n".utf8))
+    }
+
     /// Read once per launch: the live probes run commands.
     static let launched = current()
 
-    static func current(environment: [String: String] = ProcessInfo.processInfo.environment)
+    static func current(environment: [String: String] = ProcessInfo.processInfo.environment,
+                        report: (String) -> Void = MoveLaunch.writeToStandardError)
         -> (MacProfile, MoveEligibility)? {
         guard environment["BOOTSAHI_E2E_DRIVE"] == "1", let source = environment["BOOTSAHI_MOVE_PROFILE"] else {
             return nil
@@ -119,11 +124,21 @@ enum MoveLaunch {
         if source == "live" {
             profile = MacProfileCollector.live().collect()
         } else {
-            guard let data = FileManager.default.contents(atPath: source) else { return nil }
+            guard let data = FileManager.default.contents(atPath: source) else {
+                report("BOOTSAHI_MOVE_PROFILE=\(source): cannot read the file; showing the install screen")
+                return nil
+            }
             struct Wrapped: Decodable { var profile: MacProfile }
-            guard let decoded = (try? JSONDecoder().decode(Wrapped.self, from: data))?.profile
-                    ?? (try? MacProfile.decode(data)) else { return nil }
-            profile = decoded
+            if let wrapped = try? JSONDecoder().decode(Wrapped.self, from: data) {
+                profile = wrapped.profile
+            } else {
+                do {
+                    profile = try MacProfile.decode(data)
+                } catch {
+                    report("BOOTSAHI_MOVE_PROFILE=\(source): cannot decode the profile (\(error)); showing the install screen")
+                    return nil
+                }
+            }
         }
         return (profile, MoveEligibility.evaluate(profile, driveMode: true))
     }
