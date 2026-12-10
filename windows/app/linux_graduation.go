@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -207,4 +208,54 @@ func linuxRoomRemovalCall(deferExtension, allowGrowth bool) string {
 		call += " -AllowGrowth"
 	}
 	return call
+}
+
+// espMenuCanGraduate checks the wootc menus on the ESP: an older menu
+// without the hook would boot Phase 2 without the move, and the arming would
+// look done. Phase 2 rewrites the menu on its next boot (wootc-esp-sync).
+//
+// Only the menus wootc claims in its ownership manifest decide. The installer
+// also leaves its deployer menu in EFI\redhat, which the deployer neither
+// claims nor rewrites on a classic install (it writes EFI\{<vendor>,fedora,
+// wootc}); no boot reads it, and it refused every graduation (E2E
+// 48453878595). Every menu GRUB can boot from is claimed, the vendor's own
+// included. With no claimed menu (an install older than the manifest), every
+// wootc menu decides, as before.
+func espMenuCanGraduate(esp string) error {
+	owned, err := readESPOwnership(esp)
+	if err != nil {
+		return fmt.Errorf("could not read the ESP ownership manifest: %w", err)
+	}
+	cfgs, _ := filepath.Glob(filepath.Join(esp, "EFI", "*", "grub.cfg"))
+	type menu struct {
+		path, data string
+		claimed    bool
+	}
+	var menus []menu
+	anyClaimed := false
+	for _, cfg := range cfgs {
+		data, err := readBoundedFile(cfg, 256*1024)
+		if err != nil || data == nil || !strings.Contains(string(data), wootcGrubOwnership) {
+			continue
+		}
+		rel, err := filepath.Rel(esp, cfg)
+		if err != nil {
+			continue
+		}
+		m := menu{path: cfg, data: string(data), claimed: owned[normalizeESPPath(rel)]}
+		anyClaimed = anyClaimed || m.claimed
+		menus = append(menus, m)
+	}
+	if len(menus) == 0 {
+		return fmt.Errorf("no %s boot menu was found on the EFI system partition", productName())
+	}
+	for _, m := range menus {
+		if anyClaimed && !m.claimed {
+			continue
+		}
+		if !grubConfigCanGraduate(m.data) {
+			return fmt.Errorf("the boot menu at %s cannot move Linux yet. Start Linux once, then try again", m.path)
+		}
+	}
+	return nil
 }

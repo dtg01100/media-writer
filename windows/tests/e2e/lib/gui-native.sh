@@ -269,7 +269,10 @@ Start-Process cmd.exe -WindowStyle Hidden -ArgumentList "/c","C:\Windows\Temp\wo
 Write-Output "native-installer-started"' 2>&1) || true
     printf '%s\n' "$out" | sed 's/^/    native: /'
     out="${out//$'\r'/}"
-    if ! printf '%s\n' "$out" | grep -qx "installer-digest: $digest" || ! printf '%s\n' "$out" | grep -qx 'native-installer-started'; then
+    # Here-strings, not printf | grep -q: under pipefail, grep -q matching
+    # the first line can end the pipe while printf still writes the rest,
+    # and the broken pipe reads as a miss (E2E 48457365114).
+    if ! grep -qx "installer-digest: $digest" <<<"$out" || ! grep -qx 'native-installer-started' <<<"$out"; then
         infra_fail "the native installer in the guest is not the one this run built, or it did not start"
         return 1
     fi

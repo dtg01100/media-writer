@@ -352,3 +352,46 @@ func TestFinishedGiveBackClearsTheGraduatedMarker(t *testing.T) {
 		t.Fatalf("graduated marker remains: %v", err)
 	}
 }
+
+// Run 48453878595: the installer leaves its deployer menu in EFI\redhat
+// (written, never claimed); on a classic install the deployer claims and
+// rewrites EFI\{<vendor>,fedora,wootc} only, so EFI\redhat keeps a menu
+// without the hook that no boot reads. Only the menus wootc claims decide.
+func TestUnclaimedStaleMenuDoesNotBlockGraduation(t *testing.T) {
+	esp := t.TempDir()
+	good := "# wootc Phase 2\n" + grubGraduationHook + "\nmenuentry \"x\" {\n linux /EFI/wootc/phase2-vmlinuz ${wootc_graduate_args}\n}\n"
+	stale := "# wootc deployer\nmenuentry \"deploy\" {\n linux /EFI/wootc/deployer-vmlinuz\n}\n"
+	write := func(rel, data string) {
+		p := filepath.Join(esp, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, v := range []string{"almalinux", "fedora", "wootc"} {
+		write("EFI/"+v+"/grub.cfg", good)
+	}
+	write("EFI/redhat/grub.cfg", stale)
+
+	// No manifest (an install older than it): every wootc menu decides.
+	if err := espMenuCanGraduate(esp); err == nil || !strings.Contains(err.Error(), "redhat") {
+		t.Fatalf("without a manifest the stale menu must refuse, got %v", err)
+	}
+	write("EFI/wootc/wootc-owned.txt", "EFI/almalinux/grub.cfg\nEFI/fedora/grub.cfg\nEFI/wootc/grub.cfg\n")
+	if err := espMenuCanGraduate(esp); err != nil {
+		t.Fatalf("an unclaimed stale menu blocked graduation: %v", err)
+	}
+	// A claimed menu without the hook still refuses.
+	write("EFI/fedora/grub.cfg", stale)
+	if err := espMenuCanGraduate(esp); err == nil || !strings.Contains(err.Error(), "fedora") {
+		t.Fatalf("a claimed stale menu must refuse, got %v", err)
+	}
+	// A manifest that claims no wootc menu falls back to every wootc menu.
+	write("EFI/fedora/grub.cfg", good)
+	write("EFI/wootc/wootc-owned.txt", "EFI/wootc/phase2-vmlinuz\n")
+	if err := espMenuCanGraduate(esp); err == nil || !strings.Contains(err.Error(), "redhat") {
+		t.Fatalf("with no claimed menu every wootc menu must decide, got %v", err)
+	}
+}
