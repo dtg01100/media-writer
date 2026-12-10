@@ -518,6 +518,44 @@
       }
     },
     {
+      "id": "bazzite-nvidia-open",
+      "name": "Bazzite (NVIDIA Open)",
+      "description": "Bazzite for NVIDIA RTX 20-series, GTX 16-series and newer, with the open kernel module driver.",
+      "emoji": "🎮",
+      "base": "Universal Blue (Fedora)",
+      "desktop": "kde",
+      "desktopName": "KDE Plasma",
+      "family": "fedora",
+      "backend": "ostree",
+      "platforms": {
+        "windows-x86_64": {
+          "imageRef": "ghcr.io/ublue-os/bazzite-nvidia-open:stable",
+          "status": "experimental",
+          "bootloader": "grub2",
+          "mokEnroll": "universalblue"
+        }
+      }
+    },
+    {
+      "id": "bazzite-nvidia",
+      "name": "Bazzite (NVIDIA Legacy)",
+      "description": "Bazzite for older NVIDIA cards (Pascal, Maxwell and before), with the proprietary driver.",
+      "emoji": "🎮",
+      "base": "Universal Blue (Fedora)",
+      "desktop": "kde",
+      "desktopName": "KDE Plasma",
+      "family": "fedora",
+      "backend": "ostree",
+      "platforms": {
+        "windows-x86_64": {
+          "imageRef": "ghcr.io/ublue-os/bazzite-nvidia:stable",
+          "status": "experimental",
+          "bootloader": "grub2",
+          "mokEnroll": "universalblue"
+        }
+      }
+    },
+    {
       "id": "bazzite-deck",
       "name": "Bazzite Deck",
       "description": "Bazzite like a games console: it starts straight into Steam.",

@@ -63,6 +63,8 @@ Missing declared firmware also warns: Windows cannot establish which Linux
 firmware variant the device uses. USB PnP identifiers do not supply a complete
 Linux modalias. Partial or unknown inventory gives a warning, not a fabricated
 match. Without a local/preloaded image the assessment may be unknown.
+A Bazzite image whose NVIDIA driver family does not fit this PC's card also
+gives a warning, and the warning names the image that fits.
 Neither unknown nor warning means green.
 
 The installer shows each warning in its progress view; include them with a
