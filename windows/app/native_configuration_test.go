@@ -65,10 +65,10 @@ func TestNativeConfigurationMissingRootDoesNotCreateOrAssessStorage(t *testing.T
 	}
 }
 
-// The default channel offers only green images, unless a brand explicitly
-// admits an experimental image from its own catalog. A brand whose whole
-// catalog is unadmitted has no image to offer and its configuration read
-// fails. Every embedded brand must keep at least one image offerable there.
+// The default channel offers only green images. A brand whose preferred
+// images are not admitted falls back to its alternate list (bluefin.exe:
+// dakota-nvidia on beta, the green Bluefin image on alpha). Every embedded
+// brand must keep at least one image offerable on the default channel.
 func TestEveryBrandConfigurationOffersAnAdmittedImage(t *testing.T) {
 	t.Setenv("WOOTC_CHANNEL", "")
 	t.Setenv("WOOTC_E2E_DRIVE", "")

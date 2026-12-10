@@ -85,27 +85,37 @@ func resolveImageCatalogue(assets fs.FS, id string, brand Branding, policy Suppo
 	}
 
 	brandScoped := false
+	offered := catalog
 	if ids := brand.Catalog; len(ids) > 0 {
-		catalog = brandCatalogImages(catalog, ids)
-		if len(catalog) == 0 {
+		offered = brandCatalogImages(catalog, ids)
+		if len(offered) == 0 {
 			return nil, fmt.Errorf("brand catalog contains no known images")
 		}
 		brandScoped = true
 	}
-	// A brand build installs the images its owner chose for it. When that
-	// list names an experimental image, admit it instead of leaving the brand
-	// with an empty catalogue; the entry keeps its experimental status, and
-	// the gate still refuses every image the brand does not list.
-	if policy.ExperimentalImages || (brandScoped && brand.AdmitExperimentalImages) {
-		return catalog, nil
+	admitted := channelAdmitted(offered, policy)
+	// A brand whose preferred images are not admitted on this channel offers
+	// the alternate list it names (bluefin.exe ships dakota-nvidia; on alpha
+	// that image is experimental, so the green Bluefin image is offered). The
+	// fallback passes the same channel gate and needs a brand catalog, so it
+	// cannot offer an image the channel refuses or open the shared catalog.
+	if len(admitted) == 0 && brandScoped && len(brand.FallbackCatalog) > 0 {
+		admitted = channelAdmitted(brandCatalogImages(catalog, brand.FallbackCatalog), policy)
 	}
-	green := catalog[:0]
+	return admitted, nil
+}
+
+func channelAdmitted(catalog []Image, policy SupportPolicy) []Image {
+	if policy.ExperimentalImages {
+		return catalog
+	}
+	green := make([]Image, 0, len(catalog))
 	for _, img := range catalog {
 		if img.Status == "green" {
 			green = append(green, img)
 		}
 	}
-	return green, nil
+	return green
 }
 
 // A distro may embed its catalog beside its brand without editing the shared

@@ -380,8 +380,13 @@ func decodeNativeMetadataObject(data []byte, target any, required []string) erro
 	return json.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), target)
 }
 
-func brandListsImage(brand Branding, id string) bool {
+func brandOffersImage(brand Branding, id string) bool {
 	for _, listed := range brand.Catalog {
+		if listed == id {
+			return true
+		}
+	}
+	for _, listed := range brand.FallbackCatalog {
 		if listed == id {
 			return true
 		}
@@ -393,14 +398,12 @@ func nativeImageAdmission(image Image, brand Branding, policy SupportPolicy) (bo
 	if _, _, _, err := registryRef(image.ImageRef); err != nil || strings.ContainsAny(image.ImageRef, " \t\r\n") {
 		return false, "This image reference is not supported."
 	}
-	if len(brand.Catalog) != 0 && !brandListsImage(brand, image.ID) {
+	if len(brand.Catalog) != 0 && !brandOffersImage(brand, image.ID) {
 		return false, "This variant is not included in this installer."
 	}
-	// Same rule as resolveImageCatalogue: a brand may name an image that is
-	// still experimental (bluefin.exe ships dakota-nvidia), but only one its
-	// own catalog lists. Its status stays experimental in the catalogue.
-	brandAdmits := brand.AdmitExperimentalImages && len(brand.Catalog) != 0
-	if !policy.ExperimentalImages && image.Status != "green" && !brandAdmits {
+	// Image admission is the channel's: a brand names the images it ships,
+	// and the channel decides which of them are proven enough to offer.
+	if !policy.ExperimentalImages && image.Status != "green" {
 		return false, "This variant is not supported in this release channel."
 	}
 	return true, ""

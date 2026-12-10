@@ -112,45 +112,70 @@ func TestPrivateBrandOverridesKeepThePublicImageContract(t *testing.T) {
 	}
 }
 
-// A brand build installs the images its owner chose for it, even before they
-// are proven (bluefin.exe ships dakota-nvidia, #182). The flag stays scoped to
-// the brand's own catalog and leaves the channel's image admission unchanged.
-func TestBrandExperimentalAdmissionStaysInsideItsCatalog(t *testing.T) {
+// A brand whose preferred image is not admitted on this channel offers the
+// alternate list it names (bluefin.exe ships dakota-nvidia; alpha offers the
+// green Bluefin image instead, #182). The fallback passes the same channel
+// gate, so it can never offer an experimental image on alpha.
+func TestBrandCatalogFallbackHonorsTheChannel(t *testing.T) {
 	assets := fstest.MapFS{"branding/acme/images.json": {Data: []byte(`[
-		{"id":"acme","name":"Acme","imageRef":"registry.example/acme:1","status":"experimental"},
-		{"id":"other","name":"Other","imageRef":"registry.example/other:1","status":"experimental"}]`)}}
-	brand := Branding{Catalog: []string{"acme"}, AdmitExperimentalImages: true}
-	got, err := resolveImageCatalogue(assets, "acme", brand, SupportPolicy{}, nil)
-	if err != nil || len(got) != 1 || got[0].ID != "acme" {
-		t.Fatalf("brand-admitted catalogue = %+v, %v", got, err)
+		{"id":"preferred","name":"Preferred","imageRef":"registry.example/preferred:1","status":"experimental"},
+		{"id":"fallback","name":"Fallback","imageRef":"registry.example/fallback:1","status":"green"},
+		{"id":"unstable","name":"Unstable","imageRef":"registry.example/unstable:1","status":"experimental"}]`)}}
+	brand := Branding{Catalog: []string{"preferred"}, FallbackCatalog: []string{"fallback"}}
+	got, err := resolveImageCatalogue(assets, "acme", brand, supportPolicyFor("alpha", brand, false), nil)
+	if err != nil || len(got) != 1 || got[0].ID != "fallback" {
+		t.Fatalf("alpha catalogue = %+v, %v", got, err)
 	}
-	// The flag cannot open the shared catalog when no brand list scopes it.
-	got, err = resolveImageCatalogue(assets, "acme", Branding{AdmitExperimentalImages: true}, SupportPolicy{}, nil)
+	got, err = resolveImageCatalogue(assets, "acme", brand, supportPolicyFor("beta", brand, false), nil)
+	if err != nil || len(got) != 1 || got[0].ID != "preferred" {
+		t.Fatalf("beta catalogue = %+v, %v", got, err)
+	}
+	// The fallback cannot promote an experimental image on alpha.
+	unstable := Branding{Catalog: []string{"preferred"}, FallbackCatalog: []string{"unstable"}}
+	got, err = resolveImageCatalogue(assets, "acme", unstable, supportPolicyFor("alpha", unstable, false), nil)
 	if err != nil || len(got) != 0 {
-		t.Fatalf("flag without a brand catalog admitted %+v, %v", got, err)
+		t.Fatalf("alpha fallback admitted an experimental image: %+v, %v", got, err)
 	}
-	// The scenario gate keeps refusing refs outside the brand list and stays
-	// on the channel's policy: a brand image does not loosen BitLocker or
-	// custom OCI refs.
-	pol := supportPolicyFor("alpha", Branding{Catalog: []string{"acme"}, AdmitExperimentalImages: true, HideCustomImage: true}, false)
-	if pol.Channel != "alpha" || pol.ExperimentalImages || pol.CustomImageAllowed || pol.BitLockerSupported {
-		t.Fatalf("brand admission changed the channel policy: %+v", pol)
+	// A fallback is an alternate list, not an extra one: it cannot add an
+	// image while the brand's catalog is already admitted.
+	scoped := Branding{Catalog: []string{"fallback"}, FallbackCatalog: []string{"unstable"}}
+	got, err = resolveImageCatalogue(assets, "acme", scoped, supportPolicyFor("alpha", scoped, false), nil)
+	if err != nil || len(got) != 1 || got[0].ID != "fallback" {
+		t.Fatalf("fallback widened an admitted catalog: %+v, %v", got, err)
 	}
 }
 
-// nativeImageAdmission applies the same brand-only rule as the catalogue.
-func TestNativeImageAdmissionHonorsABrandExperimentalImage(t *testing.T) {
-	image := Image{ID: "acme", Name: "Acme", ImageRef: "registry.example/acme:1", Status: "experimental"}
-	brand := Branding{Catalog: []string{"acme"}, AdmitExperimentalImages: true}
-	if ok, reason := nativeImageAdmission(image, brand, SupportPolicy{Channel: "alpha"}); !ok {
-		t.Fatalf("brand image blocked: %s", reason)
+// nativeImageAdmission accepts a fallback image the catalogue offered and
+// still refuses images outside the brand's two lists.
+func TestNativeImageAdmissionHonorsTheBrandFallback(t *testing.T) {
+	fallback := Image{ID: "fallback", Name: "Fallback", ImageRef: "registry.example/fallback:1", Status: "green"}
+	brand := Branding{Catalog: []string{"preferred"}, FallbackCatalog: []string{"fallback"}}
+	if ok, reason := nativeImageAdmission(fallback, brand, SupportPolicy{Channel: "alpha"}); !ok {
+		t.Fatalf("fallback image blocked: %s", reason)
 	}
-	if ok, _ := nativeImageAdmission(image, Branding{AdmitExperimentalImages: true}, SupportPolicy{Channel: "alpha"}); ok {
-		t.Fatal("admission flag without a brand catalog admitted an image")
-	}
-	other := Image{ID: "other", Name: "Other", ImageRef: "registry.example/other:1", Status: "experimental"}
+	other := Image{ID: "other", Name: "Other", ImageRef: "registry.example/other:1", Status: "green"}
 	if ok, _ := nativeImageAdmission(other, brand, SupportPolicy{Channel: "alpha"}); ok {
-		t.Fatal("brand admission leaked outside the brand catalog")
+		t.Fatal("brand admission leaked outside both brand lists")
+	}
+	unstable := Image{ID: "unstable", Name: "Unstable", ImageRef: "registry.example/unstable:1", Status: "experimental"}
+	experimentalFallback := Branding{Catalog: []string{"preferred"}, FallbackCatalog: []string{"unstable"}}
+	if ok, _ := nativeImageAdmission(unstable, experimentalFallback, SupportPolicy{Channel: "alpha"}); ok {
+		t.Fatal("fallback admitted an experimental image on alpha")
+	}
+}
+
+// bluefin.exe is the Dakota NVIDIA installer (d6f14b28). On alpha that image
+// is not admitted, so the brand offers its green fallback; beta still offers
+// the configured Dakota NVIDIA image (#182).
+func TestBluefinBrandFallsBackToGreenOnAlpha(t *testing.T) {
+	brand := embeddedBrandJSON(t, "bluefin")
+	alpha, err := resolveImageCatalogue(brandFS, "bluefin", brand, supportPolicyFor("alpha", brand, false), nil)
+	if err != nil || len(alpha) != 1 || alpha[0].ID != "bluefin" {
+		t.Fatalf("bluefin alpha catalogue = %+v, %v", alpha, err)
+	}
+	beta, err := resolveImageCatalogue(brandFS, "bluefin", brand, supportPolicyFor("beta", brand, false), nil)
+	if err != nil || len(beta) != 1 || beta[0].ID != "dakota-nvidia" {
+		t.Fatalf("bluefin beta catalogue = %+v, %v", beta, err)
 	}
 }
 

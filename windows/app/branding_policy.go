@@ -73,9 +73,7 @@ func safeBrandURL(value string) string {
 	return value
 }
 
-// mergeBranding overlays non-empty fields. Boolean policy only tightens, except
-// AdmitExperimentalImages, which widens admission to images the brand's own
-// catalog already names.
+// mergeBranding overlays non-empty fields and only tightens boolean policy.
 func mergeBranding(base *Branding, over Branding) {
 	set := func(dst *string, v string) {
 		if v != "" {
@@ -103,12 +101,14 @@ func mergeBranding(base *Branding, over Branding) {
 	if len(over.Catalog) > 0 {
 		base.Catalog = over.Catalog
 	}
+	if len(over.FallbackCatalog) > 0 {
+		base.FallbackCatalog = over.FallbackCatalog
+	}
 	set(&base.FontFamily, over.FontFamily)
 	set(&base.LogoDataURI, over.LogoDataURI)
 	set(&base.FontDataURI, over.FontDataURI)
 	set(&base.ThemeCSS, over.ThemeCSS)
 	base.HideCustomImage = base.HideCustomImage || over.HideCustomImage
-	base.AdmitExperimentalImages = base.AdmitExperimentalImages || over.AdmitExperimentalImages
 	base.PreloadImage = base.PreloadImage || over.PreloadImage
 }
 
