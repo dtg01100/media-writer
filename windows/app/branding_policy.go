@@ -73,7 +73,9 @@ func safeBrandURL(value string) string {
 	return value
 }
 
-// mergeBranding overlays non-empty fields and only tightens boolean policy.
+// mergeBranding overlays non-empty fields. Boolean policy only tightens, except
+// AdmitExperimentalImages, which widens admission to images the brand's own
+// catalog already names.
 func mergeBranding(base *Branding, over Branding) {
 	set := func(dst *string, v string) {
 		if v != "" {
