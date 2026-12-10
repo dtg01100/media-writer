@@ -9,6 +9,10 @@ let package = Package(
     platforms: [
         .macOS(.v13) // matches asahi-installer's own MIN_MACOS_VERSION
     ],
+    dependencies: [
+        // "Move this Mac to Linux": the profile, the planner, the exporter.
+        .package(path: "../MacMove"),
+    ],
     targets: [
         // The "Write a USB installer" mode without UI: helper protocol
         // models, the JSON Lines parser, helper process launching (direct and
@@ -22,7 +26,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Bootsahi",
-            dependencies: ["MediaWriterCore"],
+            dependencies: ["MediaWriterCore", .product(name: "MacMoveCore", package: "MacMove")],
             path: "Sources/Bootsahi",
             resources: [
                 .copy("Resources/catalog.json"),
@@ -31,7 +35,7 @@ let package = Package(
         ),
         .testTarget(
             name: "BootsahiTests",
-            dependencies: ["Bootsahi", "MediaWriterCore"],
+            dependencies: ["Bootsahi", "MediaWriterCore", .product(name: "MacMoveCore", package: "MacMove")],
             path: "Tests/BootsahiTests"
         ),
     ]
