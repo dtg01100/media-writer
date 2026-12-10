@@ -270,3 +270,75 @@ func TestImageRepoTag(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistryHostNormalizesTheDefaultPort(t *testing.T) {
+	for _, c := range []struct{ raw, want string }{
+		{"https://ghcr.io", "ghcr.io"},
+		{"https://ghcr.io:443", "ghcr.io"},
+		{"http://ghcr.io:80/", "ghcr.io"},
+		{"https://GHCR.IO.", "ghcr.io"},
+		{"ghcr.io:443/projectbluefin/utah", "ghcr.io"},
+	} {
+		if got := registryHost(c.raw); got != c.want {
+			t.Errorf("registryHost(%q) = %q, want %q", c.raw, got, c.want)
+		}
+	}
+}
+
+// A request can name a projectbluefin image while telling the helper to fetch
+// it from another registry. That host cannot be allowed to skip the signer
+// policy: a mirror without the .sig tag, or one that serves different bytes,
+// would otherwise build unverified.
+func TestSignerForRefusesProjectBluefinImageFromAnotherHost(t *testing.T) {
+	for _, reg := range []string{"https://mirror.example.com", "https://ghcr.io.example.com"} {
+		if _, err := signerFor(reg, "projectbluefin/bluefin"); err == nil {
+			t.Errorf("signerFor(%q, projectbluefin/bluefin) allowed the build", reg)
+		}
+	}
+	if _, err := signerFor("https://mirror.example.com", "tuna-os/flounder"); err != nil {
+		t.Errorf("a custom image from another registry should stay allowed: %v", err)
+	}
+}
+
+func TestVerifySourceRefusesProjectBluefinImageFromAnotherRegistry(t *testing.T) {
+	req := &Request{
+		SchemaVersion:  1,
+		Kind:           "build-request",
+		Image:          "ghcr.io/projectbluefin/dakota:stable",
+		Registry:       "https://mirror.example.com",
+		Target:         &Target{Platform: "linux/amd64"},
+		ResolvedInputs: &ResolvedInputs{},
+	}
+	doc, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = VerifySource(context.Background(), nil, doc)
+	kind, _ := protocol.Classify(err)
+	if kind != protocol.KindVerifyMismatch {
+		t.Fatalf("kind = %s, err %v", kind, err)
+	}
+}
+
+func TestVerifySourceAcceptsTheDefaultPortForGHCR(t *testing.T) {
+	src := dakotaRegistry(t)
+	req := &Request{
+		SchemaVersion:  1,
+		Kind:           "build-request",
+		Image:          "ghcr.io/" + fixtureRepo + ":stable",
+		Registry:       "https://ghcr.io:443",
+		Target:         &Target{Platform: "linux/amd64"},
+		ResolvedInputs: &ResolvedInputs{},
+	}
+	doc, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := VerifySource(context.Background(), src.client(t), doc)
+	if err != nil {
+		t.Fatalf("https://ghcr.io:443 should be ghcr.io: %v", err)
+	}
+	if !bytes.Contains(out, []byte(`"platformManifestDigest":"`+fixtureDigest+`"`)) {
+		t.Fatalf("request was not pinned to the signed digest:\n%s", out)
+	}
+}

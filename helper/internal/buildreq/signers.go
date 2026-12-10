@@ -107,10 +107,23 @@ var utahSigner = Signer{
 // keeps its old behaviour. An error means the repository is one we know signs
 // images but has no policy yet: refuse it rather than build it unverified.
 func signerFor(registryURL, repo string) (Signer, error) {
-	if registryHost(registryURL) != "ghcr.io" {
-		return Signer{}, nil
+	host := registryHost(registryURL)
+	if host == "" {
+		host = "ghcr.io"
 	}
 	repo = strings.ToLower(strings.Trim(strings.TrimSpace(repo), "/"))
+	if host != "ghcr.io" {
+		// A request may name the ghcr.io projectbluefin image but fetch it from
+		// another registry. Verification would still be sound (the payload
+		// names the digest), but a mirror that drops the .sig tag, or a
+		// registry that answers with another image, would turn a missing
+		// policy into a silent build. Refuse it; custom images are still
+		// allowed from anywhere.
+		if strings.HasPrefix(repo, "projectbluefin/") {
+			return Signer{}, fmt.Errorf("%s is a Project Bluefin image, but the request fetches it from %s instead of ghcr.io", repo, host)
+		}
+		return Signer{}, nil
+	}
 	switch {
 	case repo == "projectbluefin/bluefin", repo == "projectbluefin/bluefin-nvidia":
 		return bluefinSigner, nil
@@ -131,7 +144,10 @@ func registryHost(raw string) string {
 	if i := strings.Index(s, "/"); i >= 0 {
 		s = s[:i]
 	}
-	return s
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		s = h
+	}
+	return strings.TrimSuffix(strings.Trim(s, "[]"), ".")
 }
 
 // imageRepoTag splits an image reference into repository and tag. A digest
