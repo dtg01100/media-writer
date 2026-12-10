@@ -20,6 +20,7 @@ load_oem_gate() {
     NATIVE_BUNDLE_PARENT="wootc Native"
     GUI_ACCOUNT_RESTART=false
     fail() { printf '[FAIL] %s\n' "$*" >&2; }
+    infra_fail() { printf '[INFRA] %s\n' "$*" >&2; }
     pass() { printf '[PASS] %s\n' "$*"; }
     qga_windows_probe() { return 0; }
     gui_prepare_account() { touch "$BATS_TEST_TMPDIR/fixture-mutated"; }
@@ -97,6 +98,15 @@ load_oem_gate() {
     SUMMARY_RC=1 run verify_oem_native_summary
     [ "$status" -ne 0 ]
     [[ "$output" == *"[FAIL] Control-panel proof: the installed native shell did not render"* ]]
+    [[ "$output" != *"[PASS]"* ]]
+}
+
+@test "a lost QGA channel during the OEM summary does not blame the native shell" {
+    load_oem_gate
+    SUMMARY_RC=42 run verify_oem_native_summary
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"[INFRA]"* ]]
+    [[ "$output" != *"[FAIL]"* ]]
     [[ "$output" != *"[PASS]"* ]]
 }
 

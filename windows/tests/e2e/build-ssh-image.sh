@@ -126,8 +126,9 @@ mkdir -m 700 -p /run/shm/wootc-control || exit 1
 
 while true; do
   rm -f /run/shm/qemu.end /run/shm/qemu.pid /run/shm/qemu.pty /run/shm/console.pid /run/shm/console.sock
-  /run/entry.sh || true
-  echo "[wootc-entrypoint] QEMU exited; restarting in 2 seconds..."
+  rc=0
+  /run/entry.sh || rc=$?
+  echo "[wootc-entrypoint] $(date -u +%Y-%m-%dT%H:%M:%SZ) QEMU exited (rc=$rc); restarting in 2 seconds..."
   sleep 2
 done
 EOF

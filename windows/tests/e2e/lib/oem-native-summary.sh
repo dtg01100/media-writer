@@ -16,8 +16,8 @@
 # native GUI cell's native_summary_capture.
 #
 # Needs SCRIPT_DIR, NATIVE_PACKAGE_DIR, NATIVE_SETUP_ASSET, NATIVE_SETUP_BRAND,
-# FIRSTBOOT_RECORD_FILE, fail, qga_windows_probe, qga_restart_windows,
-# qga_wait_windows, gui_prepare_account (gui-session.sh),
+# FIRSTBOOT_RECORD_FILE, fail, infra_fail, qga_windows_probe,
+# qga_restart_windows, qga_wait_windows, gui_prepare_account (gui-session.sh),
 # native_summary_capture (native-proof.sh) and gui-native.sh.
 
 # Before any VM work: the staged setup must carry this run's native package,
@@ -67,6 +67,14 @@ verify_oem_native_summary() {
         qga_restart_windows "Windows UI fixture account repair" 600 || { fail "Control-panel proof: the account-repair restart was not observed"; return 1; }
         qga_wait_windows 120 || { fail "Control-panel proof: Windows did not answer after the account-repair restart"; return 1; }
     fi
-    native_summary_capture || { fail "Control-panel proof: the installed native shell did not render this boot's observed facts"; return 1; }
+    local summary_rc=0
+    native_summary_capture || summary_rc=$?
+    if [ "$summary_rc" -eq "${WOOTC_QGA_TRANSPORT_EXIT:-42}" ]; then
+        infra_fail "Control-panel proof: QGA channel lost before the installed native shell could be observed"
+        return 1
+    elif [ "$summary_rc" -ne 0 ]; then
+        fail "Control-panel proof: the installed native shell did not render this boot's observed facts"
+        return 1
+    fi
     pass "Installed native shell renders this boot's kernel, source image, bridge counts and boot ID"
 }

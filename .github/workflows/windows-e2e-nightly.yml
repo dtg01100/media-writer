@@ -26,6 +26,7 @@ on:
       phase3: { description: 'Run rung-3 graduate (full 1→2→3 onto a blank 2nd disk)', type: boolean, default: false }
       bootloader: { description: 'Force Phase-2 bootloader: grub2 (ostree) | systemd (composefs) | blank=auto', type: string, default: '' }
       replace_windows: { description: '"Replace Windows" stages 1 and 3 (#35): needs gui_install; room made, Linux moved into it and booted natively, uninstall refuses, then the space is given back', type: boolean, default: false }
+      flake_retry: { description: 'Internal: set by the auto-retry job on its single re-dispatch of a flake-classified failure. Leave empty when dispatching by hand.', type: string, default: '' }
 
 permissions:
   contents: read
@@ -63,3 +64,39 @@ jobs:
       phase3: ${{ github.event.inputs.phase3 == 'true' }}
       bootloader: ${{ github.event.inputs.bootloader || '' }}
       replace_windows: ${{ github.event.inputs.replace_windows == 'true' }}
+
+  # ── flake auto-retry ──────────────────────────────────────────────────────
+  # Mirrors windows-e2e-gui.yml: when the harness classifies a failure as an
+  # infrastructure channel loss (flake-verdict.txt: qga-channel-lost or
+  # serial-feed-lost), re-dispatch once with the same inputs. Unclassified
+  # failures are never retried, and flake_retry=1 caps this at one retry.
+  flake-retry:
+    permissions:
+      actions: write     # re-dispatch this workflow once
+    needs: e2e
+    if: ${{ always() && needs.e2e.result == 'failure' && needs.e2e.outputs.flake_verdict != '' && (github.event_name == 'schedule' || inputs.flake_retry == '') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      IMAGE: ${{ inputs.image || 'ghcr.io/tuna-os/yellowfin:gnome' }}
+      WIN_VERSION: ${{ inputs.win_version || '11' }}
+      GUI_DOCUMENTS: ${{ (github.event_name == 'schedule' || inputs.gui_documents) && 'true' || 'false' }}
+      BITLOCKER: ${{ (github.event_name == 'schedule' || inputs.gui_documents) && 'on' || inputs.bitlocker || 'off' }}
+      USE_BASE_IMAGE: ${{ (github.event_name == 'schedule' || inputs.use_base_image) && 'true' || 'false' }}
+      GUI_INSTALL: ${{ inputs.gui_install && 'true' || 'false' }}
+      GUI_FRONTEND: ${{ inputs.gui_frontend || 'native' }}
+      PHASE3: ${{ inputs.phase3 && 'true' || 'false' }}
+      BOOTLOADER: ${{ inputs.bootloader || '' }}
+      REPLACE_WINDOWS: ${{ inputs.replace_windows && 'true' || 'false' }}
+      VERDICT: ${{ needs.e2e.outputs.flake_verdict }}
+    steps:
+      - run: |
+          echo "Re-dispatching once: harness classified the failure as '$VERDICT'"
+          gh workflow run windows-e2e-nightly.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f image="$IMAGE" -f win_version="$WIN_VERSION" -f gui_documents="$GUI_DOCUMENTS" \
+            -f bitlocker="$BITLOCKER" -f use_base_image="$USE_BASE_IMAGE" -f gui_install="$GUI_INSTALL" \
+            -f gui_frontend="$GUI_FRONTEND" -f phase3="$PHASE3" -f bootloader="$BOOTLOADER" \
+            -f replace_windows="$REPLACE_WINDOWS" -f flake_retry=1

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Strict native full-cycle evidence. Caller supplies the existing QGA wrappers,
-# GUI session helpers, ARTIFACT_DIR/SCRIPT_DIR/REPO_ROOT, and fail().
+# GUI session helpers, ARTIFACT_DIR/SCRIPT_DIR/REPO_ROOT, and warn()/fail().
 native_proof_enabled() { [ "${WOOTC_E2E_NATIVE_PROOF:-0}" = 1 ]; }
 
 native_proof_stage_file() {
@@ -86,23 +86,80 @@ native_proof_capture_return() {
 
 native_proof_observe_return() {
     native_proof_schedule return || return 1
-    local deadline state journey suffix
+    local deadline state poll_err journey suffix rc reconnect_tried transport_exit msg
+    transport_exit="${WOOTC_QGA_TRANSPORT_EXIT:-42}"
     deadline=$(deadline_in 240)
     state=""
+    reconnect_tried=false
     while ! past_deadline "$deadline"; do
-        state=$(qga_powershell '$d="'"$NATIVE_PROOF_GUEST"'"; if (Test-Path "$d\return.error") { Get-Content "$d\return.error" -Raw; exit 1 }; if (Test-Path "$d\return.done") { "observed" }' 2>/dev/null) || {
-            fail "Native return observer failed: $state"; return 1;
-        }
-        [ "${state//$'\r'/}" = observed ] && break
-        sleep 2
+        rc=0
+        # Return exit 0 with an explicit status tag for return.error and
+        # return.done so a QGA transport failure or QEMU exit (exit 42/124) is
+        # never misreported as a blank guest observer error (nightly 47755423090).
+        # Keep stderr separate from stdout so stray guest PowerShell or runtime
+        # warnings never mask an `observed` or `error:...` stdout tag.
+        state=$(qga_powershell '$d="'"$NATIVE_PROOF_GUEST"'"; if (Test-Path "$d\return.error") { Write-Output ("error:" + (Get-Content "$d\return.error" -Raw)); exit 0 }; if (Test-Path "$d\return.done") { Write-Output "observed"; exit 0 }' 2>"$NATIVE_PROOF_DIR/return-poll.stderr") || rc=$?
+        state="${state//$'\r'/}"
+        poll_err=$(cat "$NATIVE_PROOF_DIR/return-poll.stderr" 2>/dev/null || true)
+        poll_err="${poll_err//$'\r'/}"
+        if [ "$rc" -eq 0 ]; then
+            if [ "$state" = observed ]; then
+                break
+            fi
+            if [[ "$state" == error:* ]]; then
+                msg="${state#error:}"
+                fail "Native return observer failed: ${msg:-<empty return.error>}"
+                return 1
+            fi
+            sleep 2
+            continue
+        fi
+        # A deaf channel has no opinion about the product (Lesson §33): try one
+        # bounded reconnect cycle on transport loss, then classify as
+        # qga-channel-lost instead of blaming the native shell.
+        if [ "$rc" -eq "$transport_exit" ] || [ "$rc" -eq 124 ] || ! qga_probe; then
+            warn "Native return observer poll lost QGA (exit $rc): ${poll_err:-${state:-<no output>}}"
+            if [ "$reconnect_tried" = false ]; then
+                reconnect_tried=true
+                if qga_reconnect_cycle; then
+                    sleep 2
+                    continue
+                fi
+            fi
+            qga_channel_lost "the native return observation"
+            return "$transport_exit"
+        fi
+        fail "Native return observer poll failed (exit $rc): ${poll_err:-${state:-<no output>}}"
+        return 1
     done
-    [ "${state//$'\r'/}" = observed ] || { fail "Native return UIA/framebuffer observation timed out"; return 1; }
+    if [ "$state" != observed ]; then
+        if ! qga_probe && { [ "$reconnect_tried" = true ] || ! qga_reconnect_cycle; }; then
+            qga_channel_lost "the native return observation"
+            return "$transport_exit"
+        fi
+        fail "Native return UIA/framebuffer observation timed out"
+        return 1
+    fi
     for journey in "$@"; do
         for suffix in uia.json observation.json png; do
-            qga_call read "$NATIVE_PROOF_GUEST\\$journey.$suffix" > "$NATIVE_PROOF_DIR/$journey.$suffix" || return 1
+            if ! qga_call_retry read "$NATIVE_PROOF_GUEST\\$journey.$suffix" > "$NATIVE_PROOF_DIR/$journey.$suffix"; then
+                if ! qga_probe && { [ "$reconnect_tried" = true ] || ! qga_reconnect_cycle; }; then
+                    qga_channel_lost "reading native return artifact $journey.$suffix"
+                    return "$transport_exit"
+                fi
+                fail "Native return artifact read failed: $journey.$suffix"
+                return 1
+            fi
         done
     done
-    qga_call read "$NATIVE_PROOF_GUEST\\windows-current-observation.json" > "$NATIVE_PROOF_DIR/windows-current-observation.json" || return 1
+    if ! qga_call_retry read "$NATIVE_PROOF_GUEST\\windows-current-observation.json" > "$NATIVE_PROOF_DIR/windows-current-observation.json"; then
+        if ! qga_probe && { [ "$reconnect_tried" = true ] || ! qga_reconnect_cycle; }; then
+            qga_channel_lost "reading native return artifact windows-current-observation.json"
+            return "$transport_exit"
+        fi
+        fail "Native return artifact read failed: windows-current-observation.json"
+        return 1
+    fi
 }
 
 native_proof_cleanup() {
@@ -130,7 +187,11 @@ native_summary_capture() {
     python3 "$SCRIPT_DIR/native-proof.py" summary-init "$NATIVE_PROOF_DIR" "$NATIVE_PACKAGE_DIR" "$RUN_ID" "$NATIVE_BUILD" || return 1
     native_proof_stage_observer || return 1
     qga_windows_probe && gui_wait_interactive_session || return 1
-    native_proof_observe_return installed-boot-summary windows-return || return 1
+    local rc=0
+    native_proof_observe_return installed-boot-summary windows-return || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        return "$rc"
+    fi
     python3 "$SCRIPT_DIR/native-proof.py" summary "$NATIVE_PROOF_DIR" "$FIRSTBOOT_RECORD_FILE" || {
         fail "Native installed summary differs from independently observed Linux"; return 1;
     }
