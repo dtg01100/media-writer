@@ -2,6 +2,7 @@
 
 import configparser
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -70,6 +71,8 @@ class HarnessRegressions(unittest.TestCase):
         # Dakota's os-release ID is bluefin-dakota, so bootc names the migrated
         # system's own entry bootc_bluefin_dakota-*.conf. The post-commit check
         # must pass that entry and still report an OSTree one (tuna-os#174).
+        # Newer bootc writes composefs.digest= instead of composefs=.
+        karg = re.search(r"^CFS_KARG_RE='([^']*)'$", HARNESS, re.M).group(1)
         line = next(
             line.strip()
             for line in HARNESS.splitlines()
@@ -78,19 +81,32 @@ class HarnessRegressions(unittest.TestCase):
         command = line.split('"', 1)[1].rsplit('"', 1)[0]
         command = command.replace("\\$", "$").replace('\\"', '"')
         composefs = "title Bluefin Dakota\noptions root=UUID=fixture composefs=0123456789abcdef\n"
+        digest = (
+            "title Bluefin Dakota\n"
+            "options root=UUID=fixture rw composefs.digest=v1-sha512-12:0123456789abcdef\n"
+        )
         ostree = "title Bluefin\noptions ostree=/ostree/deploy/bluefin/deploy/fixture\n"
+        dracut = "title Bluefin\noptions root=UUID=fixture rd.composefs=1\n"
         cases = {
             "own entry named bluefin": (
                 {"bootc_bluefin_dakota-20261210-1.conf": composefs},
                 [],
             ),
+            "newer bootc digest argument": (
+                {"bootc_bluefin_dakota-20261210-1.conf": digest},
+                [],
+            ),
             "no entries": ({}, []),
             "ostree entry left behind": (
                 {
-                    "bootc_bluefin_dakota-20261210-1.conf": composefs,
+                    "bootc_bluefin_dakota-20261210-1.conf": digest,
                     "ostree-0-1.conf": ostree,
                 },
                 ["ostree-0-1.conf"],
+            ),
+            "dracut flag is not a booted image": (
+                {"bootc_bluefin_dakota-20261210-1.conf": dracut},
+                ["bootc_bluefin_dakota-20261210-1.conf"],
             ),
         }
         for name, (files, expected) in cases.items():
@@ -104,6 +120,7 @@ class HarnessRegressions(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     check=True,
+                    env={**os.environ, "CFS_KARG_RE": karg},
                 )
                 self.assertEqual(
                     sorted(Path(found).name for found in result.stdout.split()), expected

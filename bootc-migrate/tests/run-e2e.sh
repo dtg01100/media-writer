@@ -2840,7 +2840,7 @@ RECOVERYASSERT
             done
             [ "$FAULT_BOOT_OK" = yes ] || { echo "FAIL: recovered composefs boot did not return"; exit 1; }
             assert_boot_id_changed "$PRE_FAULT_RECOVERY_BOOT_ID" "boot transaction recovery reboot"
-            ssh $SSH_OPTS root@localhost "grep -qE '(^| )composefs=' /proc/cmdline" || {
+            ssh $SSH_OPTS root@localhost "grep -qE '$CFS_KARG_RE' /proc/cmdline" || {
                 echo "FAIL: recovered boot did not return to composefs"; exit 1; }
             assert_system_healthy "boot transaction recovery"
             step "=== composefs-to-ostree fault recovery PASSED ==="
@@ -3968,7 +3968,7 @@ for V in /sysroot/state/os/default/var /var; do
     [ -x "$V/lib/bootc-migrate/bin/bootc-migrate" ] && break
 done
 "$V/lib/bootc-migrate/bin/bootc-migrate" --version || { echo "FAIL: no rollback copy of bootc-migrate under $V/lib/bootc-migrate/bin"; exit 1; }
-ENTRY=$(grep -l composefs= /boot/loader/entries/*.conf /boot/efi/loader/entries/*.conf /run/bootc-migrate/esp-migration/loader/entries/*.conf 2>/dev/null | head -n1 || true)
+ENTRY=$(grep -lE '(^|[[:space:]])composefs(\.digest)?=' /boot/loader/entries/*.conf /boot/efi/loader/entries/*.conf /run/bootc-migrate/esp-migration/loader/entries/*.conf 2>/dev/null | head -n1 || true)
 if [ -n "$ENTRY" ]; then
     grep -E '^options' "$ENTRY"
     grep -E '^options' "$ENTRY" | grep -qw 'systemd.show_status=1' || { echo "FAIL: --debug-boot did not reach $ENTRY"; exit 1; }
@@ -4762,8 +4762,9 @@ echo "OK: no rpm-ostree unit references in /etc/systemd/."
 # 3. Every BLS entry on the ESP boots composefs. Judge an entry by what it
 # boots, not by its file name: Dakota's os-release ID is bluefin-dakota, so
 # bootc names its own entries bootc_bluefin_dakota-*.conf (port of
-# tuna-os/media-writer#174).
-BLUEFIN_ESP=$(ssh $SSH_OPTS root@localhost "for f in /boot/efi/loader/entries/*.conf; do [ -f \"\$f\" ] || continue; grep -q '^options.* composefs=' \"\$f\" || echo \"\$f\"; done")
+# tuna-os/media-writer#174). Use CFS_KARG_RE so both kernel-argument forms
+# (`composefs=` and newer bootc's `composefs.digest=`) count.
+BLUEFIN_ESP=$(ssh $SSH_OPTS root@localhost "for f in /boot/efi/loader/entries/*.conf; do [ -f \"\$f\" ] || continue; grep -Eq \"^options.*$CFS_KARG_RE\" \"\$f\" || echo \"\$f\"; done")
 if [ -n "$BLUEFIN_ESP" ]; then
     echo "FAIL: ESP BLS entries that do not boot composefs (Bluefin/OSTree left over): $BLUEFIN_ESP"; exit 1
 fi
