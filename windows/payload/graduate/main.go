@@ -17,17 +17,26 @@ import (
 	"strings"
 )
 
-// graduateTools is where the Phase 2 overlay puts the target image's own
-// e2fsprogs (with its libraries in lib/) when the initrd lacks them
+// graduateTools is where the Phase 2 overlay puts the deployer's e2fsprogs
+// as a private closure, with their loader at lib/ld.so
 // (payload/deployer/phase2-overlay.sh stage_graduate_tools).
 const graduateTools = "/usr/lib/wootc/graduate-tools"
 
 type systemTools struct{}
 
+// lookTool returns the program to run and the arguments in front of the
+// tool's own: the staged closure through its loader, else the initrd's tool.
 func lookTool(name string) (string, []string, bool) {
-	staged := filepath.Join(graduateTools, name)
-	if st, err := os.Stat(staged); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 {
-		return staged, []string{"LD_LIBRARY_PATH=" + filepath.Join(graduateTools, "lib")}, true
+	return lookToolIn(graduateTools, name)
+}
+
+func lookToolIn(dir, name string) (string, []string, bool) {
+	staged := filepath.Join(dir, name)
+	loader := filepath.Join(dir, "lib", "ld.so")
+	if st, err := os.Stat(staged); err == nil && st.Mode().IsRegular() {
+		if ld, err := os.Stat(loader); err == nil && ld.Mode().IsRegular() {
+			return loader, []string{"--library-path", filepath.Join(dir, "lib"), staged}, true
+		}
 	}
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil, true
@@ -37,13 +46,11 @@ func lookTool(name string) (string, []string, bool) {
 
 // run runs a tool and returns its exit code with the error.
 func run(name string, args ...string) (int, error) {
-	path, env, ok := lookTool(name)
+	path, prefix, ok := lookTool(name)
 	if !ok {
 		return -1, fmt.Errorf("%s is not in this initramfs", name)
 	}
-	cmd := exec.Command(path, args...)
-	cmd.Env = append(os.Environ(), env...)
-	out, err := cmd.CombinedOutput()
+	out, err := exec.Command(path, append(prefix, args...)...).CombinedOutput()
 	if err != nil {
 		code := -1
 		var exit *exec.ExitError

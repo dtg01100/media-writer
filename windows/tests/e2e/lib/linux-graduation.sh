@@ -99,8 +99,10 @@ linux_graduation_check() {
     qga_call exec /bin/sh -c "cat $LINUX_GRADUATION_HOST/linux-graduation.log" \
         > "$ARTIFACT_DIR/linux-graduation.log" 2>/dev/null || true
     sed 's/^/    /' "$ARTIFACT_DIR/linux-graduation.log" 2>/dev/null | tail -20
+    local graduated=false
     if out=$(python3 "$SCRIPT_DIR/linux-graduation-check.py" graduated "$record" "$room" 2>&1); then
         product_pass linux-graduated "Replace Windows: the copy in the partitions is verified and has UUIDs of its own"
+        graduated=true
     else
         printf '%s\n' "$out" | sed 's/^/    linux-graduation: /'
         product_fail "Replace Windows: the move into the partitions did not complete"
@@ -126,6 +128,15 @@ linux_graduation_check() {
         return 1
     fi
     product_pass linux-graduated-windows-return "Replace Windows: Windows returned after the move"
+
+    # Without a graduated copy there is no native entry and nothing for
+    # uninstall to keep: the steps below would only measure that again, and
+    # the give-back of step 5 would really run and take the room the final
+    # uninstall check needs (run 47516625850).
+    if [ "$graduated" != true ]; then
+        info "Replace Windows: no graduated copy, so the native boot and the kept-space checks do not run"
+        return 0
+    fi
 
     # 4. The native boot: the default entry of the wootc menu.
     if ! graduation_restart_into_linux "$guid" "$root"; then
