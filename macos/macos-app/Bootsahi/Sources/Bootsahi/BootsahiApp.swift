@@ -70,12 +70,11 @@ struct AppRootView: View {
 
     var body: some View {
         Group {
-            switch app.screen {
-            case .welcome: WelcomeView()
-            case .chooser: ModeChooserView()
-            case .install: ContentView()
-            case .write: WriteRootView()
-            case .turnedOff: TurnedOffView()
+            if let move = MoveLaunch.launched {
+                // Drive mode only (MoveLaunch): the move flow's first screen.
+                MoveWelcomeView(profile: move.0, eligibility: move.1)
+            } else {
+                screen
             }
         }
         .animation(.easeInOut(duration: 0.18), value: app.screen)
@@ -86,6 +85,19 @@ struct AppRootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(app.linkRefusal ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var screen: some View {
+        Group {
+            switch app.screen {
+            case .welcome: WelcomeView()
+            case .chooser: ModeChooserView()
+            case .install: ContentView()
+            case .write: WriteRootView()
+            case .turnedOff: TurnedOffView()
+            }
         }
     }
 }

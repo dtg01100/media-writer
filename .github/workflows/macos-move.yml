@@ -15,6 +15,8 @@ name: macos-move
 #            `diskutil apfs resizeContainer` with TUNAESP and TUNABOX
 #            triplets, through the app's own code
 #            (macos/scripts/mac-move-rehearsal.sh).
+#   ui       The first screen of the move flow for each generation, in
+#            the real app (MoveWelcomeTests), as screenshots.
 
 permissions:
   contents: read
@@ -24,12 +26,14 @@ on:
     paths:
       - "macos/macos-app/MacMove/**"
       - "macos/scripts/mac-move-*"
+      - "macos/macos-app/Bootsahi/**/Move*"
       - ".github/workflows/macos-move.yml"
   push:
     branches: [main]
     paths:
       - "macos/macos-app/MacMove/**"
       - "macos/scripts/mac-move-*"
+      - "macos/macos-app/Bootsahi/**/Move*"
       - ".github/workflows/macos-move.yml"
   workflow_dispatch:
 
@@ -165,4 +169,36 @@ jobs:
         with:
           name: mac-move-rehearsal-${{ matrix.runner }}
           path: ${{ runner.temp }}/rehearsal
+          if-no-files-found: warn
+
+  ui:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    defaults:
+      run:
+        working-directory: macos/macos-app/Bootsahi
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # The same pre-6.2 toolchain as the app build job.
+      - name: select pre-6.2 Xcode
+        run: |
+          xcode=$(printf '%s\n' /Applications/Xcode_16*.app | sort -V | tail -n1)
+          [ -d "$xcode" ] || { echo "::error::no Xcode 16.x on this runner"; exit 1; }
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: the move screens for each generation
+        env:
+          BOOTSAHI_MOVE_CAPTURE_DIR: ${{ runner.temp }}/move-screens
+        run: |
+          swift test --filter MoveWelcomeTests
+          ls -l "$BOOTSAHI_MOVE_CAPTURE_DIR"
+          [ "$(find "$BOOTSAHI_MOVE_CAPTURE_DIR" -name 'move-*.png' | wc -l)" -eq 5 ]
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: mac-move-screens
+          path: ${{ runner.temp }}/move-screens
           if-no-files-found: warn
