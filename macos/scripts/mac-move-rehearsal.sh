@@ -6,8 +6,10 @@
 # real `diskutil apfs resizeContainer` with triplets through the app's own
 # code (tunaos-mac-move shrink). Then it checks:
 #   - the container shrank to the planned size, and the data is unchanged;
-#   - TUNAESP (FAT32) and TUNABOX (exFAT) are on the disk, after the
-#     container, and both mount;
+#   - TUNAESP (FAT32), TUNABOX (exFAT) and TUNAROOT (the FAT32 placeholder
+#     of the Linux root) are on the disk, after the container, and mount;
+#   - stub_info.json names the three partitions by role and PARTUUID, the
+#     PARTUUIDs that diskutil reports;
 #   - the snapshot thin step runs on the image volume.
 #
 # The shrink refuses a container that is not on the image (--whole-disk), so
@@ -77,7 +79,7 @@ echo "== shrink, with the real resizeContainer and triplets"
 shrink_status=0
 # shellcheck disable=SC2024
 sudo "$BIN" shrink --volume "$volume" --drive-mode --image-rehearsal --export-bytes "$EXPORT_BYTES" \
-    --whole-disk "$whole" > "$OUT/shrink.json" || shrink_status=$?
+    --whole-disk "$whole" --stub-info "$OUT/stub_info.json" > "$OUT/shrink.json" || shrink_status=$?
 jq . "$OUT/shrink.json"
 diskutil list "$whole" | tee "$OUT/diskutil-list.txt"
 if [[ $shrink_status -ne 0 ]]; then
@@ -107,6 +109,19 @@ esp_fs=$(plutil -extract FilesystemType raw "$OUT/esp-info.plist" 2>/dev/null ||
 echo "TUNABOX $box_part: $box_fs; TUNAESP $esp_part: $esp_fs"
 [[ "$box_fs" == exfat ]] || fail "TUNABOX is $box_fs, not exfat"
 [[ "$esp_fs" == msdos ]] || fail "TUNAESP is $esp_fs, not msdos"
+
+echo "== TUNAROOT and stub_info.json"
+root_part=$(jq -r '.shrink.partitionsAfter[] | select(.name == "TUNAROOT") | .identifier' "$OUT/shrink.json")
+[[ -n "$root_part" ]] || fail "TUNAROOT missing"
+root_fs=$(diskutil info -plist "$root_part" | plutil -extract FilesystemType raw - 2>/dev/null || echo none)
+[[ "$root_fs" == msdos ]] || fail "TUNAROOT is $root_fs, not msdos"
+jq . "$OUT/stub_info.json"
+for pair in "esp:$esp_part" "box:$box_part" "target:$root_part"; do
+    role=${pair%%:*}; part=${pair#*:}
+    want=$(diskutil info -plist "$part" | plutil -extract DiskUUID raw - 2>/dev/null | tr 'A-Z' 'a-z' || true)
+    got=$(jq -r --arg r "$role" '.partitions[] | select(.role == $r) | .uuid' "$OUT/stub_info.json")
+    [[ -n "$want" && "$got" == "$want" ]] || fail "stub_info.json role $role: $got, diskutil says $want"
+done
 diskutil mount "$box_part" >/dev/null 2>&1 || true
 box_mount=$(diskutil info -plist "$box_part" | plutil -extract MountPoint raw - 2>/dev/null || true)
 [[ -n "$box_mount" && -d "$box_mount" ]] || fail "TUNABOX does not mount"

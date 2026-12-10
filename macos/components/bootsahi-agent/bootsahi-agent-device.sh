@@ -141,6 +141,10 @@ resolve_role_device() {
         log "partition with role '$role' has no recorded PARTUUID"
         return 1
     fi
+    # macOS reports DiskUUID in upper case; udev names by-partuuid links in
+    # lower case. Normalise here so a stub written verbatim from diskutil still
+    # resolves.
+    uuid=${uuid,,}
     dev=$(readlink -f "$PARTUUID_DIR/$uuid" 2>/dev/null || true)
     if [ -z "$dev" ] || [ ! -b "$dev" ]; then
         log "PARTUUID $uuid (role '$role') does not resolve to a block device under $PARTUUID_DIR"

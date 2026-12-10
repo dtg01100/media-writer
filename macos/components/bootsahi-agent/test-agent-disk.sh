@@ -430,6 +430,13 @@ EOF
 	# changes nothing more.
 	r=$(run_agent "$WORK/stub-intel.json" BOOTSAHI_PLATFORM=intel-mac)
 	check_exit "exit code (intel-mac retry, types already set)" 0 "$r"
+
+	# The stub as macOS diskutil would write it: upper-case PARTUUIDs. udev
+	# names by-partuuid links lower case, so the agent must normalise before
+	# resolving or every role lookup fails on real Intel hardware.
+	jq '(.partitions[].uuid) |= ascii_upcase' "$WORK/stub-intel.json" >"$WORK/stub-intel-upper.json"
+	r=$(run_agent "$WORK/stub-intel-upper.json" BOOTSAHI_PLATFORM=intel-mac)
+	check_exit "exit code (intel-mac, upper-case PARTUUIDs)" 0 "$r"
 	losetup -d "$MLOOP" 2>/dev/null || true
 fi
 

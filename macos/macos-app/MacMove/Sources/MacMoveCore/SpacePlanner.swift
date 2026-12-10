@@ -33,7 +33,11 @@ public struct PlannedPartition: Codable, Equatable {
         case esp
         /// TUNABOX, the exFAT moving box.
         case box
-        /// Free space for the Linux root. The install engine fills it.
+        /// The Linux root. On Intel, TUNAROOT: a FAT32 placeholder that the
+        /// x86_64 bootstrap clears, types as Linux and formats. The bootstrap
+        /// installs only into a partition whose PARTUUID the app recorded, so
+        /// the app makes it in the same resize. On Apple silicon the asahi
+        /// backend makes it.
         case root
     }
 
@@ -168,14 +172,14 @@ public enum SpacePlanner {
         let root = linuxSpace - fixedBytes - box
 
         var partitions = fixed
-        // Intel disk order: TUNAESP, TUNABOX, free space. Apple silicon:
+        // Intel disk order: TUNAESP, TUNABOX, TUNAROOT. Apple silicon:
         // stub, ESP, root, box (the asahi backend keeps its own order).
         if asahiLayout {
             partitions.append(PlannedPartition(role: .root, name: nil, bytes: root))
             partitions.append(PlannedPartition(role: .box, name: "TUNABOX", bytes: box))
         } else {
             partitions.append(PlannedPartition(role: .box, name: "TUNABOX", bytes: box))
-            partitions.append(PlannedPartition(role: .root, name: nil, bytes: root))
+            partitions.append(PlannedPartition(role: .root, name: "TUNAROOT", bytes: root))
         }
         let newContainer = limits.currentSize - linuxSpace
         let freeAfter = profile.disk.containerFree.map { $0 - linuxSpace }
@@ -194,8 +198,8 @@ public enum SpacePlanner {
     }
 
     /// `diskutil apfs resizeContainer <c> <size> <format> <name> <size> ...`.
-    /// The root stays free space after the triplets; the Intel install
-    /// engine makes it.
+    /// One call makes all three partitions. TUNAROOT is last, with size 0:
+    /// the rest of the space that macOS gives up.
     public static func intelResizeCommand(container: String, newContainerBytes: Int64,
                                           partitions: [PlannedPartition]) -> [String] {
         var command = ["/usr/sbin/diskutil", "apfs", "resizeContainer", container, "\(newContainerBytes)B"]
@@ -206,11 +210,10 @@ public enum SpacePlanner {
             case .box:
                 command += ["ExFAT", partition.name ?? "TUNABOX", "\(partition.bytes)B"]
             case .root:
-                // No triplet: diskutil leaves what the triplets do not use as
-                // free space. It refuses a "free %noformat%" triplet here
-                // ("The %noformat% option is not supported for this
-                // operation" on a hosted macos-15-intel runner).
-                break
+                // A FAT32 placeholder, not free space: the bootstrap needs a
+                // PARTUUID for it. (diskutil refuses a "free %noformat%"
+                // triplet here, hosted macos-15-intel, PR #144.)
+                command += ["MS-DOS FAT32", partition.name ?? "TUNAROOT", "0"]
             case .stub:
                 break
             }

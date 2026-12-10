@@ -42,6 +42,9 @@ final class SpacePlannerTests: XCTestCase {
             XCTAssertEqual(Array(command.prefix(4)), ["/usr/sbin/diskutil", "apfs", "resizeContainer",
                                                       profile.disk.containerReference!], context)
             XCTAssertTrue(command.contains("TUNAESP") && command.contains("TUNABOX"), context)
+            // The Linux root is a placeholder partition with a PARTUUID,
+            // last, with the rest of the space.
+            XCTAssertEqual(Array(command.suffix(3)), ["MS-DOS FAT32", "TUNAROOT", "0"], context)
             XCTAssertFalse(command.contains("limits"), context)
         }
     }
@@ -169,9 +172,10 @@ final class SpacePlannerTests: XCTestCase {
             container: "disk1", newContainerBytes: 100 * gb,
             partitions: [PlannedPartition(role: .esp, name: "TUNAESP", bytes: 600_000_000),
                          PlannedPartition(role: .box, name: "TUNABOX", bytes: 5 * gb),
-                         PlannedPartition(role: .root, name: nil, bytes: 40 * gb)])
+                         PlannedPartition(role: .root, name: "TUNAROOT", bytes: 40 * gb)])
         XCTAssertEqual(command, ["/usr/sbin/diskutil", "apfs", "resizeContainer", "disk1", "100000000000B",
                                  "MS-DOS FAT32", "TUNAESP", "600000000B",
-                                 "ExFAT", "TUNABOX", "5000000000B"])
+                                 "ExFAT", "TUNABOX", "5000000000B",
+                                 "MS-DOS FAT32", "TUNAROOT", "0"])
     }
 }

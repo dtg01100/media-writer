@@ -8,12 +8,15 @@ public struct PartitionInfo: Codable, Equatable {
     public var content: String?
     public var name: String?
     public var bytes: Int64?
+    /// The GPT partition GUID (DiskUUID), the PARTUUID that Linux sees.
+    public var uuid: String?
 
-    public init(identifier: String, content: String?, name: String?, bytes: Int64?) {
+    public init(identifier: String, content: String?, name: String?, bytes: Int64?, uuid: String? = nil) {
         self.identifier = identifier
         self.content = content
         self.name = name
         self.bytes = bytes
+        self.uuid = uuid
     }
 }
 
@@ -32,7 +35,8 @@ extension ProbeParsers {
             return PartitionInfo(identifier: identifier,
                                  content: part["Content"] as? String,
                                  name: part["VolumeName"] as? String,
-                                 bytes: int64(part["Size"]))
+                                 bytes: int64(part["Size"]),
+                                 uuid: part["DiskUUID"] as? String)
         }
     }
 }
@@ -57,6 +61,9 @@ public struct ShrinkReport: Codable, Equatable {
     public var resizeOutput: String?
     public var resizeError: String?
     public var partitionsAfter: [PartitionInfo]
+    /// Intel, after a good resize: the roles and PARTUUIDs for
+    /// `<TUNAESP>/bootsahi/stub_info.json`, which the x86_64 bootstrap reads.
+    public var stubInfo: StubInfo?
 
     public init(outcome: Outcome, reason: String? = nil, command: [String]? = nil, thinExit: Int32? = nil,
                 resizeExit: Int32? = nil, resizeOutput: String? = nil, resizeError: String? = nil,
@@ -122,6 +129,11 @@ public struct ContainerShrinker {
         } else if !Self.matches(plan: plan, partitions: partitions) {
             report.outcome = .failed
             report.reason = "partitions-do-not-match-plan"
+        } else if let stub = StubInfo(partitions: partitions) {
+            report.stubInfo = stub
+        } else {
+            report.outcome = .failed
+            report.reason = "missing-partuuid"
         }
         return report
     }
@@ -132,17 +144,19 @@ public struct ContainerShrinker {
         return Int(identifier.dropFirst(disk.count + 1)) != nil
     }
 
-    /// TUNAESP and TUNABOX exist once each, in the plan's order, after the
-    /// APFS container.
+    /// TUNAESP, TUNABOX and TUNAROOT exist once each, in the plan's order,
+    /// after the APFS container.
     static func matches(plan: SpacePlan, partitions: [PartitionInfo]) -> Bool {
         let names = partitions.map { $0.name ?? "" }
         guard let apfs = partitions.lastIndex(where: { $0.content == "Apple_APFS" }),
               names.filter({ $0 == "TUNAESP" }).count == 1,
               names.filter({ $0 == "TUNABOX" }).count == 1,
+              names.filter({ $0 == "TUNAROOT" }).count == 1,
               let esp = names.firstIndex(of: "TUNAESP"),
-              let box = names.firstIndex(of: "TUNABOX") else {
+              let box = names.firstIndex(of: "TUNABOX"),
+              let root = names.firstIndex(of: "TUNAROOT") else {
             return false
         }
-        return apfs < esp && esp < box
+        return apfs < esp && esp < box && box < root
     }
 }

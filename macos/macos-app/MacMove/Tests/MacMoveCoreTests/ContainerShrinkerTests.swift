@@ -43,8 +43,38 @@ final class ContainerShrinkerTests: XCTestCase {
                                                              wholeDisk: "disk4", volume: "/Volumes/MOVEREHEARSAL")
         XCTAssertEqual(report.outcome, .done, report.reason ?? "")
         XCTAssertEqual(runner.calls.first, plan.resizeCommand)
-        XCTAssertEqual(report.partitionsAfter.compactMap(\.name), ["EFI", "TUNAESP", "TUNABOX"])
+        XCTAssertEqual(report.partitionsAfter.compactMap(\.name), ["EFI", "TUNAESP", "TUNABOX", "TUNAROOT"])
         XCTAssertNil(report.thinExit)
+        // The roles and PARTUUIDs for stub_info.json, from diskutil's DiskUUID.
+        XCTAssertEqual(report.stubInfo?.partitions.map(\.role), ["esp", "box", "target"])
+        XCTAssertEqual(report.stubInfo?.partitions.map(\.uuid), [
+            "2e6f8b43-9c7a-4e7b-8d9c-1a2b3c4d5e61",
+            "2e6f8b43-9c7a-4e7b-8d9c-1a2b3c4d5e62",
+            "2e6f8b43-9c7a-4e7b-8d9c-1a2b3c4d5e63",
+        ], "PARTUUIDs must be lower case: udev's by-partuuid links are")
+    }
+
+    func testNoTunaRootOrNoPartUUIDFails() throws {
+        let profile = try imageProfile()
+        let plan = try imagePlan(profile)
+        let full = try Fixtures.data("probes/diskutil-list-after.plist")
+        let text = String(decoding: full, as: UTF8.self)
+        // TUNAROOT missing: the bootstrap would have no target.
+        let noRoot = RecordingRunner()
+        noRoot.outputs["/usr/sbin/diskutil list -plist disk4"] = CommandResult(
+            status: 0, output: Data(text.replacingOccurrences(of: "<string>TUNAROOT</string>",
+                                                              with: "<string>OTHER</string>").utf8))
+        XCTAssertEqual(ContainerShrinker(runner: noRoot).shrink(plan: plan, profile: profile, wholeDisk: "disk4",
+                                                                volume: "/").reason, "partitions-do-not-match-plan")
+        // A partition with no DiskUUID: no stub_info.json can be written.
+        let noUUID = RecordingRunner()
+        noUUID.outputs["/usr/sbin/diskutil list -plist disk4"] = CommandResult(
+            status: 0, output: Data(text.replacingOccurrences(of: "<string>2E6F8B43-9C7A-4E7B-8D9C-1A2B3C4D5E63</string>",
+                                                              with: "<string></string>").utf8))
+        let report = ContainerShrinker(runner: noUUID).shrink(plan: plan, profile: profile, wholeDisk: "disk4",
+                                                              volume: "/")
+        XCTAssertEqual(report.outcome, .failed)
+        XCTAssertEqual(report.reason, "missing-partuuid")
     }
 
     func testRefusesAContainerOnAnotherDisk() throws {

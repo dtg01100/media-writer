@@ -326,15 +326,17 @@ remove this gap.
 Intel (one call of `resizeContainer` with triplets):
 
 ```text
-[EFI (Apple)] [macOS APFS container, shrunk] [TUNAESP FAT32 600 MB] [TUNABOX exFAT] [free: Linux root]
+[EFI (Apple)] [macOS APFS container, shrunk] [TUNAESP FAT32 600 MB] [TUNABOX exFAT] [TUNAROOT FAT32, the Linux root]
 ```
 
 - **Decide (D6): a separate ESP for Linux on Intel.** Recommendation: yes.
   macOS updates write to the Apple ESP. With a separate ESP, the undo deletes
   only our own partitions. diskutil marks a FAT32 partition as basic data.
   Thus the Intel bootstrap sets the ESP type GUID of TUNAESP from Linux.
-- The bootstrap installs the OS into the free space with the same
-  role-to-PARTUUID rules that `bootsahi-agent` uses.
+- The same call makes TUNAROOT, a FAT32 placeholder for the Linux root. The
+  app writes the PARTUUID of each partition to `stub_info.json` on TUNAESP.
+  The bootstrap installs the OS into TUNAROOT with the same role-to-PARTUUID
+  rules that `bootsahi-agent` uses.
 
 Apple silicon (the asahi-installer makes the stub, the ESP and the Linux
 partitions):

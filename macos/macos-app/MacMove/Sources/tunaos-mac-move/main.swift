@@ -8,7 +8,8 @@ import MacMoveCore
 //   classify FILE                 a saved profile: eligibility
 //   plan FILE|--live --export-bytes N [--linux-bytes N]
 //                                 the space plan (a dry run: reads only)
-//   shrink --export-bytes N --whole-disk DISK [--linux-bytes N]
+//   shrink --export-bytes N --whole-disk DISK [--linux-bytes N] [--stub-info FILE]
+//                                 FILE gets stub_info.json (roles, PARTUUIDs)
 //                                 plan, then run the resize. CHANGES THE DISK.
 //                                 The container must be on DISK.
 //   raw DIR                       raw probe output, for fixtures
@@ -41,6 +42,7 @@ struct Options {
     var exportBytes: Int64?
     var linuxBytes: Int64?
     var wholeDisk: String?
+    var stubInfo: String?
 
     static func parse(_ arguments: [String]) -> Options {
         var options = Options()
@@ -56,6 +58,7 @@ struct Options {
             case "--export-bytes": options.exportBytes = iterator.next().flatMap { Int64($0) }
             case "--linux-bytes": options.linuxBytes = iterator.next().flatMap { Int64($0) }
             case "--whole-disk": options.wholeDisk = iterator.next()
+            case "--stub-info": options.stubInfo = iterator.next()
             default: options.positional.append(arg)
             }
         }
@@ -127,6 +130,14 @@ case "shrink":
         .shrink(plan: plan, profile: profile, wholeDisk: wholeDisk, volume: options.volume)
     struct ShrinkOutput: Encodable { var plan: PlanReport; var shrink: ShrinkReport }
     printJSON(ShrinkOutput(plan: report, shrink: shrink))
+    if let path = options.stubInfo, let stub = shrink.stubInfo {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(stub),
+              FileManager.default.createFile(atPath: path, contents: data) else {
+            fail("cannot write \(path)")
+        }
+    }
     exit(shrink.outcome == .done ? 0 : 1)
 
 case "raw":
