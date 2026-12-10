@@ -1,0 +1,1 @@
+{"critical":{"identity":{"docker-reference":"ghcr.io/projectbluefin/dakota-nvidia"},"image":{"docker-manifest-digest":"sha256:587f3ca08080c0612f363c541e179e73980b9158fc12947ede7dcacc5b98b336"},"type":"cosign container image signature"},"optional":null}
