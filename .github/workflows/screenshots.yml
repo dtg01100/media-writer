@@ -28,7 +28,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    # Separate job on purpose: the unpinned pytest install must not run in the
+    # job that holds contents: write and GH_TOKEN (that is publish, below).
+    if: >-
+      github.event_name != 'workflow_run' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event != 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the collector
+        run: python3 -m pip install --quiet pytest && python3 -m pytest -q .github/scripts
+
   publish:
+    needs: test
     if: >-
       github.event_name != 'workflow_run' || (
         github.event.workflow_run.conclusion == 'success' &&
