@@ -166,6 +166,22 @@
   # size, plus the source repo and 5 GiB. Bluefin -> Dakota needs
   # about 33 GB free, and a 40G disk has 32.7 GB.
   disk_size: 60G
+- name: bluefin -> dakota (lived-in Bluefin, systemd-boot + composefs)
+  base: ghcr.io/projectbluefin/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  # Display manager tests/e2e-health.sh requires after the reboot.
+  expect_dm: gdm
+  # dakota:stable's own NFS failures; see the top of this file.
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  # D3-D12 of tuna-os/media-writer#167: tests/lived-in.sh seeds a Bluefin
+  # after months of use (a layered package, a second administrator,
+  # rootless containers, network profiles, locale, /etc edits, dconf, a
+  # printer, SSH host keys and Homebrew) and checks it after the migration.
+  # Non-gating until a run proves the fixture green.
+  lived_in: true
+  # The same free-space budget as the other bluefin -> dakota cells.
+  disk_size: 60G
+  allow_failure: true
 - name: bluefin -> openSUSE Tumbleweed (cross-family composefs migration)
   base: ghcr.io/projectbluefin/bluefin:stable
   # #256: the only pair in the matrix with NO shared ID_LIKE

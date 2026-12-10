@@ -30,6 +30,13 @@ on:
         default: btrfs
         type: choice
         options: [btrfs, ext4, xfs, btrfs+crypt, xfs+crypt, xfs+lvm+crypt]
+      lived_in:
+        description: >-
+          composefs-migrate only: seed the lived-in Bluefin fixture
+          (tests/lived-in.sh) before the migration and assert it after.
+        required: false
+        default: false
+        type: boolean
       disk_size:
         description: Guest disk size (ENOSPC shows up as misleading downstream errors)
         required: false
@@ -269,6 +276,7 @@ jobs:
           E2E_PACKAGE_COMMIT: ${{ inputs.package_commit && '1' || '0' }}
           E2E_APP_FLATPAK: ${{ inputs.app_flatpak_run != '' && 'app-flatpak/Bluefin-Media-Writer-Linux-x86_64.flatpak' || '' }}
           FILESYSTEM: ${{ inputs.filesystem }}
+          E2E_LIVED_IN: ${{ inputs.lived_in && '1' || '0' }}
           DISK_SIZE: ${{ inputs.disk_size }}
           E2E_MODE: ${{ inputs.mode }}
           E2E_CROSS_BASE: ${{ inputs.cross_base && '1' || '0' }}
@@ -290,6 +298,7 @@ jobs:
             E2E_PACKAGE_COMMIT="$E2E_PACKAGE_COMMIT" \
             E2E_APP_FLATPAK="$E2E_APP_FLATPAK" \
             FILESYSTEM="$FILESYSTEM" \
+            E2E_LIVED_IN="$E2E_LIVED_IN" \
             DISK_SIZE="$DISK_SIZE" \
             E2E_MODE="$E2E_MODE" \
             E2E_CROSS_BASE="$E2E_CROSS_BASE" \

@@ -127,6 +127,15 @@ E2E_ALLOWED_FAILED_UNITS="${E2E_ALLOWED_FAILED_UNITS:-}"
 # Glob patterns of paths whose new SELinux mislabel the health check
 # reports instead of failing. The matrix cell carries the reason.
 E2E_ALLOWED_MISLABELED="${E2E_ALLOWED_MISLABELED:-}"
+# 1: seed the "lived-in Bluefin" fixture (tests/lived-in.sh, D3-D12 of
+# tuna-os/media-writer#167) before the migration and assert it after: a
+# layered package (with a reboot), a second administrator, rootless
+# containers, NetworkManager profiles, locale settings, /etc edits, dconf, a
+# CUPS printer, SSH host keys and Homebrew. composefs-migrate mode only.
+E2E_LIVED_IN="${E2E_LIVED_IN:-0}"
+if [ "$E2E_LIVED_IN" = "1" ] && [ "${E2E_MODE}" != "composefs-migrate" ]; then
+    echo "ERROR: E2E_LIVED_IN=1 needs E2E_MODE=composefs-migrate"; exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -1518,6 +1527,25 @@ assert_boot_id_changed() {
         exit 1
     fi
     echo "OK: $label changed boot_id ($before -> $after)."
+}
+
+# Reboot the VM and wait until SSH answers from a new boot.
+reboot_vm_and_wait() {
+    local label="$1" before attempt
+    before=$(capture_boot_id)
+    ssh $SSH_OPTS root@localhost "systemctl reboot" 2>/dev/null || true
+    sleep 10
+    for attempt in $(seq 1 100); do
+        if ssh $SSH_OPTS root@localhost true 2>/dev/null \
+            && [ "$(capture_boot_id)" != "$before" ]; then
+            assert_boot_id_changed "$before" "$label"
+            return 0
+        fi
+        sleep 3
+    done
+    echo "FAIL: SSH did not answer after the $label (attempt $attempt)"
+    tail -100 qemu.log
+    exit 1
 }
 
 
@@ -3416,6 +3444,17 @@ else
     scp $SCP_OPTS target/debug/bootc-migrate root@localhost:/var/tmp/bootc-migrate
 fi
 
+if [ "$E2E_LIVED_IN" = "1" ]; then
+    # Before the harness fixture: seeding sets the hostname and makes
+    # realuser the first administrator, and the fixture below adds to both.
+    step "=== lived-in Bluefin: layering a package (D4) ==="
+    ssh $SSH_OPTS root@localhost "bash -s -- layer" < "$SCRIPT_DIR/lived-in.sh"
+    reboot_vm_and_wait "layered-package reboot"
+    step "=== lived-in Bluefin: seeding (D3-D12) ==="
+    ssh $SSH_OPTS root@localhost "bash -s -- seed" < "$SCRIPT_DIR/lived-in.sh"
+    scp $SCP_OPTS root@localhost:/var/lib/e2e-lived-in/expect ./lived-in.expect
+fi
+
 step "=== Injecting /etc fixtures (live, copied by migration) ==="
 ssh $SSH_OPTS root@localhost "E2E_PACKAGE_BASE='$E2E_PACKAGE_BASE' bash -s" <<'ETCFIX'
 set -e
@@ -4379,6 +4418,12 @@ if [ "$FLAT_SYS" != "flatpak-system-stub-com.example.SystemApp" ]; then
     echo "FAIL: system flatpak install not preserved (got: $FLAT_SYS)"; exit 1
 fi
 echo "OK: Flatpak user + system installations preserved."
+
+if [ "$E2E_LIVED_IN" = "1" ]; then
+    step "=== lived-in Bluefin: asserting the fixture (D3-D12) ==="
+    scp $SCP_OPTS ./lived-in.expect root@localhost:/run/e2e-lived-in.expect
+    ssh $SSH_OPTS root@localhost "bash -s -- assert" < "$SCRIPT_DIR/lived-in.sh"
+fi
 
 # --- composefs as a migration SOURCE ---
 # Runs in every composefs cell, because every one of them ends here: booted
