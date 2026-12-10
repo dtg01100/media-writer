@@ -7,7 +7,7 @@ go 1.27.4
 // built from this exact pin by `go run ./cmd/build-engine` (see README.md).
 // safedrives lives in ../iso-builder/safedrives, shared with the native/ app.
 require (
-	github.com/sigstore/protobuf-specs v0.5.3-0.20261124074135-7eccec11d5be
+	github.com/sigstore/protobuf-specs v0.5.3-0.20261208155605-835da66e062c
 	github.com/sigstore/sigstore-go v1.4.1
 	github.com/tuna-os/iso-builder/safedrives v0.0.0
 	github.com/tuna-os/tacklebox v0.2.0
