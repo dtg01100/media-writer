@@ -123,9 +123,9 @@ fields:
   `bluefin.exe` would have an empty catalog and refuse to start. The flag
   needs a non-empty `catalog`. It never opens the shared catalog. It keeps
   the other channel gates (BitLocker, custom OCI refs). Only the compiled
-  brand sets it: the runtime `brand.json` overlay cannot turn it on, and an
-  overlay that replaces `catalog` clears it, so an overlay can narrow the
-  offer set but never admit an image the channel refuses.
+  brand sets it. The runtime `brand.json` overlay cannot turn it on. An
+  overlay that replaces `catalog` clears it. So an overlay can narrow the
+  offer set, but it cannot admit an image that the channel refuses.
 - `defaultImage`: pre-selected card.
 - `policyKey`: the Group Policy key below `HKLM\SOFTWARE\Policies`. Each brand
   needs its own key. A runtime `brand.json` cannot change it. See
