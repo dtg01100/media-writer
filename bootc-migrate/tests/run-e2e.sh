@@ -4759,10 +4759,13 @@ if [ "$RPMOSTREE_CRUFT" -ne 0 ]; then
 fi
 echo "OK: no rpm-ostree unit references in /etc/systemd/."
 
-# 3. No Bluefin-specific BLS entries on ESP (bootc composefs only).
-BLUEFIN_ESP=$(ssh $SSH_OPTS root@localhost "find /boot/efi/loader/entries -name '*bluefin*' -o -name '*ostree*' 2>/dev/null | wc -l")
-if [ "$BLUEFIN_ESP" -ne 0 ]; then
-    echo "FAIL: $BLUEFIN_ESP Bluefin/OSTree BLS entries still on ESP"; exit 1
+# 3. Every BLS entry on the ESP boots composefs. Judge an entry by what it
+# boots, not by its file name: Dakota's os-release ID is bluefin-dakota, so
+# bootc names its own entries bootc_bluefin_dakota-*.conf (port of
+# tuna-os/media-writer#174).
+BLUEFIN_ESP=$(ssh $SSH_OPTS root@localhost "for f in /boot/efi/loader/entries/*.conf; do [ -f \"\$f\" ] || continue; grep -q '^options.* composefs=' \"\$f\" || echo \"\$f\"; done")
+if [ -n "$BLUEFIN_ESP" ]; then
+    echo "FAIL: ESP BLS entries that do not boot composefs (Bluefin/OSTree left over): $BLUEFIN_ESP"; exit 1
 fi
 echo "OK: ESP loader entries are composefs-only."
 

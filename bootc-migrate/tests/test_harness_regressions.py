@@ -66,6 +66,49 @@ class HarnessRegressions(unittest.TestCase):
                     or "BOOTC_MIGRATE_DEBUG_BOOT=1" in command
                 )
 
+    def test_esp_check_judges_entries_by_what_they_boot(self):
+        # Dakota's os-release ID is bluefin-dakota, so bootc names the migrated
+        # system's own entry bootc_bluefin_dakota-*.conf. The post-commit check
+        # must pass that entry and still report an OSTree one (tuna-os#174).
+        line = next(
+            line.strip()
+            for line in HARNESS.splitlines()
+            if "for f in /boot/efi/loader/entries/" in line
+        )
+        command = line.split('"', 1)[1].rsplit('"', 1)[0]
+        command = command.replace("\\$", "$").replace('\\"', '"')
+        composefs = "title Bluefin Dakota\noptions root=UUID=fixture composefs=0123456789abcdef\n"
+        ostree = "title Bluefin\noptions ostree=/ostree/deploy/bluefin/deploy/fixture\n"
+        cases = {
+            "own entry named bluefin": (
+                {"bootc_bluefin_dakota-20261210-1.conf": composefs},
+                [],
+            ),
+            "no entries": ({}, []),
+            "ostree entry left behind": (
+                {
+                    "bootc_bluefin_dakota-20261210-1.conf": composefs,
+                    "ostree-0-1.conf": ostree,
+                },
+                ["ostree-0-1.conf"],
+            ),
+        }
+        for name, (files, expected) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as directory:
+                entries = Path(directory) / "entries"
+                entries.mkdir()
+                for filename, body in files.items():
+                    (entries / filename).write_text(body)
+                result = subprocess.run(
+                    ["bash", "-c", command.replace("/boot/efi/loader/entries", str(entries))],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(
+                    sorted(Path(found).name for found in result.stdout.split()), expected
+                )
+
     def test_package_manager_fixture_is_valid_ini_and_keeps_marker(self):
         # Evaluate the exact echo payload written immediately before dnf runs.
         line = next(
