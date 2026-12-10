@@ -16,6 +16,7 @@ import (
 	"github.com/projectbluefin/media-writer/helper/internal/buildreq"
 	"github.com/projectbluefin/media-writer/helper/internal/engine"
 	"github.com/projectbluefin/media-writer/helper/internal/protocol"
+	"github.com/projectbluefin/media-writer/helper/internal/registry"
 )
 
 // With FAKE_ENGINE set the test binary stands in for tunaos-media-engine:
@@ -159,7 +160,11 @@ func fakeEngine(t *testing.T) string {
 	pinOverlay = func(_ context.Context, _ string, doc []byte) ([]byte, buildreq.OverlayPin, error) {
 		return doc, buildreq.OverlayPin{}, nil
 	}
-	t.Cleanup(func() { engine.SpaceCheck, pinOverlay = saved, savedPin })
+	savedVerify := verifySource
+	verifySource = func(_ context.Context, _ *registry.Client, doc []byte) ([]byte, error) {
+		return doc, nil
+	}
+	t.Cleanup(func() { engine.SpaceCheck, pinOverlay, verifySource = saved, savedPin, savedVerify })
 	copyPath := filepath.Join(t.TempDir(), "request-seen-by-engine.json")
 	t.Setenv("FAKE_ENGINE", copyPath)
 	return copyPath
@@ -271,6 +276,47 @@ func TestBuildStopsOnImageMismatchBeforeTheEngine(t *testing.T) {
 	}
 	if _, err := os.Stat(seen); !os.IsNotExist(err) {
 		t.Fatal("the engine ran after an image mismatch")
+	}
+}
+
+func TestBuildPinsTheVerifiedDigest(t *testing.T) {
+	seen := fakeEngine(t)
+	digest := "sha256:" + strings.Repeat("a", 64)
+	verifySource = func(_ context.Context, _ *registry.Client, doc []byte) ([]byte, error) {
+		var m map[string]any
+		if err := json.Unmarshal(doc, &m); err != nil {
+			return nil, err
+		}
+		m["resolvedInputs"].(map[string]any)["platformManifestDigest"] = digest
+		return json.Marshal(m)
+	}
+	dir := t.TempDir()
+	code, evs := call(t, "build", "--target", "dakota-nvidia:gnome:linux/amd64", "--out", filepath.Join(dir, "x.iso"),
+		"--workdir", filepath.Join(dir, "work"), "--base-url", offline)
+	if code != 0 {
+		t.Fatalf("%d %v", code, evs)
+	}
+	b, _ := os.ReadFile(seen)
+	var req map[string]any
+	if err := json.Unmarshal(b, &req); err != nil {
+		t.Fatal(err)
+	}
+	if got := req["resolvedInputs"].(map[string]any)["platformManifestDigest"]; got != digest {
+		t.Fatalf("engine got platformManifestDigest %v, want %s", got, digest)
+	}
+}
+
+func TestBuildStopsWhenTheSignatureIsRefused(t *testing.T) {
+	seen := fakeEngine(t)
+	verifySource = func(_ context.Context, _ *registry.Client, _ []byte) ([]byte, error) {
+		return nil, protocol.Errorf(protocol.KindVerifyMismatch, "The system image is not signed.")
+	}
+	code, evs := call(t, "build", "--target", "dakota-nvidia:gnome:linux/amd64", "--out", filepath.Join(t.TempDir(), "x.iso"), "--base-url", offline)
+	if code != protocol.ExitFailure || last(evs)["kind"] != "verify-mismatch" {
+		t.Fatalf("%d %v", code, evs)
+	}
+	if _, err := os.Stat(seen); !os.IsNotExist(err) {
+		t.Fatal("the engine ran after a signature refusal")
 	}
 }
 
