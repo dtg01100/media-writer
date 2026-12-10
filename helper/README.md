@@ -99,8 +99,12 @@ darwin/amd64, windows/amd64, linux/amd64 and linux/arm64 as
   repository, source ref, Sigstore trusted root and Rekor inclusion). The
   request is pinned to the verified digest, so the engine builds exactly the
   bytes that were checked. A missing or mismatching signature stops the build
-  with `verify-mismatch` and writes nothing. Images with no declared policy
-  (`tuna-os/*`, `ublue-os/*`, custom images) keep the old path.
+  with `verify-mismatch` and writes nothing. A Project Bluefin image that the
+  request fetches from a registry other than ghcr.io is refused the same way
+  (an explicit `:443` still counts as ghcr.io), since a mirror could drop the
+  `.sig` tag or serve other bytes. Images with no declared policy
+  (`tuna-os/*`, `ublue-os/*`, custom images) keep the old path and may come
+  from any registry.
 - **Free space.** Checked before anything is downloaded. Model (see
   `internal/engine/space.go`): ISO ≈ 8 × compressed size; the work folder
   needs ISO + 1 GiB, the ISO folder ISO + 256 MiB, both together when they
