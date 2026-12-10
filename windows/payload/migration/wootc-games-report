@@ -1,0 +1,16 @@
+#!/bin/bash
+# Readable report of the game inventory (issue #79, stage 2).
+#   wootc-games-report [--json]
+# Reads ~/.config/wootc/bridge-games.json and prints what can move and what cannot.
+# It writes nothing.
+set -Eeuo pipefail
+base="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+for library in "$base/lib/wootc_games_report.py" \
+    "$base/../lib/wootc/wootc_games_report.py" \
+    /usr/lib/wootc/migration/lib/wootc_games_report.py; do
+    if [[ -f "$library" ]]; then
+        exec python3 "$library" "$@"
+    fi
+done
+printf '%s\n' '[wootc-games-report] ERROR: game report library is not installed' >&2
+exit 1

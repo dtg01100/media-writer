@@ -2802,6 +2802,10 @@ QGAEOF
     # Every lib/*.py is in the initramfs (module-setup.sh stages the folder).
     install -D -m644 /usr/lib/wootc/migration/lib/wootc_games.py \
         "$DEPLOY_ROOT/var/usrlocal/lib/wootc/wootc_games.py"
+    # Stage 2: the readable report of that inventory (reads one file, writes none).
+    mig_opt 755 wootc-games-report "$DEPLOY_ROOT/var/usrlocal/bin/wootc-games-report"
+    install -D -m644 /usr/lib/wootc/migration/lib/wootc_games_report.py \
+        "$DEPLOY_ROOT/var/usrlocal/lib/wootc/wootc_games_report.py"
     # Wi-Fi migration (§4.6): the bridge needs python3 + nmcli, so it runs on
     # first boot (oneshot service), not in this minimal initramfs. Stage the
     # exported profiles into the deployment; the bridge imports then shreds them.
