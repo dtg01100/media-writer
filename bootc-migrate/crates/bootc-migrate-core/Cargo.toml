@@ -27,10 +27,11 @@ sqlite = { version = "0.37.4", features = ["bundled"] }
 composefs-oci = { version = "0.10", optional = true }
 tokio = { version = "1", features = ["rt"], optional = true }
 
-# postmarketOS-family hosts use musl.  The static release target cannot link
-# the system OpenSSL used by composefs, so build that target from vendored
-# sources while keeping normal GNU builds on the distribution library.
-[target.'cfg(target_env = "musl")'.dependencies]
+# composefs uses OpenSSL. Build it from vendored sources on every target, so
+# that no binary depends on the host's libssl soname. A GNU build that links
+# the build host's libssl.so.3 does not start on Fedora 45, which has only
+# OpenSSL 4 (libssl.so.4); current Bluefin is Fedora 45 (#413). The static
+# musl release target cannot link a system OpenSSL at all.
 openssl = { version = "0.10", features = ["vendored"] }
 
 [lints]

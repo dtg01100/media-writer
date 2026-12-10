@@ -24,6 +24,11 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
+### Fixed (OpenSSL on Fedora 45, #413)
+- The binaries link OpenSSL statically on every target. The GNU build
+  linked the build host's `libssl.so.3`, and it did not start on Fedora 45,
+  which has only OpenSSL 4 (`libssl.so.4`). Current Bluefin is Fedora 45.
+
 ### Fixed (himachal, Utah to Ohio, 2026-12-04)
 - The first-boot repair checks the identity manifest on up to 8 threads
   (`BOOTC_MIGRATE_REPAIR_JOBS`). It shows its progress on the boot splash
