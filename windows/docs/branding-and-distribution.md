@@ -122,7 +122,10 @@ fields:
   default alpha channel offers green images only. Without this flag,
   `bluefin.exe` would have an empty catalog and refuse to start. The flag
   needs a non-empty `catalog`. It never opens the shared catalog. It keeps
-  the other channel gates (BitLocker, custom OCI refs).
+  the other channel gates (BitLocker, custom OCI refs). Only the compiled
+  brand sets it: the runtime `brand.json` overlay cannot turn it on, and an
+  overlay that replaces `catalog` clears it, so an overlay can narrow the
+  offer set but never admit an image the channel refuses.
 - `defaultImage`: pre-selected card.
 - `policyKey`: the Group Policy key below `HKLM\SOFTWARE\Policies`. Each brand
   needs its own key. A runtime `brand.json` cannot change it. See

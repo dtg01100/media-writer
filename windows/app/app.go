@@ -378,7 +378,8 @@ type Branding struct {
 	// dakota-nvidia, #182). The entry keeps its status: the card says
 	// experimental and a channel that admits it elsewhere is unchanged. It is
 	// read only with a non-empty catalog, so it can never open the shared
-	// catalog to every unproven image.
+	// catalog to every unproven image. Only the compiled brand sets it: a
+	// runtime brand.json overlay cannot, and replacing the catalog clears it.
 	AdmitExperimentalImages bool `json:"admitExperimentalImages"`
 	// PreloadImage asks the app to download the OCI image on Windows so the
 	// deployer never needs the network (laptops have no Wi-Fi in the

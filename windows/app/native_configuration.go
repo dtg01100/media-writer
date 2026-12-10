@@ -154,15 +154,15 @@ func readNativeConfigurationTimed(ctx context.Context, roots []string, selectedR
 	}
 	files := candidates[root]
 	brand := defaultBranding()
-	if embedded, ok := embeddedBranding(); ok {
-		mergeBranding(&brand, embedded)
-	}
+	applyCompiledBrand(&brand)
 	if data, ok := files["brand.json"]; ok {
 		var override Branding
 		if err := decodeNativeMetadataObject(data, &override, nil); err != nil {
 			return snapshot, err
 		}
-		mergeBranding(&brand, override)
+		// Same rule as effectiveBrandingAt: the runtime overlay re-skins or
+		// narrows, it never widens the channel gate.
+		applyBrandOverlay(&brand, override)
 	}
 	channel, policySource := os.Getenv("WOOTC_CHANNEL"), "environment"
 	if channel == "" {

@@ -96,6 +96,25 @@ func TestEveryBrandConfigurationOffersAnAdmittedImage(t *testing.T) {
 	}
 }
 
+// A runtime brand.json beside an installed payload may re-skin or narrow the
+// installer; it may not widen the default channel's green-only gate, and it
+// may not leave the compiled brand's admission covering a catalog it replaced.
+func TestNativeConfigurationOverlayCannotAdmitExperimentalImages(t *testing.T) {
+	t.Setenv("WOOTC_CHANNEL", "")
+	t.Setenv("WOOTC_E2E_DRIVE", "")
+	for _, id := range []string{"wootc", "bluefin"} {
+		t.Run(id, func(t *testing.T) {
+			asBrandBuild(t, id)
+			root := t.TempDir()
+			nativeConfigurationFile(t, root, "brand.json", `{"catalog":["dakota-gaming"],"admitExperimentalImages":true}`)
+			_, err := readNativeConfiguration(context.Background(), []string{root}, root, true, func(string) error { return nil })
+			if err == nil || !strings.Contains(err.Error(), "configuration catalogue unavailable") {
+				t.Fatalf("runtime overlay widened alpha admission: %v", err)
+			}
+		})
+	}
+}
+
 func TestNativeConfigurationMalformedOverridesNeverFallBack(t *testing.T) {
 	t.Setenv("WOOTC_CHANNEL", "")
 	for _, data := range []string{`{}`, `null`, `[]`, `[{"id":"x","id":"y","name":"Fixture","imageRef":"ghcr.io/tuna-os/fixture:latest"}]`, `[{"id":"x","name":"Fixture","imageRef":"ghcr.io/tuna-os/fixture:latest","unknown":true}]`} {

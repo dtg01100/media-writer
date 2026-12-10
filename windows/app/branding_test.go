@@ -119,6 +119,44 @@ func TestGetBranding_OverlaysCustomFile(t *testing.T) {
 	}
 }
 
+// The runtime overlay is an enterprise re-skin: it may narrow the offer set,
+// never widen the release-channel gate. A sidecar brand.json cannot turn on
+// experimental admission, and one that replaces the catalog also drops the
+// compiled brand's admission — that flag covers the compiled catalog only.
+func TestRuntimeOverlayCannotAdmitExperimentalImages(t *testing.T) {
+	for _, tc := range []struct{ name, brand, body string }{
+		{"generic flag and catalog", "wootc", `{"catalog":["dakota-gaming"],"admitExperimentalImages":true}`},
+		{"branded catalog replacement", "bluefin", `{"catalog":["dakota-gaming"],"admitExperimentalImages":true}`},
+		{"flag without catalog", "wootc", `{"admitExperimentalImages":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			asBrandBuild(t, tc.brand)
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, "brand.json"), []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			brand := effectiveBrandingAt(root)
+			if brand.AdmitExperimentalImages {
+				t.Fatalf("runtime overlay widened image admission: %+v", brand)
+			}
+			policy := supportPolicyFor("alpha", brand, false)
+			got, err := resolveImageCatalogue(brandFS, tc.brand, brand, policy, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, image := range got {
+				if image.Status != "green" {
+					t.Fatalf("alpha catalogue from a runtime overlay = %+v", got)
+				}
+			}
+			experimental := Image{ID: "dakota-gaming", Name: "Dakota Gaming", ImageRef: "ghcr.io/projectbluefin/dakota-gaming:stable", Status: "experimental"}
+			if ok, _ := nativeImageAdmission(experimental, brand, policy); ok {
+				t.Fatal("native admission accepted an overlay-named experimental image")
+			}
+		})
+	}
+}
+
 func TestGetBranding_MissingFileUsesDefaults(t *testing.T) {
 	b := effectiveBrandingAt(t.TempDir())
 	// Generic build: the distribution is TunaOS, the installer is wootc.
