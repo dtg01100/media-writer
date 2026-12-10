@@ -312,23 +312,94 @@ class KnownFlakeSignature(unittest.TestCase):
         self.assertEqual(self.count_luks_prompts(b"[    1.0] no prompt yet\n"), 0)
         self.assertEqual(self.count_luks_prompts(b""), 0)
 
-    def test_workflow_retries_once_and_only_on_the_signature(self):
+    def e2e_step(self):
         workflow = (
             ROOT.parent / ".github/workflows/bootc-migrate-e2e-tests.yml"
         ).read_text()
         step = workflow[workflow.index("- name: Run E2E test suite") :]
-        step = step[: step.index("\n      - name:", 1)]
-        self.assertEqual(step.count("./tests/run-e2e.sh"), 2)
+        return step[: step.index("\n      - name:", 1)]
+
+    def run_step(self, outcomes, flake, budget_minutes=None):
+        """Run the step's script with stand-ins; return (rc, attempts, retries)."""
+        step = self.e2e_step()
+        script = step[step.index("run: |\n") + len("run: |\n") :]
+        script = "\n".join(line[10:] for line in script.splitlines()) + "\n"
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            (work / "tests").mkdir()
+            (work / "bin").mkdir()
+            (work / "bin/sudo").write_text(
+                '#!/bin/bash\nwhile [ "$1" = -E ] || [[ "$1" == PATH=* ]]; do shift; done\nexec "$@"\n'
+            )
+            (work / "tests/run-e2e.sh").write_text(
+                "#!/bin/bash\n"
+                "echo run >> attempts\n"
+                'if [ -e disk.raw.pre-migration ]; then echo restored >> restored; fi\n'
+                "touch disk.raw.pre-migration\n"
+                'n=$(wc -l < attempts)\n'
+                'codes=(%s)\n'
+                'echo "attempt $n"\n'
+                'exit "${codes[$((n - 1))]:-0}"\n' % " ".join(map(str, outcomes))
+            )
+            (work / "tests/e2e-known-flake.sh").write_text(
+                "#!/bin/bash\nexit %d\n" % (0 if flake else 1)
+            )
+            for path in (work / "bin/sudo", work / "tests/run-e2e.sh",
+                         work / "tests/e2e-known-flake.sh"):
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=f"{work / 'bin'}:{os.environ['PATH']}",
+                       GITHUB_STEP_SUMMARY=str(work / "summary"))
+            if budget_minutes is not None:
+                env["E2E_RETRY_START_BUDGET_MIN"] = str(budget_minutes)
+            result = subprocess.run(
+                ["bash", "-ec", script], cwd=work, env=env,
+                capture_output=True, text=True, check=False,
+            )
+            attempts = (work / "attempts").read_text().count("run")
+            logs = sorted(p.name for p in work.glob("e2e-run.attempt-*.log"))
+            restored = (work / "restored").exists()
+            return result.returncode, attempts, logs, restored, result.stdout
+
+    def test_matching_failure_is_retried_twice(self):
+        rc, attempts, logs, restored, out = self.run_step([1, 1, 1], flake=True)
+        self.assertEqual(attempts, 3)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out.count("=== RETRY "), 2)
+        self.assertEqual(
+            logs,
+            ["e2e-run.attempt-1.log", "e2e-run.attempt-2.log", "e2e-run.attempt-3.log"],
+        )
+        # A retry must not restore an earlier attempt's checkpoint.
+        self.assertFalse(restored)
+
+    def test_matching_failure_that_recovers_passes(self):
+        rc, attempts, logs, _, _ = self.run_step([1, 1, 0], flake=True)
+        self.assertEqual((rc, attempts, len(logs)), (0, 3, 3))
+
+    def test_non_matching_failure_gets_one_attempt(self):
+        rc, attempts, logs, _, out = self.run_step([1, 0], flake=False)
+        self.assertEqual((rc, attempts), (1, 1))
+        self.assertEqual(logs, ["e2e-run.attempt-1.log"])
+        self.assertNotIn("RETRY", out)
+
+    def test_exhausted_budget_stops_retrying(self):
+        rc, attempts, _, _, out = self.run_step([1, 1, 1], flake=True, budget_minutes=0)
+        self.assertEqual((rc, attempts), (1, 1))
+        self.assertNotIn("=== RETRY", out)
+
+    def test_workflow_bounds_cover_three_attempts(self):
+        workflow = (
+            ROOT.parent / ".github/workflows/bootc-migrate-e2e-tests.yml"
+        ).read_text()
+        self.assertIn("matrix.scenario.timeout_minutes || 120", workflow)
+        self.assertIn("bootc-migrate/e2e-run.attempt-*.log", workflow)
+        step = self.e2e_step()
         self.assertIn("./tests/e2e-known-flake.sh e2e-run.log", step)
         self.assertIn("#368", step)
-        # The retry must not restore the first attempt's checkpoint.
         checkpoint = (
             HARNESS.split('CHECKPOINT="$WORKSPACE_DIR/', 1)[1].split('"', 1)[0]
         )
-        retry = step[step.index("RETRY 1/1") :]
-        self.assertLess(
-            retry.index(f"rm -f {checkpoint}"), retry.index("./tests/run-e2e.sh")
-        )
+        self.assertIn(f"rm -f {checkpoint}", step)
 
 
 if __name__ == "__main__":
