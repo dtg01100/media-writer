@@ -84,22 +84,35 @@ func resolveImageCatalogue(assets fs.FS, id string, brand Branding, policy Suppo
 		}}, nil
 	}
 
+	brandScoped := false
 	if ids := brand.Catalog; len(ids) > 0 {
 		catalog = brandCatalogImages(catalog, ids)
 		if len(catalog) == 0 {
 			return nil, fmt.Errorf("brand catalog contains no known images")
 		}
+		brandScoped = true
 	}
-	if policy.ExperimentalImages {
+	// A brand build installs the images its owner chose for it. When that
+	// list names an experimental image, admit it instead of leaving the brand
+	// with an empty catalogue; the entry keeps its experimental status, and
+	// the gate still refuses every image the brand does not list.
+	if brandScoped && brand.AdmitExperimentalImages {
 		return catalog, nil
 	}
-	green := catalog[:0]
+	return channelAdmitted(catalog, policy), nil
+}
+
+func channelAdmitted(catalog []Image, policy SupportPolicy) []Image {
+	if policy.ExperimentalImages {
+		return catalog
+	}
+	green := make([]Image, 0, len(catalog))
 	for _, img := range catalog {
 		if img.Status == "green" {
 			green = append(green, img)
 		}
 	}
-	return green, nil
+	return green
 }
 
 // A distro may embed its catalog beside its brand without editing the shared

@@ -25,13 +25,11 @@ func effectiveBranding() Branding {
 
 func effectiveBrandingAt(root string) Branding {
 	b := defaultBranding()
-	if emb, ok := embeddedBranding(); ok {
-		mergeBranding(&b, emb)
-	}
+	applyCompiledBrand(&b)
 	if data, err := os.ReadFile(filepath.Join(root, "brand.json")); err == nil {
 		var over Branding
 		if json.Unmarshal(data, &over) == nil {
-			mergeBranding(&b, over)
+			applyBrandOverlay(&b, over)
 		}
 	}
 	if css, err := os.ReadFile(filepath.Join(root, "brand.css")); err == nil && len(css) > 0 {
@@ -73,7 +71,34 @@ func safeBrandURL(value string) string {
 	return value
 }
 
-// mergeBranding overlays non-empty fields and only tightens boolean policy.
+// applyCompiledBrand merges the brand compiled into this binary. Only that
+// brand decides whether it admits its own experimental images; mergeBranding
+// keeps boolean policy tighten-only, so no overlay can turn the flag on.
+func applyCompiledBrand(b *Branding) {
+	emb, ok := embeddedBranding()
+	if !ok {
+		return
+	}
+	mergeBranding(b, emb)
+	b.AdmitExperimentalImages = emb.AdmitExperimentalImages
+}
+
+// applyBrandOverlay merges a runtime brand.json (C:\wootc\brand.json). The
+// overlay is an enterprise re-skin: it may narrow the offer set, never widen
+// the release-channel gate. It cannot set AdmitExperimentalImages, and an
+// overlay that replaces the catalog also drops the compiled brand's admission:
+// that flag covers the compiled catalog, not someone else's list.
+func applyBrandOverlay(b *Branding, over Branding) {
+	over.AdmitExperimentalImages = false
+	if len(over.Catalog) > 0 {
+		b.AdmitExperimentalImages = false
+	}
+	mergeBranding(b, over)
+}
+
+// mergeBranding overlays non-empty fields. Boolean policy only tightens:
+// image admission is applied by applyCompiledBrand/applyBrandOverlay, so no
+// later overlay can widen it.
 func mergeBranding(base *Branding, over Branding) {
 	set := func(dst *string, v string) {
 		if v != "" {

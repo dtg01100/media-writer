@@ -112,10 +112,20 @@ fields:
 
 - `catalog`: image ids from `app/data/images.json` this brand offers.
   Empty = full catalog (wootc generic). The Bluefin brand lists
-  `["bluefin", "dakota"]`. Its default is `bluefin`. A brand with its own
+  `["dakota-nvidia"]` and pre-selects it: `bluefin.exe` is the
+  Dakota NVIDIA installer (d6f14b28). A brand with its own
   `app/branding/<brand>/images.json` can omit `catalog`. TunaOS does this:
   `catalog_sync.py` generates its list with only the proven images (see
   [architecture-boundary.md](architecture-boundary.md)).
+- `admitExperimentalImages`: offer the experimental images that this brand's
+  own `catalog` names. `dakota-nvidia` is still experimental (#182), and the
+  default alpha channel offers green images only. Without this flag,
+  `bluefin.exe` would have an empty catalog and refuse to start. The flag
+  needs a non-empty `catalog`. It never opens the shared catalog. It keeps
+  the other channel gates (BitLocker, custom OCI refs). Only the compiled
+  brand sets it. The runtime `brand.json` overlay cannot turn it on. An
+  overlay that replaces `catalog` clears it. So an overlay can narrow the
+  offer set, but it cannot admit an image that the channel refuses.
 - `defaultImage`: pre-selected card.
 - `policyKey`: the Group Policy key below `HKLM\SOFTWARE\Policies`. Each brand
   needs its own key. A runtime `brand.json` cannot change it. See

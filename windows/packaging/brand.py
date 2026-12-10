@@ -9,7 +9,7 @@ import sys
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
-FIELDS = set('$schema name tagline logoEmoji version accent accentText background card text installVerb productName exeName policyKey publisher copyright fileDescription websiteURL supportURL catalog defaultImage hideCustomImage preloadImage fontFamily logoDataUri fontDataUri themeCss'.split())
+FIELDS = set('$schema name tagline logoEmoji version accent accentText background card text installVerb productName exeName policyKey publisher copyright fileDescription websiteURL supportURL catalog defaultImage hideCustomImage preloadImage admitExperimentalImages fontFamily logoDataUri fontDataUri themeCss'.split())
 POLICY_KEY = re.compile(r'[A-Za-z0-9]+(?:\\[A-Za-z0-9]+)*')
 QUESTIONS = ('mark', 'name', 'tagline', 'distributeExe')
 
@@ -89,7 +89,7 @@ def validate(root, brand):
     for key, value in config.items():
         if key == 'catalog':
             require(isinstance(value, list) and all(isinstance(v, str) for v in value), 'catalog must contain image IDs')
-        elif key in ('hideCustomImage', 'preloadImage'):
+        elif key in ('hideCustomImage', 'preloadImage', 'admitExperimentalImages'):
             require(type(value) is bool, f'{key} must be boolean')
         else:
             require(isinstance(value, str), f'{key} must be a string')
@@ -122,6 +122,10 @@ def validate(root, brand):
         require(image.get('status') in ('green', 'experimental'), 'image status must be explicit')
         ids.add(image['id'])
     require(set(config.get('catalog', [])) <= ids, 'catalog references an unknown image')
+    # Experimental admission is scoped to the brand's own list: without one
+    # it would mean every image in the shared catalog.
+    if config.get('admitExperimentalImages'):
+        require(bool(config.get('catalog')), 'admitExperimentalImages needs a catalog')
     # A brand offers its catalog list, else every image of its own images.json.
     offered = config.get('catalog') or (ids if catalog_file.exists() else ())
     if config.get('defaultImage'):

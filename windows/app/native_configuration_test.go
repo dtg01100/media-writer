@@ -65,6 +65,56 @@ func TestNativeConfigurationMissingRootDoesNotCreateOrAssessStorage(t *testing.T
 	}
 }
 
+// Every embedded brand must keep at least one image offerable on the default
+// channel. bluefin.exe ships only the still-experimental dakota-nvidia (#182)
+// and admits it by name; no brand may ship an empty catalogue.
+func TestEveryBrandConfigurationOffersAnAdmittedImage(t *testing.T) {
+	t.Setenv("WOOTC_CHANNEL", "")
+	t.Setenv("WOOTC_E2E_DRIVE", "")
+	entries, err := brandFS.ReadDir("branding")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		id := entry.Name()
+		t.Run(id, func(t *testing.T) {
+			asBrandBuild(t, id)
+			snapshot, err := readNativeConfiguration(context.Background(), nil, "", false, func(string) error { return nil })
+			if err != nil {
+				t.Fatalf("brand %s cannot read its configuration on the default channel: %v", id, err)
+			}
+			for _, image := range snapshot.Images {
+				if image.Admitted {
+					return
+				}
+			}
+			t.Fatalf("brand %s offers no admitted image on the default channel: %+v", id, snapshot.Images)
+		})
+	}
+}
+
+// A runtime brand.json beside an installed payload may re-skin or narrow the
+// installer; it may not widen the default channel's green-only gate, and it
+// may not leave the compiled brand's admission covering a catalog it replaced.
+func TestNativeConfigurationOverlayCannotAdmitExperimentalImages(t *testing.T) {
+	t.Setenv("WOOTC_CHANNEL", "")
+	t.Setenv("WOOTC_E2E_DRIVE", "")
+	for _, id := range []string{"wootc", "bluefin"} {
+		t.Run(id, func(t *testing.T) {
+			asBrandBuild(t, id)
+			root := t.TempDir()
+			nativeConfigurationFile(t, root, "brand.json", `{"catalog":["dakota-gaming"],"admitExperimentalImages":true}`)
+			_, err := readNativeConfiguration(context.Background(), []string{root}, root, true, func(string) error { return nil })
+			if err == nil || !strings.Contains(err.Error(), "configuration catalogue unavailable") {
+				t.Fatalf("runtime overlay widened alpha admission: %v", err)
+			}
+		})
+	}
+}
+
 func TestNativeConfigurationMalformedOverridesNeverFallBack(t *testing.T) {
 	t.Setenv("WOOTC_CHANNEL", "")
 	for _, data := range []string{`{}`, `null`, `[]`, `[{"id":"x","id":"y","name":"Fixture","imageRef":"ghcr.io/tuna-os/fixture:latest"}]`, `[{"id":"x","name":"Fixture","imageRef":"ghcr.io/tuna-os/fixture:latest","unknown":true}]`} {

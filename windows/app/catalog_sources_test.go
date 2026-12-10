@@ -113,6 +113,71 @@ func TestPrivateBrandOverridesKeepThePublicImageContract(t *testing.T) {
 	}
 }
 
+// A brand build installs the images its owner chose for it. When its catalog
+// names an experimental image, admitExperimentalImages offers that image on
+// every channel while the entry keeps its status; the flag never widens the
+// catalog to images the brand does not list.
+func TestBrandCatalogAdmitsItsOwnExperimentalImages(t *testing.T) {
+	assets := fstest.MapFS{"branding/acme/images.json": {Data: []byte(`[
+		{"id":"preferred","name":"Preferred","imageRef":"registry.example/preferred:1","status":"experimental"},
+		{"id":"green","name":"Green","imageRef":"registry.example/green:1","status":"green"},
+		{"id":"unstable","name":"Unstable","imageRef":"registry.example/unstable:1","status":"experimental"}]`)}}
+	brand := Branding{Catalog: []string{"preferred"}, AdmitExperimentalImages: true}
+	got, err := resolveImageCatalogue(assets, "acme", brand, supportPolicyFor("alpha", brand, false), nil)
+	if err != nil || len(got) != 1 || got[0].ID != "preferred" || got[0].Status != "experimental" {
+		t.Fatalf("alpha catalogue = %+v, %v", got, err)
+	}
+	// The flag is scoped to the brand's own list: without a catalog it would
+	// offer every experimental image in the shared catalog.
+	shared := Branding{AdmitExperimentalImages: true}
+	got, err = resolveImageCatalogue(assets, "acme", shared, supportPolicyFor("alpha", shared, false), nil)
+	if err != nil || len(got) != 1 || got[0].ID != "green" {
+		t.Fatalf("brand flag opened the shared catalogue: %+v, %v", got, err)
+	}
+	// Without the flag the channel gate still refuses the experimental image.
+	gated := Branding{Catalog: []string{"preferred"}}
+	got, err = resolveImageCatalogue(assets, "acme", gated, supportPolicyFor("alpha", gated, false), nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("alpha admitted an experimental image without the brand flag: %+v, %v", got, err)
+	}
+}
+
+// nativeImageAdmission follows the catalogue: the brand's own experimental
+// image is admitted on every channel, anything outside its catalog is not.
+func TestNativeImageAdmissionAdmitsTheBrandsOwnExperimentalImage(t *testing.T) {
+	preferred := Image{ID: "preferred", Name: "Preferred", ImageRef: "registry.example/preferred:1", Status: "experimental"}
+	brand := Branding{Catalog: []string{"preferred"}, AdmitExperimentalImages: true}
+	if ok, reason := nativeImageAdmission(preferred, brand, SupportPolicy{Channel: "alpha"}); !ok {
+		t.Fatalf("brand experimental image blocked: %s", reason)
+	}
+	other := Image{ID: "other", Name: "Other", ImageRef: "registry.example/other:1", Status: "experimental"}
+	if ok, _ := nativeImageAdmission(other, brand, SupportPolicy{Channel: "alpha"}); ok {
+		t.Fatal("brand admission leaked outside the brand catalog")
+	}
+	gated := Branding{Catalog: []string{"preferred"}}
+	if ok, _ := nativeImageAdmission(preferred, gated, SupportPolicy{Channel: "alpha"}); ok {
+		t.Fatal("experimental image admitted without the brand flag")
+	}
+	// The flag needs a non-empty catalog: it must not open the shared catalog.
+	if ok, _ := nativeImageAdmission(other, Branding{AdmitExperimentalImages: true}, SupportPolicy{Channel: "alpha"}); ok {
+		t.Fatal("brand flag admitted an image outside a brand catalog")
+	}
+}
+
+// bluefin.exe is the Dakota NVIDIA installer (d6f14b28), and its only image
+// stays experimental (#182). The brand admits it by name on every channel, so
+// the default alpha channel offers Dakota instead of an empty catalogue; the
+// entry keeps its experimental status.
+func TestBluefinBrandAdmitsDakotaOnEveryChannel(t *testing.T) {
+	brand := embeddedBrandJSON(t, "bluefin")
+	for _, channel := range []string{"alpha", "beta", "stable"} {
+		got, err := resolveImageCatalogue(brandFS, "bluefin", brand, supportPolicyFor(channel, brand, false), nil)
+		if err != nil || len(got) != 1 || got[0].ID != "dakota-nvidia" || got[0].Status != "experimental" {
+			t.Fatalf("bluefin %s catalogue = %+v, %v", channel, got, err)
+		}
+	}
+}
+
 func TestEmbeddedCatalogCachedResultsCannotBeMutatedByCallers(t *testing.T) {
 	first, err := catalogForBrand(fstest.MapFS{}, "wootc")
 	if err != nil || len(first) == 0 {

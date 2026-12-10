@@ -48,6 +48,7 @@ and no UTF-8 environment override.
 | `fontFamily` + `fontDataUri` | Brand typeface, embedded as a data URI (`woff2`) |
 | `catalog` / `defaultImage` | Restrict + order the offered images by id; pre-select one |
 | `hideCustomImage` | Remove the custom-OCI field on every channel |
+| `admitExperimentalImages` | Offer the experimental images this brand's `catalog` names (requires a non-empty `catalog`; status stays experimental). Compiled brand only: a runtime `brand.json` overlay cannot set it |
 
 The palette is applied as CSS custom properties at startup, so a single
 accent change re-skins every button, chip, and highlight consistently.

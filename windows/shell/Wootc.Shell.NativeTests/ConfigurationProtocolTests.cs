@@ -62,6 +62,19 @@ public sealed class ConfigurationProtocolTests
     }
 
     [Fact]
+    public void NilCatalogueMatchesTheGoBrandingContract()
+    {
+        var node=JsonNode.Parse(JsonSerializer.Serialize(Observed()))!.AsObject();
+        node["branding"]!["catalog"]=null;
+        using var nil=JsonDocument.Parse(node.ToJsonString());
+        var result=NativeConfigurationProtocol.Decode(nil.RootElement,"wootc");
+        Assert.Null(result.Branding.Catalog);
+        node["branding"]!["catalog"]="bluefin";
+        using var malformed=JsonDocument.Parse(node.ToJsonString());
+        Assert.Throws<InvalidDataException>(()=>NativeConfigurationProtocol.Decode(malformed.RootElement,"wootc"));
+    }
+
+    [Fact]
     public void GeneratedRequiredValueObjectsAreInitializedButMissingWireFieldsStillRefuse()
     {
         var defaults=new NativeConfigurationSnapshot();
