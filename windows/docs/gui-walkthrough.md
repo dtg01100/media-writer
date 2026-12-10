@@ -128,12 +128,22 @@ native work. Managed-VM boot-input export is also not native arming; see
 
 ![Reclaim Windows](screenshots/15-reclaim-windows.png)
 
-The UI can show a reclaim **plan** once native-data prerequisites are met.
-Normal-use code does not remove Windows from the same disk because
-someone marks a folder native or prints a plan.
-Confirmation of this screen does not prove implementation or qualification
-of destructive execution, rollback or full data migration.
-Keep Windows and a separate backup.
+The app no longer shows a reclaim plan. It reads the status that the stage 4
+engine writes as root to `/run/wootc-remove-windows-status.json` at each boot.
+When that file is absent, the app shows no "Remove Windows…" button. The
+stage 4 engine (#352) is not in this repository yet, so no button shows today.
+
+When the engine offers stage 4, the app shows a "Remove Windows…" button.
+One dialog lists what goes and what stays. The "Remove Windows" button stays
+off until the person ticks the acknowledgement box. The removal runs through
+`pkexec` and asks for the administrator password each time. When the engine
+does not offer stage 4 yet, the app shows each reason.
+
+When the one-day wait is the last reason, the offer starts at the end of that
+day, without a restart. When a removal stops, the app shows why.
+
+No VM has shown this dialog (not run). The screenshot above shows the old
+plan screen. Keep Windows and a separate backup.
 
 ## 11. Bring your Windows over (another disk / BitLocker)
 
