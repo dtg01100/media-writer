@@ -28,4 +28,16 @@
     <annotate key="org.freedesktop.policykit.exec.path">/var/usrlocal/bin/wootc-import</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
+
+  <action id="org.tunaos.wootc.remove-windows">
+    <description>Remove Windows and give its space to Linux</description>
+    <message>Removing Windows deletes Windows and its programs for good. Your files are copied to Linux first.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/var/usrlocal/bin/wootc-graduate</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
 </policyconfig>

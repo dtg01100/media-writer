@@ -78,38 +78,43 @@ stage_wootc_overlay() {
 
 # stage_graduate_tools <ovl-dir>
 # wootc-graduate gives each copy a new filesystem UUID with the tool of its
-# filesystem. A target initrd often has e2fsck but no tune2fs (yellowfin has
-# an ext4 /boot, run 47502546559). Stage the TARGET's own e2fsprogs from the
-# deployment, with its libraries, under /usr/lib/wootc/graduate-tools, where
-# wootc-graduate looks first and runs them with LD_LIBRARY_PATH set to its
-# lib/. Nothing lands at a path of the base initrd, and the libraries come
-# from the same image as the initrd's libc (agent-lessons §8). Best-effort:
-# without them wootc-graduate refuses an ext4 copy before it writes.
+# filesystem. A target initrd often has no tune2fs (yellowfin has an ext4
+# /boot; runs 47502546559 and 47516625850 refused with "missing tune2fs"), and
+# a bootc image need not ship e2fsprogs at all. So the DEPLOYER's e2fsck and
+# tune2fs go in as a COMPLETE private closure, the way the ntfs-3g fallback
+# does it: the binaries, every library and the loader under
+# /usr/lib/wootc/graduate-tools, run as lib/ld.so --library-path lib <tool>.
+# Nothing lands at a path of the base initrd, and no library of the target is
+# mixed in (agent-lessons §8). The closure is proven by running it.
+# Best-effort: without it wootc-graduate refuses an ext4 copy before it writes.
 stage_graduate_tools() {
-    local ovl="$1" dir="$1/usr/lib/wootc/graduate-tools" tool d src lib staged=()
-    [[ -n "${DEPLOY_ROOT:-}" ]] || { log "  [WARN] early-cpio: no deployment root to take e2fsprogs from"; return 0; }
+    local ovl="$1" dir="$1/usr/lib/wootc/graduate-tools" tool bin lib ldso="" staged=()
     for tool in e2fsck tune2fs; do
-        src=""
-        for d in /usr/sbin /usr/bin /sbin /bin; do
-            [[ -x "$DEPLOY_ROOT$d/$tool" && ! -d "$DEPLOY_ROOT$d/$tool" ]] && { src="$DEPLOY_ROOT$d/$tool"; break; }
-        done
-        [[ -n "$src" ]] || continue
-        install -D -m0755 "$src" "$dir/$tool"
+        bin=$(command -v "$tool" 2>/dev/null) || continue
+        [[ "$bin" == /* ]] || continue
+        install -D -m0755 "$bin" "$dir/$tool"
+        while IFS= read -r lib; do
+            [[ -f "$lib" ]] || continue
+            install -D -m0755 "$lib" "$dir/lib/${lib##*/}"
+            case "$lib" in
+                */ld-linux*|*/ld64.so*|*/ld.so*) ldso="${lib##*/}" ;;
+            esac
+        done < <(dso_closure "$bin" || true)
         staged+=("$tool")
     done
-    if (( ${#staged[@]} == 0 )); then
-        log "  [WARN] early-cpio: the deployment has no e2fsprogs; an ext4 /boot cannot move to its own partition"
+    if (( ${#staged[@]} == 0 )) || [[ -z "$ldso" ]]; then
+        log "  [WARN] early-cpio: no e2fsprogs closure for wootc-graduate; an ext4 /boot cannot move to its own partition"
+        rm -rf "$dir"
         return 0
     fi
-    mkdir -p "$dir/lib"
-    while IFS= read -r lib; do
-        cp -a "$DEPLOY_ROOT$lib" "$dir/lib/" 2>/dev/null || true
-    done < <(find "$DEPLOY_ROOT/usr/lib64" "$DEPLOY_ROOT/lib64" "$DEPLOY_ROOT/usr/lib" "$DEPLOY_ROOT/lib" \
-                  "$DEPLOY_ROOT/usr/lib/x86_64-linux-gnu" "$DEPLOY_ROOT/usr/lib/aarch64-linux-gnu" \
-                  -maxdepth 1 \( -name 'libext2fs.so*' -o -name 'libcom_err.so*' -o -name 'libe2p.so*' \
-                  -o -name 'libss.so*' -o -name 'libuuid.so*' -o -name 'libblkid.so*' \) \
-                  2>/dev/null | sed "s|^$DEPLOY_ROOT||")
-    log "  early-cpio: staged the TARGET's own ${staged[*]} for wootc-graduate"
+    ln -sf "$ldso" "$dir/lib/ld.so"
+    if ! "$dir/lib/ld.so" --library-path "$dir/lib" "$dir/tune2fs" -l /dev/null >/dev/null 2>&1 &&
+       ! "$dir/lib/ld.so" --library-path "$dir/lib" "$dir/e2fsck" -V >/dev/null 2>&1; then
+        log "  [WARN] early-cpio: the e2fsprogs closure for wootc-graduate does not run; not staged"
+        rm -rf "$dir"
+        return 0
+    fi
+    log "  early-cpio: staged ${staged[*]} with their own libraries for wootc-graduate"
 }
 
 # stage_ntfs3g_closure <ovl-dir>

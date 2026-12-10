@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -50,5 +53,24 @@ func TestParseGraduateArg(t *testing.T) {
 		if _, _, err := parseGraduateArg(bad); err == nil {
 			t.Fatalf("accepted %q", bad)
 		}
+	}
+}
+
+// The staged closure runs through its own loader; without a loader the
+// initrd's tool (from PATH) is used.
+func TestLookToolPrefersTheStagedClosure(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "lib"), 0o755)
+	os.WriteFile(filepath.Join(dir, "tune2fs"), []byte("x"), 0o755)
+	if _, _, ok := lookToolIn(dir, "tune2fs"); ok {
+		if p, _, _ := lookToolIn(dir, "tune2fs"); strings.HasPrefix(p, dir) {
+			t.Fatal("a staged tool without its loader was used")
+		}
+	}
+	os.WriteFile(filepath.Join(dir, "lib", "ld.so"), []byte("x"), 0o755)
+	path, prefix, ok := lookToolIn(dir, "tune2fs")
+	if !ok || path != filepath.Join(dir, "lib", "ld.so") ||
+		strings.Join(prefix, " ") != "--library-path "+filepath.Join(dir, "lib")+" "+filepath.Join(dir, "tune2fs") {
+		t.Fatalf("%s %v %v", path, prefix, ok)
 	}
 }
