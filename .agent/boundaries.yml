@@ -5,13 +5,28 @@ version: 1
 default_branch: main
 merge_strategy: merge_queue
 
+fork_scope:
+  supported_images:
+    - "ghcr.io/projectbluefin/dakota*"
+  unsupported_images:
+    - "ghcr.io/ublue-os/*"
+    - "ghcr.io/tuna-os/*"
+  supported_platforms:
+    - windows
+    - linux
+  unsupported_platforms:
+    - macos
+  unsupported_installers:
+    - anaconda
+
 instruction_hierarchy:
   root: AGENTS.md
+  notes: Root AGENTS.md fork-scope rules override subtree files; macos/** is unsupported upstream code.
   subtree_overrides:
     - path: windows/**
       instructions: windows/AGENTS.md
     - path: macos/**
-      instructions: macos/AGENTS.md
+      instructions: macos/AGENTS.md (unsupported in this fork)
     - path: iso-builder/**
       instructions: iso-builder/AGENTS.md
     - path: bootc-migrate/**
@@ -76,6 +91,14 @@ prohibited_actions:
     paths:
       - brand/brand.json
       - brand/apply.py
+  - id: no_macos_work
+    rule: This fork does not support Macs or macOS (neither Apple Silicon nor Intel). Do not port upstream macos/ PRs or add Mac features.
+    paths:
+      - macos/**
+  - id: no_non_dakota_images
+    rule: This fork installs Bluefin Dakota (ghcr.io/projectbluefin/dakota*) only. Do not add, retarget, or port support for ghcr.io/ublue-os/* or other images.
+  - id: no_anaconda_work
+    rule: Bluefin Dakota does not use Anaconda. Do not add or port Anaconda partition/btrfs layout tests or workarounds.
 
 structural_gates:
   - id: brand_surface

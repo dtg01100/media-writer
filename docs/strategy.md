@@ -1,8 +1,11 @@
 # Strategic dashboard
 
 With Bluefin Media Writer, you can write a USB installer or move a computer
-to Bluefin. Use this page to see how open work serves those goals and to find
-the checks behind each change. The links show the current records in GitHub.
+to Bluefin Dakota (`ghcr.io/projectbluefin/dakota*`) on Windows and Linux.
+This fork does not support `ublue-os/*` or other images, does not support
+Macs or macOS, and does not use Anaconda. Use this page to see how open work
+serves those goals and to find the checks behind each change. The links show
+the current records in GitHub.
 
 | Question | Where to look |
 | --- | --- |

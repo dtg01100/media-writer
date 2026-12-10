@@ -1,5 +1,13 @@
 # wootc — Agent Guidance
 
+## Fork scope
+
+This fork (`projectbluefin/media-writer`) installs **Bluefin Dakota**
+(`ghcr.io/projectbluefin/dakota*`) only. It does **not** support
+`ghcr.io/ublue-os/*`, TunaOS, or other images, does **not** support Macs or
+macOS, and does **not** use Anaconda. Root [`../AGENTS.md`](../AGENTS.md)
+fork-scope rules override any upstream notes in this file.
+
 ## Start here
 
 - **`docs/status.md#buildtest-matrix`** — the one current status source

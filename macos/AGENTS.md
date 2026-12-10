@@ -1,5 +1,10 @@
 # AGENTS.md — agent guide for tuna-os/bootsahi
 
+> **UNSUPPORTED IN THIS FORK:** `projectbluefin/media-writer` does **not**
+> support Macs or macOS (neither Apple Silicon nor Intel Macs). This
+> directory is upstream residue from `tuna-os/media-writer`. Do **not** port
+> upstream macOS PRs or add Mac features here. See root [`../AGENTS.md`](../AGENTS.md).
+
 The **Apple Silicon install path** for TunaOS-family bootc images: a macOS
 SwiftUI app (Bootsahi) plus a minimal bootstrap payload whose first boot runs
 [fisherman](https://github.com/tuna-os/fisherman) to `bootc install`

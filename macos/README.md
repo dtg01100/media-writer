@@ -1,5 +1,10 @@
 # Bootsahi
 
+> **UNSUPPORTED IN THIS FORK:** `projectbluefin/media-writer` does **not**
+> support Macs or macOS (no Apple Silicon and no Intel Macs). This
+> directory is upstream residue from `tuna-os/media-writer`. Do **not** port
+> upstream macOS PRs or add Mac features here. See [`../AGENTS.md`](../AGENTS.md).
+
 Bootsahi is the Apple Silicon (Asahi Linux) installer path for TunaOS-family
 bootc images — and anyone else's (Dakota, Bluefin, Bazzite). It is a
 macOS-driven install flow for M1/M2 Macs. This tree is the `macos/`

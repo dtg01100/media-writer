@@ -1,19 +1,21 @@
 # Bluefin Media Writer
 
-One repository for every way onto Bluefin: an app per operating system, the
-browser ISO builder, and the migration engine.
+This fork installs **Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) on
+Windows and Linux only, through the media writer, migration engine, and
+browser ISO builder. It does **not** support `ghcr.io/ublue-os/*` or other
+images, does **not** support Macs or macOS, and does **not** use Anaconda.
 
 The apps have two modes:
 
-- **Move this computer to Bluefin** — migrate this machine to a Bluefin bootc
-  image.
+- **Move this computer to Bluefin** — migrate this machine to a bootc image
+  of Bluefin Dakota.
 - **Write a USB installer** — fetch the installer image that CI qualified
   (tunaOS ADR 0018). Then write it to a USB stick and read it back.
 
 | Directory | What | License |
 |---|---|---|
 | [`windows/`](windows/) | wootc: WinUI app and Go engine; migrates into `root.disk` beside Windows | GPL-2.0 + MIT |
-| [`macos/`](macos/) | Bootsahi: SwiftUI app and Asahi bootstrap; installs beside macOS | GPL-3.0 |
+| [`macos/`](macos/) | Unsupported in this fork (upstream residue from `tuna-os/media-writer`; this fork does not support Macs) | GPL-3.0 |
 | [`linux/`](linux/) | GTK4/libadwaita app (Flatpak); migrates with `bootc-rebase` | Apache-2.0 |
 | [`bootc-migrate/`](bootc-migrate/) | `bootc-migrate` and `bootc-rebase`: in-place migration of bootc and package-based Linux hosts (Rust) | MIT OR Apache-2.0 |
 | [`iso-builder/`](iso-builder/) | projectbluefin.io, the browser ISO builder; the Fyne multi-boot writer (`native/`); the drive filters (`safedrives/`) | Apache-2.0 |
@@ -35,11 +37,9 @@ workflow copies the newest ones to the
 [`screenshots` branch](https://github.com/projectbluefin/media-writer/tree/screenshots#readme),
 which shows every screen of every app.
 
-| Linux | macOS |
-|---|---|
-| <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/linux/7-start.png" width="380" alt="Linux app: the start page"> | <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/macos/01-welcome.png" width="380" alt="macOS app: the welcome page"> |
-| **Windows** | **Website** |
-| <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/windows/startup.png" width="380" alt="Windows app: the start page"> | <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/website/01-home.png" width="380" alt="projectbluefin.io: the download page"> |
+| Linux | Windows | Website |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/linux/7-start.png" width="380" alt="Linux app: the start page"> | <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/windows/startup.png" width="380" alt="Windows app: the start page"> | <img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/website/01-home.png" width="380" alt="projectbluefin.io: the download page"> |
 
 ## Quality dashboard
 
@@ -65,13 +65,16 @@ secrets that sign the apps.
 
 ## Status
 
-- All three apps have both modes. CI builds and tests the macOS app, the
-  Windows setups and the Windows MSI on their own runners.
-- `release.yml` ships the macOS app from `macos/` and the Windows MSI from
+- This fork supports Windows and Linux only for Bluefin Dakota
+  (`ghcr.io/projectbluefin/dakota*`). Macs (`macos/`), `ublue-os/*` images,
+  and Anaconda are not supported.
+- CI builds and tests the Linux app, the Windows setups, and the Windows MSI on
+  their own runners.
+- `release.yml` ships the Linux Flatpak from `linux/` and the Windows MSI from
   `windows/`.
-- "Move this computer" from Windows and macOS still installs with
-  `bootc install`. A change to the installer image as the payload must wait
-  until tunaOS publishes one (`windows/docs/status.md`, `macos/ROADMAP.md`).
+- "Move this computer" from Windows still installs with `bootc install`. A
+  change to the installer image as the payload must wait until CI publishes a
+  qualified installer image (`windows/docs/status.md`).
 
 See the [strategic dashboard](docs/strategy.md) for project goals, open work,
 and links to test results.

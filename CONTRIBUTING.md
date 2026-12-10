@@ -1,16 +1,20 @@
 # Contributing
 
-Thank you for your help. This repository holds every way onto Bluefin: an app for
-each operating system, the browser ISO builder and the migration engine. The
-[`README.md`](README.md) lists the directories.
+Thank you for your help. This fork installs **Bluefin Dakota**
+(`ghcr.io/projectbluefin/dakota*`) on Windows and Linux only. It does **not**
+support `ghcr.io/ublue-os/*` or other images, does **not** support Macs or
+macOS, and does **not** use Anaconda. The [`README.md`](README.md) lists the
+directories.
 
 ## Before you start
 
 - Read [`AGENTS.md`](AGENTS.md). It has the rules for people and for agents.
-- Each app directory (`windows/`, `macos/`, `iso-builder/`, `bootc-migrate/`)
-  has its own `AGENTS.md`. Its rules win for that directory.
-- `windows/` and `macos/` also have their own `CONTRIBUTING.md` with the build
-  and test steps for that app. Read it before you change that app.
+- Each supported app directory (`windows/`, `iso-builder/`, `bootc-migrate/`)
+  has its own `AGENTS.md`. Root `AGENTS.md` fork-scope rules always win.
+- Do not port upstream `macos/` changes or add Mac features; this fork does
+  not support `macos/` (upstream residue).
+- `windows/` has its own `CONTRIBUTING.md` with the build and test steps for
+  that app. Read it before you change that app.
 - For a large change, open an issue first so we can agree on the plan.
 
 ## Make a change

@@ -1,5 +1,13 @@
 # Instructions for AI agents
 
+## Fork scope
+
+This fork (`projectbluefin/media-writer`) installs **Bluefin Dakota**
+(`ghcr.io/projectbluefin/dakota*`) only. It does **not** support
+`ghcr.io/ublue-os/*`, TunaOS, or other images, does **not** support Macs or
+macOS, and does **not** use Anaconda. Root [`../AGENTS.md`](../AGENTS.md)
+fork-scope rules override any upstream notes in this file.
+
 This project follows the conventions of the wider bootc-dev / composefs-rs
 ecosystem. If you are an LLM or an LLM-assisted tool contributing here, follow
 the guidance below.

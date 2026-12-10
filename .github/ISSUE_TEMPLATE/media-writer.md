@@ -13,7 +13,7 @@ For a request, describe what you want to do and why.
 ## Which app or tool were you using?
 
 <!--
-For example, the Linux, macOS, or Windows app, the browser builder, or the Linux migration tool.
+For example, the Linux or Windows app, the browser builder, or the Linux migration tool.
 Include the app version and your operating system version if you know them.
 -->
 

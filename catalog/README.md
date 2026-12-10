@@ -1,6 +1,12 @@
 # Shared Migrate catalog
 
-One catalog for the "Move this computer to TunaOS" mode of every TunaOS Media
+## Scope in this fork
+
+This fork (`projectbluefin/media-writer`) targets **Bluefin Dakota**
+(`ghcr.io/projectbluefin/dakota*`) on Windows and Linux only. Do not add or
+retarget `ghcr.io/ublue-os/*`, TunaOS, or `macos-arm64` entries in this fork.
+
+One catalog for the "Move this computer to Bluefin Dakota" mode of every Bluefin Media
 Writer app: one logical image per entry, offered per platform.
 
 | Platform key | App | Consumes it through |
