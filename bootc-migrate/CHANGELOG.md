@@ -42,6 +42,10 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   when mokutil is missing.
 - `rollback` no longer takes the target's own shim entry for the way back
   to the OSTree system.
+- `rollback` tells the user when the target's signing key is still in the
+  MOK list, which keeps shim trusting software signed with it, and gives the
+  `mokutil --delete` command that removes it at the next start. It does not
+  remove the key itself.
 - The Secure Boot preflight now reads the firmware `db`. It looked for it
   under the global variable GUID, where firmware never puts it, so it
   reported "UEFI db unreadable" and checked no loader's signer.
