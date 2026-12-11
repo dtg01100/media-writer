@@ -121,9 +121,15 @@ pub fn parse_ostree_boot_entry_id(efibootmgr_output: &str) -> Option<String> {
         {
             let id = &rest[..4];
             let line_lower = line_trim[8..].to_ascii_lowercase();
-            if OSTREE_ROLLBACK_MARKERS
+            // The target's own shim (#167 C2) names "shim" too, and is not
+            // the way back.
+            let target_shim = super::shim_chain::SHIM_LAYOUTS
                 .iter()
-                .any(|m| line_lower.contains(m))
+                .any(|layout| line_lower.contains(&format!("\\efi\\{}\\", layout.esp_dir)));
+            if !target_shim
+                && OSTREE_ROLLBACK_MARKERS
+                    .iter()
+                    .any(|m| line_lower.contains(m))
             {
                 return Some(id.to_string());
             }
@@ -443,6 +449,19 @@ Boot0000* Fedora\tHD(1,GPT,123)/File(\\EFI\\fedora\\shimx64.efi)\n\
 Boot0001* Linux Boot Manager\tHD(1,GPT,123)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n\
 ";
         assert_eq!(parse_ostree_boot_entry_id(sample), Some("0000".to_string()));
+    }
+
+    /// #167 C2: with Secure Boot on, the target starts through its own shim,
+    /// which a "shim" marker alone would take for the way back.
+    #[test]
+    fn the_targets_own_shim_is_not_the_rollback_entry() {
+        let sample = "\
+BootCurrent: 0000\n\
+BootOrder: 0000,0003\n\
+Boot0000* Dakota\tHD(1,GPT,123)/File(\\EFI\\dakota\\shimx64.efi)\n\
+Boot0003* Fedora\tHD(1,GPT,123)/File(\\EFI\\fedora\\shimx64.efi)\n\
+";
+        assert_eq!(parse_ostree_boot_entry_id(sample), Some("0003".to_string()));
     }
 
     #[test]

@@ -465,6 +465,8 @@ const PROBE_PATHS: &[&str] = &[
     "usr/lib/bootc",
     "usr/bin/bootupctl",
     "usr/lib/bootupd/updates",
+    // The shim chain of [`crate::migration::shim_chain::SHIM_LAYOUTS`].
+    "usr/lib/dakota/secure-boot",
     "usr/lib/dracut/modules.d",
     "usr/lib/bootc/install",
     // Package-manager frontends, the second lineage signal (#256).
@@ -615,6 +617,19 @@ fn collect_target_bootloaders(root: &Path) -> Vec<TargetBootloader> {
             &logical,
             TargetBootloaderKind::SystemdBoot,
         ));
+    }
+
+    // A shim the target ships for its own Secure Boot chain (#167 C2).
+    for layout in crate::migration::shim_chain::SHIM_LAYOUTS {
+        let logical = format!("{}/shimx64.efi", layout.image_dir);
+        let path = root.join(&logical);
+        if path.is_file() {
+            loaders.push(inspect_target_bootloader(
+                &path,
+                &logical,
+                TargetBootloaderKind::Shim,
+            ));
+        }
     }
 
     let updates_dir = root.join("usr/lib/bootupd/updates");

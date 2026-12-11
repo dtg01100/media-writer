@@ -15,6 +15,7 @@ pub mod os_release;
 pub mod pull;
 pub mod rollback;
 pub mod seal;
+pub mod shim_chain;
 pub mod target_compat;
 pub mod var_layout;
 
@@ -106,12 +107,43 @@ pub fn run_migration(
     if use_systemd_boot && report.secure_boot.enabled == Some(true) {
         println!("=== Secure Boot target-loader preflight ===");
         match crate::scan::scan_target_image(target_image) {
-            Ok(caps) => crate::preflight::secure_boot::enforce_target_bootloaders(
-                &report.secure_boot,
-                &caps.target_bootloaders,
-                crate::preflight::secure_boot::TargetBootloaderKind::SystemdBoot,
-                force,
-            )?,
+            Ok(caps) => {
+                use crate::preflight::secure_boot::TargetBootloaderKind;
+                // #167 C2: when the target ships its own shim, Phase 5
+                // starts through it, so that is what the firmware checks.
+                let shims: Vec<_> = caps
+                    .target_bootloaders
+                    .iter()
+                    .filter(|l| {
+                        l.kind == TargetBootloaderKind::Shim
+                            && shim_chain::layout_for_path(&l.path).is_some()
+                    })
+                    .cloned()
+                    .collect();
+                if shims.is_empty() {
+                    crate::preflight::secure_boot::enforce_target_bootloaders(
+                        &report.secure_boot,
+                        &caps.target_bootloaders,
+                        TargetBootloaderKind::SystemdBoot,
+                        force,
+                    )?;
+                } else {
+                    crate::preflight::secure_boot::enforce_target_bootloaders(
+                        &report.secure_boot,
+                        &shims,
+                        TargetBootloaderKind::Shim,
+                        force,
+                    )?;
+                    // Phase 5 queues the target's key with mokutil.
+                    if !force && Command::new("mokutil").arg("--version").output().is_err() {
+                        bail!(
+                            "Secure Boot is on, and the target starts through its own shim, \
+                             whose key must be queued with mokutil. mokutil is not installed. \
+                             Nothing has been changed."
+                        );
+                    }
+                }
+            }
             Err(error) => eprintln!(
                 "[secure-boot] WARNING: could not inspect target image {target_image} before \
                  installing its systemd-boot loader: {error:#}"
