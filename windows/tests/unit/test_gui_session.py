@@ -15,6 +15,18 @@ RUNNER = Path(__file__).resolve().parents[1] / "e2e" / "run-e2e.sh"
 SOURCE = RUNNER.read_text()
 MODULE = RUNNER.parent / 'lib/gui-session.sh'
 
+# gui_wait_interactive_session reads `date +%s` directly. A real clock can
+# cross a whole second between deadline_in and the first remaining-time read,
+# so a 1 s budget expires before the QGA call is made (issue #451). Freeze the
+# clock and advance it only through sleep; the deadline math then depends on
+# the stub budget alone.
+FROZEN_CLOCK = """now=1000000000
+date() { case "$*" in '+%s') echo "$now" ;; *) command date "$@" ;; esac; }
+deadline_in() { echo "$(( now + $1 ))"; }
+past_deadline() { [ "$now" -ge "$1" ]; }
+sleep() { now=$((now + $1)); }
+"""
+
 
 class GuiSessionTests(unittest.TestCase):
     def shell(self, body, module=None, **env):
@@ -222,8 +234,7 @@ qga_windows_probe() {{ return 0; }}
 qga_wait_reboot() {{ return 0; }}
 infra_fail() {{ echo "$*" >&2; }}
 pass() {{ echo "$*"; }}
-deadline_in() {{ echo "$(( $(date +%s) + $1 ))"; }}
-past_deadline() {{ [ "$(date +%s)" -ge "$1" ]; }}
+{FROZEN_CLOCK}
 wootc_gui_configure '{RUNNER.parent}' qga_powershell qga_windows_probe qga_restart_windows
 gui_wait_interactive_session 1
 echo SCHEDULED
@@ -248,8 +259,7 @@ wootc_qga_configure '{runtime}' owned-vm /private/qga.py
 qga_wait_reboot() {{ return 0; }}
 infra_fail() {{ echo "$*" >&2; }}
 pass() {{ echo "$*"; }}
-deadline_in() {{ echo "$(( $(date +%s) + $1 ))"; }}
-past_deadline() {{ [ "$(date +%s)" -ge "$1" ]; }}
+{FROZEN_CLOCK}
 wootc_gui_configure '{RUNNER.parent}' qga_powershell qga_windows_probe qga_restart_windows
 gui_wait_interactive_session 1
 echo SCHEDULED
