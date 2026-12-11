@@ -274,8 +274,21 @@ assert_lived_in() {
     v=$(expected distrobox)
     if [ -n "$v" ]; then
         as_admin podman container exists "$v" || fail "distrobox $v is gone"
+        if command -v distrobox >/dev/null; then
+            as_admin distrobox enter --name "$v" -- true || fail "distrobox $v does not enter"
+        else
+            echo "  this system has no distrobox command; the $v container is checked with podman only"
+            as_admin podman start "$v" >/dev/null || fail "distrobox container $v does not start"
+        fi
     fi
-    [ "$failures" = "$before" ] && ok "rootless podman container runs; distrobox container kept"
+    # On a target with SELinux disabled, the first-boot repair cleared the
+    # source's container labels (#167 D6).
+    if [ ! -e /sys/fs/selinux/enforce ]; then
+        jq -e '.classes[] | select(.class == "container-labels" and .status == "repaired")' \
+            /var/lib/bootc-migrate/repair-log.json >/dev/null \
+            || fail "the first-boot repair did not clear the container labels: $(jq -c '.classes[] | select(.class == "container-labels")' /var/lib/bootc-migrate/repair-log.json 2>&1)"
+    fi
+    [ "$failures" = "$before" ] && ok "rootless podman container runs; the distrobox enters; stale labels were cleared"
 
     # D10
     [ "$(as_admin gsettings get org.gnome.desktop.interface color-scheme)" = "$(expected color_scheme)" ] \

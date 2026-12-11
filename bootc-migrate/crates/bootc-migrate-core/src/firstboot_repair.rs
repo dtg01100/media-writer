@@ -103,16 +103,21 @@ pub enum RepairClass {
     /// SELinux mislabels the L1 probe attributes to the migration:
     /// `restorecon` on exactly those paths.
     SelinuxLabel,
+    /// podman containers carried from an SELinux source keep its labels,
+    /// and on a target with SELinux disabled they do not start (#167 D6):
+    /// clear the labels in podman's database and in containers/storage.
+    ContainerLabels,
 }
 
 impl RepairClass {
     /// Every class, in the order they run. Ownership first: the flatpak
     /// self-check runs over the restored ownership.
-    pub const ALL: [RepairClass; 4] = [
+    pub const ALL: [RepairClass; 5] = [
         RepairClass::Ownership,
         RepairClass::MachineId,
         RepairClass::Flatpak,
         RepairClass::SelinuxLabel,
+        RepairClass::ContainerLabels,
     ];
 
     pub fn name(self) -> &'static str {
@@ -121,6 +126,7 @@ impl RepairClass {
             RepairClass::MachineId => "machine-id",
             RepairClass::Flatpak => "flatpak",
             RepairClass::SelinuxLabel => "selinux-label",
+            RepairClass::ContainerLabels => "container-labels",
         }
     }
 
@@ -1043,6 +1049,7 @@ impl FirstbootRun<'_> {
                     RepairClass::MachineId => self.machine_id(&config),
                     RepairClass::Flatpak => self.flatpak(),
                     RepairClass::SelinuxLabel => self.selinux(&findings),
+                    RepairClass::ContainerLabels => self.container_labels(),
                 }
             };
             println!(
@@ -1178,6 +1185,74 @@ impl FirstbootRun<'_> {
                 detail: format!("failed to truncate /etc/machine-id: {e}"),
                 actions: vec![],
             },
+        }
+    }
+
+    fn container_labels(&self) -> ClassOutcome {
+        let class = RepairClass::ContainerLabels;
+        if self.root.join("sys/fs/selinux/enforce").exists() {
+            return ClassOutcome {
+                class,
+                status: Status::Clean,
+                detail: "SELinux is enabled: container labels are kept".into(),
+                actions: vec![],
+            };
+        }
+        let passwd = std::fs::read_to_string(self.etc().join("passwd")).unwrap_or_default();
+        let homes: Vec<(PathBuf, u32)> = human_users(&passwd)
+            .into_iter()
+            .map(|u| (u.home, u.uid))
+            .collect();
+        let mut actions = Vec::new();
+        let mut bolt = Vec::new();
+        let mut failed = false;
+        let mut changed = 0usize;
+        for storage in crate::container_labels::container_storages(self.root, &homes) {
+            match crate::container_labels::clear_storage(&storage, self.dry_run) {
+                Ok(outcome) => {
+                    if let Some(db) = outcome.bolt_db.as_ref() {
+                        bolt.push(db.display().to_string());
+                    }
+                    if outcome.changed() {
+                        changed += 1;
+                        actions.push(format!(
+                            "{}{}: cleared the labels of {} podman and {} storage container record(s) and {} layer(s)",
+                            if self.dry_run { "would clear, " } else { "" },
+                            storage.graphroot.display(),
+                            outcome.db_containers,
+                            outcome.storage_containers,
+                            outcome.storage_layers
+                        ));
+                    }
+                }
+                Err(e) => {
+                    failed = true;
+                    actions.push(format!("{}: {e:#}", storage.graphroot.display()));
+                }
+            }
+        }
+        let bolt_note = if bolt.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; BoltDB podman databases are not changed: {}",
+                bolt.join(", ")
+            )
+        };
+        let status = if failed {
+            Status::Failed
+        } else if changed > 0 {
+            Status::Repaired
+        } else {
+            Status::Clean
+        };
+        ClassOutcome {
+            class,
+            status,
+            detail: format!(
+                "SELinux is disabled; {changed} container storage(s) had stale SELinux labels{bolt_note}"
+            ),
+            actions,
         }
     }
 
