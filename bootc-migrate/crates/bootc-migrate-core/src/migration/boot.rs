@@ -766,15 +766,17 @@ fn install_systemd_boot_from_target(
         .context("failed to install systemd-bootx64.efi from target image")?;
     println!("[phase5] systemd-boot from {}", sd_src.display());
 
-    // Mirror to removable-media path. Local copy of the freshly-extracted (real) bytes
-    // is safe — no EROFS in the read path.
-    fs::copy(&sd_dst, removable_dir.join("BOOTX64.EFI"))
-        .context("failed to install BOOTX64.EFI removable-media loader")?;
-
-    if !secure_boot {
-        return Ok(None);
-    }
-    let Some(layout) = shim_chain::find_in_mount(mount_path) else {
+    let layout = if secure_boot {
+        shim_chain::find_in_mount(mount_path)
+    } else {
+        None
+    };
+    let Some(layout) = layout else {
+        // Mirror to removable-media path. Local copy of the freshly-extracted (real) bytes
+        // is safe — no EROFS in the read path. The shim chain below writes its own
+        // \EFI\BOOT\BOOTX64.EFI, so a failure there leaves the source's fallback intact.
+        fs::copy(&sd_dst, removable_dir.join("BOOTX64.EFI"))
+            .context("failed to install BOOTX64.EFI removable-media loader")?;
         return Ok(None);
     };
     if sd_src != signed {

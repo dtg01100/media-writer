@@ -35,7 +35,8 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   systemd-boot as `grubx64.efi`, in `\EFI\dakota` and `\EFI\BOOT`), makes it
   the first boot entry, and queues the target's key with mokutil. The first
   start shows MokManager once to confirm the key. The readiness report and
-  the end of the migration say what to choose and the password.
+  the migration's "[secure-boot]" message, printed before it completes, say
+  what to choose and the password.
 - The Secure Boot preflight checks the target's shim against the firmware
   `db` when the migration starts through it, and refuses before any change
   when mokutil is missing.

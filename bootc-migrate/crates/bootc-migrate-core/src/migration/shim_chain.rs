@@ -179,7 +179,7 @@ pub fn queue_mok_enrollment(cert: &Path, password: &str) -> Result<MokState> {
     Ok(MokState::Queued)
 }
 
-/// The steps the user takes in MokManager, for the end of the migration.
+/// The steps the user takes in MokManager, printed when the key is queued.
 pub fn mok_instructions(layout: &ShimLayout) -> String {
     format!(
         "Secure Boot: the next start shows a blue \"Perform MOK management\" screen once. \

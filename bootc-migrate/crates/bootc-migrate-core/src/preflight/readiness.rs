@@ -172,7 +172,8 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
             "Secure Boot is on. If the new system is signed with its own key, as Dakota is, \
              its first start shows a blue \"Perform MOK management\" screen once: press a key, \
              choose \"Enroll MOK\", \"Continue\" and \"Yes\", type the password that the \
-             migration shows at its end, and choose \"Reboot\"."
+             migration prints partway through (its \"[secure-boot]\" message, before \
+             \"MIGRATION COMPLETED\"), and choose \"Reboot\"."
                 .to_string(),
         );
     }
