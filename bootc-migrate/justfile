@@ -37,7 +37,7 @@ cargo-check:
 # Defaults: Bluefin stable → Dakota stable (btrfs, 20G disk).
 e2e: build test
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/projectbluefin/bluefin:stable')}}" \
+      BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/ublue-os/bluefin:stable')}}" \
       TARGET_IMAGE="{{env_var_or_default('TARGET_IMAGE', 'ghcr.io/projectbluefin/dakota:stable')}}" \
       DISK_SIZE="{{env_var_or_default('DISK_SIZE', '20G')}}" \
       FILESYSTEM="{{env_var_or_default('FILESYSTEM', 'btrfs')}}" \
@@ -46,7 +46,7 @@ e2e: build test
 # Bluefin LTS → Dakota (xfs + loopback workaround).
 e2e-lts: build test
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="ghcr.io/projectbluefin/bluefin:lts" \
+      BASE_IMAGE="ghcr.io/ublue-os/bluefin:lts" \
       TARGET_IMAGE="ghcr.io/projectbluefin/dakota:stable" \
       DISK_SIZE="20G" \
       FILESYSTEM="xfs" \
@@ -55,7 +55,7 @@ e2e-lts: build test
 # Bluefin LTS → Dakota (xfs + LUKS encryption + loopback).
 e2e-luks: build test
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="ghcr.io/projectbluefin/bluefin:lts" \
+      BASE_IMAGE="ghcr.io/ublue-os/bluefin:lts" \
       TARGET_IMAGE="ghcr.io/projectbluefin/dakota:stable" \
       DISK_SIZE="40G" \
       FILESYSTEM="xfs+crypt" \
@@ -66,7 +66,7 @@ e2e-luks: build test
 # guest before the standalone bootloader-only operation.
 e2e-bootloader-trial: build-release
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="ghcr.io/projectbluefin/bluefin:lts" \
+      BASE_IMAGE="ghcr.io/ublue-os/bluefin:lts" \
       TARGET_IMAGE="ghcr.io/projectbluefin/dakota:stable" \
       DISK_SIZE="60G" \
       FILESYSTEM="xfs+crypt" \
@@ -77,7 +77,7 @@ e2e-bootloader-trial: build-release
 # (E2E_MODE=tui-migrate; see tests/tui-e2e-driver.py).
 e2e-tui: build test
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="ghcr.io/projectbluefin/bluefin:stable" \
+      BASE_IMAGE="ghcr.io/ublue-os/bluefin:stable" \
       TARGET_IMAGE="ghcr.io/projectbluefin/dakota:stable" \
       DISK_SIZE="40G" \
       E2E_MODE="tui-migrate" \
@@ -86,7 +86,7 @@ e2e-tui: build test
 # Bluefin LTS → Dakota (LVM-on-LUKS, separate /var LV + loopback).
 e2e-lvm: build test
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="ghcr.io/projectbluefin/bluefin:lts" \
+      BASE_IMAGE="ghcr.io/ublue-os/bluefin:lts" \
       TARGET_IMAGE="ghcr.io/projectbluefin/dakota:stable" \
       DISK_SIZE="40G" \
       FILESYSTEM="xfs+lvm+crypt" \
@@ -132,7 +132,7 @@ e2e-package-ubuntu: build test
 e2e-cross-base: build test
     #!/usr/bin/env bash
     set -euo pipefail
-    sudo -E BASE_IMAGE="ghcr.io/projectbluefin/bluefin:lts" \
+    sudo -E BASE_IMAGE="ghcr.io/ublue-os/bluefin:lts" \
       TARGET_IMAGE="ghcr.io/projectbluefin/dakota:stable" \
       DISK_SIZE="40G" \
       FILESYSTEM="ext4" \
@@ -145,7 +145,7 @@ e2e-cross-base: build test
 e2e-cross-family target="ghcr.io/bootcrew/opensuse-bootc:latest" expect_os_id="opensuse-tumbleweed": build test
     #!/usr/bin/env bash
     set -euo pipefail
-    sudo -E BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/projectbluefin/bluefin:stable')}}" \
+    sudo -E BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/ublue-os/bluefin:stable')}}" \
       TARGET_IMAGE="{{target}}" \
       DISK_SIZE="40G" \
       FILESYSTEM="btrfs" \
@@ -158,7 +158,7 @@ e2e-cross-family target="ghcr.io/bootcrew/opensuse-bootc:latest" expect_os_id="o
 e2e-cross-family-ostree: build test
     #!/usr/bin/env bash
     set -euo pipefail
-    sudo -E BASE_IMAGE="ghcr.io/projectbluefin/bluefin:stable" \
+    sudo -E BASE_IMAGE="ghcr.io/ublue-os/bluefin:stable" \
       TARGET_IMAGE="ghcr.io/bootcrew/opensuse-bootc:latest" \
       DISK_SIZE="40G" \
       FILESYSTEM="btrfs" \
@@ -199,7 +199,7 @@ e2e-dakota-utah: build test
 e2e-debug: build
     @echo "=== Running E2E with composefs systemd debug logging ==="
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/projectbluefin/bluefin:stable')}}" \
+      BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/ublue-os/bluefin:stable')}}" \
       TARGET_IMAGE="{{env_var_or_default('TARGET_IMAGE', 'ghcr.io/projectbluefin/dakota:stable')}}" \
       ./tests/run-e2e.sh 2>&1 | tee e2e-run.log; rc=$$?; \
       echo "=== Quick diagnostics ==="; \
@@ -313,7 +313,7 @@ e2e-reboot-test:
     @[ -f disk.raw ] || [ -f disk.raw.post-migration ] || { echo "ERROR: no disk.raw or post-migration checkpoint"; exit 1; }
     @[ -f disk.raw ] || cp disk.raw.post-migration disk.raw
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
-      BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/projectbluefin/bluefin:lts')}}" \
+      BASE_IMAGE="{{env_var_or_default('BASE_IMAGE', 'ghcr.io/ublue-os/bluefin:lts')}}" \
       TARGET_IMAGE="{{env_var_or_default('TARGET_IMAGE', 'ghcr.io/projectbluefin/dakota:stable')}}" \
       FILESYSTEM="{{env_var_or_default('FILESYSTEM', 'xfs')}}" \
       ./tests/run-e2e.sh 2>&1 | tee e2e-boot-test.log
@@ -357,7 +357,7 @@ registry-start:
 
 # Cache images in local registry
 registry-cache:
-    sudo podman tag ghcr.io/projectbluefin/bluefin:stable 127.0.0.1:5000/bluefin:stable
+    sudo podman tag ghcr.io/ublue-os/bluefin:stable 127.0.0.1:5000/bluefin:stable
     sudo podman tag ghcr.io/projectbluefin/dakota:stable  127.0.0.1:5000/dakota:stable
     sudo podman push --tls-verify=false 127.0.0.1:5000/bluefin:stable
     sudo podman push --tls-verify=false 127.0.0.1:5000/dakota:stable

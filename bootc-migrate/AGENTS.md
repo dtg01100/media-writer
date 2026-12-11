@@ -68,10 +68,13 @@ Also available via just: `just watch log="e2e-luks.log"`
 
 ## CI matrix
 
+The Bluefin sources are the `ghcr.io/ublue-os/bluefin*` images that users run (tuna-os/media-writer#167). They are allowed as migration sources by maintainer decision on #433: the scope rule in the root AGENTS.md is about what the fork installs.
+
 | Scenario | Base | Target | Filesystem | Disk size |
 |----------|------|--------|------------|-----------|
 | btrfs + composefs | bluefin:stable | dakota:stable | btrfs | 60G |
 | ext4 + composefs | bluefin:lts | dakota:stable | ext4 | 60G |
+| Other Bluefin images (5 cells, non-gating, tuna-os/media-writer#167 A2-A7) | bluefin:gts, :latest, bluefin-dx:stable, bluefin-nvidia-open:stable, bluefin-dx-nvidia-open:stable | dakota:stable (NVIDIA images: dakota-nvidia:stable) | btrfs | 60G |
 | LUKS + xfs | bluefin:lts | dakota:stable | xfs+crypt | 60G |
 | LVM-on-LUKS + /var | bluefin:lts | dakota:stable | xfs+lvm+crypt | 60G |
 | ostree re-base (`E2E_MODE=ostree-rebase`) | bluefin:stable | dakota:stable | btrfs | 40G |

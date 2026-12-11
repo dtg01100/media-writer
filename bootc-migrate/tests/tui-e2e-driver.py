@@ -208,6 +208,10 @@ class TuiDriver:
             os.makedirs(snapshot_dir, exist_ok=True)
         # Monotonic time of the last pty output chunk (see synced_check).
         self.last_data = 0.0
+        # Whether the last synced_check() read a frame the TUI actually
+        # repainted (False: it never answered the nudge — event loop
+        # stalled — and the grid it read may be stale).
+        self.last_sync_settled = False
         # Monotonic time of the last winsize nudge. A key written while
         # the TUI is still handling the resulting SIGWINCH/resize event
         # can be dropped by its input backend (observed reproducibly), so
@@ -326,8 +330,12 @@ class TuiDriver:
         while time.monotonic() < deadline:
             self._drain(0.2)
             if self.last_data > start and time.monotonic() - self.last_data >= 0.5:
+                self.last_sync_settled = True
                 return check()
-        return check()  # best effort at the deadline
+        # Best effort at the deadline. last_sync_settled tells callers
+        # that steer by keypress whether the TUI repainted at all.
+        self.last_sync_settled = self.last_data > start
+        return check()
 
     def row_containing(self, *substrs):
         """The first grid row containing every substring, or None."""
@@ -551,20 +559,50 @@ def current_wizard_screen(driver: TuiDriver):
     return None
 
 
-def goto_screen(driver: TuiDriver, target: int, attempts: int = 12) -> None:
+def goto_screen(driver: TuiDriver, target: int, attempts: int = 12,
+                key_wait: float = 45, max_stalls: int = 20) -> None:
+    """Steer the wizard to screen `target`, one verified key at a time.
+
+    Two rules keep keys from piling up in a stalled TUI's input queue
+    (observed: the guest's event loop stopped repainting, every check
+    read the stale Welcome/Preflight rows, five Enters queued, and when
+    the loop woke they ran Welcome -> Review -> Enter and started a run
+    — past Review there is no backing out):
+      * never press on an unsettled frame: if the TUI did not repaint
+        after the nudge, wait it out instead of trusting stale rows;
+      * after each press, wait press-free (up to `key_wait`) for the
+        recognized screen to change before deciding to press again — a
+        key is only re-sent once it has had time to be processed."""
     label = f"goto {WIZARD_SCREENS[target][0]!r}"
-    for _ in range(attempts):
+    sends = 0
+    stalls = 0
+    while True:
         cur = driver.synced_check(lambda: current_wizard_screen(driver))
+        if not driver.last_sync_settled:
+            stalls += 1
+            if stalls > max_stalls:
+                driver.fail(f"TUI stopped repainting ({label})")
+            log(f"TUI did not repaint; not pressing on a stale frame ({label})")
+            continue
         if cur == target:
             driver.snapshot(label)
             return
         if cur is None:
             driver.fail(f"no wizard screen recognized ({label})")
+        if sends >= attempts:
+            driver.fail(f"never reached screen ({label})")
         if cur < target:
             driver.send(WIZARD_SCREENS[cur][1], f"{label}: forward")
         else:
             driver.send("b", f"{label}: back")
-    driver.fail(f"never reached screen ({label})")
+        sends += 1
+
+        def moved(prev=cur):
+            now = current_wizard_screen(driver)
+            return now if now is not None and now != prev else None
+
+        if driver._wait(moved, key_wait, f"{label}: screen to leave {cur}") is None:
+            log(f"screen still {cur} after {key_wait:.0f}s; key presumed dropped ({label})")
 
 
 def navigate_to_review(driver: TuiDriver, args, configure_live_run: bool) -> None:

@@ -22,7 +22,7 @@
 # a Dakota image (the lock-order bug tuna-os/bootc-migrate#368); it prints a
 # WARNING line instead. Any other geoclue failure still fails the cell.
 - name: bluefin -> dakota (systemd-boot + composefs)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   target: ghcr.io/projectbluefin/dakota:stable
   # Display manager tests/e2e-health.sh requires after the reboot.
   expect_dm: gdm
@@ -34,8 +34,64 @@
   # size, plus the source repo and 5 GiB. Bluefin -> Dakota needs
   # about 33 GB free, and a 40G disk has 32.7 GB.
   disk_size: 60G
+# tuna-os/media-writer#167 A2-A7: the other images Bluefin users run, through
+# the same composefs migration as the cell above. Non-gating until each has
+# three green nightly runs in a row.
+- name: "bluefin gts -> dakota (tuna-os/media-writer#167 A2)"
+  # On 2026-12-10 :gts had the same digest as :stable. The cell catches the
+  # day the two streams part.
+  base: ghcr.io/ublue-os/bluefin:gts
+  target: ghcr.io/projectbluefin/dakota:stable
+  expect_dm: gdm
+  # dakota:stable's own NFS failures; see the top of this file.
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin latest -> dakota (tuna-os/media-writer#167 A3)"
+  base: ghcr.io/ublue-os/bluefin:latest
+  target: ghcr.io/projectbluefin/dakota:stable
+  expect_dm: gdm
+  # dakota:stable's own NFS failures; see the top of this file.
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin-dx -> dakota (tuna-os/media-writer#167 A5)"
+  base: ghcr.io/ublue-os/bluefin-dx:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  expect_dm: gdm
+  # dakota:stable's own NFS failures; see the top of this file.
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin-nvidia-open -> dakota-nvidia (tuna-os/media-writer#167 A6)"
+  # The VM has no NVIDIA GPU: the target must still boot to GDM.
+  base: ghcr.io/ublue-os/bluefin-nvidia-open:stable
+  target: ghcr.io/projectbluefin/dakota-nvidia:stable
+  expect_dm: gdm
+  # dakota-nvidia is dakota:stable plus the driver; the same NFS failures.
+  # With no NVIDIA GPU, two more units fail on every boot of the image: it
+  # ships /etc/modules-load.d/nvidia.conf, so systemd-modules-load cannot
+  # insert nvidia*, and nvidia-cdi-refresh (service and path) has no
+  # device. Upstream runs 48553170033 (A6) and 48669041720 (A7) showed
+  # them; the migration itself passed. These belong to the image.
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service systemd-modules-load.service nvidia-cdi-refresh.service nvidia-cdi-refresh.path
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin-dx-nvidia-open -> dakota-nvidia (tuna-os/media-writer#167 A7)"
+  base: ghcr.io/ublue-os/bluefin-dx-nvidia-open:stable
+  target: ghcr.io/projectbluefin/dakota-nvidia:stable
+  expect_dm: gdm
+  # dakota-nvidia is dakota:stable plus the driver; the same NFS failures.
+  # With no NVIDIA GPU, two more units fail on every boot of the image: it
+  # ships /etc/modules-load.d/nvidia.conf, so systemd-modules-load cannot
+  # insert nvidia*, and nvidia-cdi-refresh (service and path) has no
+  # device. Upstream runs 48553170033 (A6) and 48669041720 (A7) showed
+  # them; the migration itself passed. These belong to the image.
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service systemd-modules-load.service nvidia-cdi-refresh.service nvidia-cdi-refresh.path
+  disk_size: 60G
+  allow_failure: true
 - name: bluefin LTS -> dakota (systemd-boot + composefs)
-  base: ghcr.io/projectbluefin/bluefin:lts
+  base: ghcr.io/ublue-os/bluefin:lts
   target: ghcr.io/projectbluefin/dakota:stable
   # Display manager tests/e2e-health.sh requires after the reboot.
   expect_dm: gdm
@@ -50,7 +106,7 @@
   # about 33 GB free, and a 40G disk has 32.7 GB.
   disk_size: 60G
 - name: bluefin LTS -> dakota (LUKS + systemd-boot + composefs)
-  base: ghcr.io/projectbluefin/bluefin:lts
+  base: ghcr.io/ublue-os/bluefin:lts
   target: ghcr.io/projectbluefin/dakota:stable
   # Display manager tests/e2e-health.sh requires after the reboot.
   expect_dm: gdm
@@ -63,7 +119,7 @@
   # (the overlay-mount fallback), both on this root.
   disk_size: 60G
 - name: bluefin LTS -> dakota (LVM-on-LUKS, separate /var + composefs)
-  base: ghcr.io/projectbluefin/bluefin:lts
+  base: ghcr.io/ublue-os/bluefin:lts
   target: ghcr.io/projectbluefin/dakota:stable
   # Display manager tests/e2e-health.sh requires after the reboot.
   expect_dm: gdm
@@ -74,8 +130,56 @@
   # The BIOS-boot + ESP + separate /boot partitions and the fixed
   # 4G /var LV all come out of this before root sees any of it.
   disk_size: 60G
+# C2-C4, B7, E3 and E4 of tuna-os/media-writer#167: firmware, a full disk,
+# power loss and a second run, each in its own cell (tests/run-e2e.sh
+# documents the knobs). Non-gating until each has three green nightly runs
+# in a row.
+# C2 (E2E_FIRMWARE=secureboot) has no cell: every OVMF build that keeps
+# NVRAM and enforces Secure Boot needs SMM, and SMM does not work under the
+# hosted runners' nested KVM (upstream run 48555886581: #UD at SMBASE
+# 0x30000 before any boot). The SMM-free builds are stateless, which drops
+# the NVRAM writes the migration makes, or need QEMU 10's uefi-vars device
+# (runners have 8.2). Add the cell on a runner with working SMM.
+- name: "bluefin on legacy BIOS refuses (tuna-os/media-writer#167 C3)"
+  base: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  firmware: bios
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin -> dakota keeps a Windows dual boot (tuna-os/media-writer#167 C4)"
+  base: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  expect_dm: gdm
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  windows_esp: true
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin on a full disk refuses (tuna-os/media-writer#167 B7)"
+  base: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  fill_disk: true
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin -> dakota after power loss in Phases 3-5 (tuna-os/media-writer#167 E3)"
+  base: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  expect_dm: gdm
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  power_loss: "3 4 5"
+  # Three interrupted runs before the full one.
+  timeout_minutes: 150
+  disk_size: 60G
+  allow_failure: true
+- name: "bluefin -> dakota, then a second run changes nothing (tuna-os/media-writer#167 E4)"
+  base: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  expect_dm: gdm
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  rerun: true
+  disk_size: 60G
+  allow_failure: true
 - name: bluefin ostree re-base (OstreeDeploy)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   # Genuinely distinct built image, same GNOME family — this is
   # the gating cell for Strategy::OstreeDeploy.
   #
@@ -109,14 +213,14 @@
   # The encrypted install path deliberately lays down a GRUB2 source guest.
   # bootloader-trial then stages systemd-boot through the standalone
   # rebase_controller path and proves the reversible firmware transition.
-  base: ghcr.io/projectbluefin/bluefin:lts
+  base: ghcr.io/ublue-os/bluefin:lts
   target: ghcr.io/projectbluefin/dakota:stable
   expect_dm: gdm
   filesystem: xfs+crypt
   mode: bootloader-trial
   disk_size: 60G
 - name: bluefin -> aurora ostree re-base (GNOME -> KDE, OstreeDeploy)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   # Exploratory, non-gating: Aurora is ublue-os's KDE spin
   # (Bluefin is GNOME). A DE swap is a more aggressive exercise of
   # bootc switch's native /etc merge than a same-DE jump and may
@@ -136,7 +240,7 @@
   de_migrate: true
   allow_failure: true
 - name: bluefin -> openSUSE Tumbleweed (cross-family ostree re-base, OstreeDeploy)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   # #259: exercise the post-finalization cross-family policy on the
   # bootc switch route. Non-gating while the target's community image
   # and the new OstreeDeploy reconciliation get real-run coverage.
@@ -147,7 +251,7 @@
   expect_os_id: opensuse-tumbleweed
   allow_failure: true
 - name: bluefin -> dakota (TUI-driven migration)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   target: ghcr.io/projectbluefin/dakota:stable
   # Display manager tests/e2e-health.sh requires after the reboot.
   expect_dm: gdm
@@ -171,7 +275,7 @@
   # about 33 GB free, and a 40G disk has 32.7 GB.
   disk_size: 60G
 - name: bluefin -> dakota (lived-in Bluefin, systemd-boot + composefs)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   target: ghcr.io/projectbluefin/dakota:stable
   # Display manager tests/e2e-health.sh requires after the reboot.
   expect_dm: gdm
@@ -187,7 +291,7 @@
   disk_size: 60G
   allow_failure: true
 - name: bluefin -> openSUSE Tumbleweed (cross-family composefs migration)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   # #256: the only pair in the matrix with NO shared ID_LIKE
   # lineage (fedora vs "opensuse suse"). Exploratory, non-gating:
   # first execution of the cross-family /etc policy on a real
@@ -207,7 +311,7 @@
   expect_os_id: opensuse-tumbleweed
   allow_failure: true
 - name: bluefin -> Debian (cross-family composefs migration)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   # #261: cross-family migration from Fedora lineage to Debian.
   # apt package family (/etc/apt, /etc/dpkg). Non-gating until
   # passed twice on main.
@@ -220,7 +324,7 @@
   expect_os_id: debian
   allow_failure: true
 - name: bluefin -> Ubuntu (cross-family composefs migration)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   # #261: cross-family migration from Fedora lineage to Ubuntu
   # (ID_LIKE=debian). Non-gating until passed twice on main.
   target: ghcr.io/bootcrew/ubuntu-bootc:latest
@@ -232,7 +336,7 @@
   expect_os_id: ubuntu
   allow_failure: true
 - name: bluefin -> Arch Linux (cross-family composefs migration)
-  base: ghcr.io/projectbluefin/bluefin:stable
+  base: ghcr.io/ublue-os/bluefin:stable
   # #261: cross-family migration to Arch Linux (no ID_LIKE at all,
   # pacman package family). Non-gating until passed twice on main.
   target: ghcr.io/bootcrew/arch-bootc:latest

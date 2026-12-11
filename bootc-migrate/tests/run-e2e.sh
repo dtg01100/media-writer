@@ -12,7 +12,7 @@ LUKS_MAPPER="e2e-root_${UUID_SUFFIX}"
 LUKS_PASSPHRASE="testpassphrase"
 
 # Configurable parameters
-BASE_IMAGE="${BASE_IMAGE:-ghcr.io/projectbluefin/bluefin:stable}"
+BASE_IMAGE="${BASE_IMAGE:-ghcr.io/ublue-os/bluefin:stable}"
 TARGET_IMAGE="${TARGET_IMAGE:-ghcr.io/projectbluefin/dakota:stable}"
 DISK_SIZE="${DISK_SIZE:-20G}"
 SSH_PORT="${SSH_PORT:-2222}"
@@ -135,6 +135,42 @@ E2E_ALLOWED_MISLABELED="${E2E_ALLOWED_MISLABELED:-}"
 E2E_LIVED_IN="${E2E_LIVED_IN:-0}"
 if [ "$E2E_LIVED_IN" = "1" ] && [ "${E2E_MODE}" != "composefs-migrate" ]; then
     echo "ERROR: E2E_LIVED_IN=1 needs E2E_MODE=composefs-migrate"; exit 1
+fi
+# C2-C4, B7, E3 and E4 of tuna-os/media-writer#167: one knob per cell.
+# composefs-migrate mode only.
+# E2E_FIRMWARE: uefi (default); secureboot (OVMF with the Microsoft keys
+#   enrolled and Secure Boot on: Dakota must boot with it on, or the
+#   migration must refuse before it changes anything); bios (SeaBIOS: the
+#   migration must refuse and change nothing).
+# E2E_FILL_DISK=1: fill the disk until the migration cannot fit; it must
+#   refuse and change nothing.
+# E2E_WINDOWS_ESP=1: put a Windows Boot Manager on the same ESP and in the
+#   NVRAM; both must survive the migration, and systemd-boot must list it.
+# E2E_POWER_LOSS="3 4 5" (or 3,4,5): cut the power (sysrq b: no sync, no
+#   unmount) as each named phase starts, boot Bluefin again, then run the
+#   migration to the end over what the cut left.
+# E2E_RERUN=1: after the migration, run it again; the second run must change
+#   nothing.
+E2E_FIRMWARE="${E2E_FIRMWARE:-uefi}"
+E2E_FILL_DISK="${E2E_FILL_DISK:-0}"
+E2E_WINDOWS_ESP="${E2E_WINDOWS_ESP:-0}"
+E2E_POWER_LOSS="${E2E_POWER_LOSS:-}"
+E2E_POWER_LOSS="${E2E_POWER_LOSS//,/ }"
+E2E_RERUN="${E2E_RERUN:-0}"
+case "$E2E_FIRMWARE" in
+    uefi|secureboot|bios) ;;
+    *) echo "ERROR: unknown E2E_FIRMWARE '$E2E_FIRMWARE' (uefi, secureboot, bios)"; exit 1 ;;
+esac
+if { [ "$E2E_FIRMWARE" != uefi ] || [ "$E2E_FILL_DISK" = 1 ] || [ "$E2E_WINDOWS_ESP" = 1 ] \
+        || [ -n "$E2E_POWER_LOSS" ] || [ "$E2E_RERUN" = 1 ]; } \
+        && [ "$E2E_MODE" != "composefs-migrate" ]; then
+    echo "ERROR: E2E_FIRMWARE, E2E_FILL_DISK, E2E_WINDOWS_ESP, E2E_POWER_LOSS and E2E_RERUN need E2E_MODE=composefs-migrate"
+    exit 1
+fi
+# The cells where the only right outcome is a refusal that changes nothing.
+E2E_EXPECT_REFUSAL=0
+if [ "$E2E_FIRMWARE" = bios ] || [ "$E2E_FILL_DISK" = 1 ]; then
+    E2E_EXPECT_REFUSAL=1
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -735,7 +771,17 @@ if [ -z "$OVMF_PATH" ] || [ -z "$OVMF_VARS_TEMPLATE" ]; then
     echo "       from a Fedora container image." >&2
     exit 1
 fi
-echo "Using UEFI firmware:   $OVMF_PATH"
+if [ "$E2E_FIRMWARE" = secureboot ]; then
+    # Ubuntu's ovmf: the SMM build, and VARS with the Microsoft KEK and db
+    # enrolled and Secure Boot on.
+    OVMF_PATH=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
+    OVMF_VARS_TEMPLATE=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
+    if [ ! -f "$OVMF_PATH" ] || [ ! -f "$OVMF_VARS_TEMPLATE" ]; then
+        echo "ERROR: E2E_FIRMWARE=secureboot needs $OVMF_PATH and $OVMF_VARS_TEMPLATE" >&2
+        exit 1
+    fi
+fi
+echo "Using UEFI firmware:   $OVMF_PATH (E2E_FIRMWARE=$E2E_FIRMWARE)"
 echo "Using UEFI VARS:       $OVMF_VARS_TEMPLATE"
 
 # 2. Build the migration binary
@@ -1483,15 +1529,24 @@ fi
 # never writes them through to the host file — BootOrder changes from inside
 # the VM then vanish on reboot. q35 also matches what modern OVMF builds
 # target (the brew-packaged CODE assumes q35-class chipset).
+# tuna-os/media-writer#167 C2/C3: the firmware the VM boots with.
+case "$E2E_FIRMWARE" in
+    uefi) FIRMWARE_ARGS=(-machine q35
+        -drive "if=pflash,format=raw,readonly=on,file=$OVMF_PATH"
+        -drive "if=pflash,format=raw,file=$OVMF_VARS") ;;
+    secureboot) FIRMWARE_ARGS=(-machine "q35,smm=on"
+        -global "driver=cfi.pflash01,property=secure,value=on"
+        -drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF_PATH"
+        -drive "if=pflash,format=raw,unit=1,file=$OVMF_VARS") ;;
+    bios) FIRMWARE_ARGS=(-machine q35) ;;
+esac
 qemu-system-x86_64 \
-    -machine q35 \
+    "${FIRMWARE_ARGS[@]}" \
     -m 4096 \
     -smp 2 \
     -nographic \
     $KVM_FLAG \
     $CPU_FLAG \
-    -drive if=pflash,format=raw,readonly=on,file="$OVMF_PATH" \
-    -drive if=pflash,format=raw,file="$OVMF_VARS" \
     -drive file=disk.raw,format=raw,if=virtio \
     "${PACKAGE_QEMU_ARGS[@]}" \
     -netdev user,id=n1,hostfwd=tcp::"$SSH_PORT"-:22 \
@@ -1546,6 +1601,61 @@ reboot_vm_and_wait() {
     echo "FAIL: SSH did not answer after the $label (attempt $attempt)"
     tail -100 qemu.log
     exit 1
+}
+
+# tuna-os/media-writer#167: everything a refused migration must leave as it
+# was, printed in a stable order so that two captures compare with diff: the
+# OSTree deployments, the BLS entries, the GRUB environment, every file on
+# the ESP, the NVRAM boot entries and the composefs state.
+boot_state_snapshot() {
+    ssh $SSH_OPTS root@localhost bash <<'BOOTSTATE'
+set -u
+echo "## ostree"; ostree admin status 2>&1
+echo "## bls"; sha256sum /boot/loader/entries/*.conf 2>/dev/null
+echo "## grubenv"; sha256sum /boot/grub2/grubenv 2>/dev/null
+echo "## esp"
+esp=$(lsblk -lnpo NAME,PARTTYPE | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b" {print $1; exit}')
+if [ -n "$esp" ]; then
+    mnt=$(findmnt -no TARGET "$esp" | head -n 1 || true)
+    if [ -z "$mnt" ]; then
+        mnt=/run/e2e-esp; mkdir -p "$mnt"; mount -o ro "$esp" "$mnt"
+    fi
+    # OVMF rewrites NvVars (its NVRAM copy on the ESP) on every boot.
+    (cd "$mnt" && find . -type f ! -path ./NvVars -print0 | sort -z | xargs -0 -r sha256sum)
+    [ "$mnt" = /run/e2e-esp ] && umount "$mnt"
+fi
+echo "## nvram"; efibootmgr 2>/dev/null | grep -v '^BootCurrent'
+echo "## composefs"; find /sysroot/composefs /sysroot/state -mindepth 1 -maxdepth 2 2>/dev/null | sort
+BOOTSTATE
+}
+
+# tuna-os/media-writer#167 C2, C3, B7: the migration refused. Nothing it
+# touched may differ, and the next boot must be the same Bluefin deployment.
+assert_refusal_changed_nothing() {
+    local label="$1" after
+    echo "OK: $label: the migration refused (rc=${MIGRATE_RC:-?})"
+    after=$(boot_state_snapshot)
+    if ! diff -u <(printf '%s\n' "$BOOT_STATE_BEFORE") <(printf '%s\n' "$after"); then
+        echo "FAIL: $label: the refused migration changed the boot state (diff above)"
+        exit 1
+    fi
+    echo "OK: $label: the refused migration changed nothing"
+    reboot_vm_and_wait "reboot after the refused migration"
+    after=$(boot_state_snapshot)
+    if ! diff -u <(printf '%s\n' "$BOOT_STATE_BEFORE") <(printf '%s\n' "$after"); then
+        echo "FAIL: $label: the boot after the refusal is not the same system (diff above)"
+        exit 1
+    fi
+    [ "$(ssh $SSH_OPTS root@localhost "bootc status --json" | jq -r '.status.booted.ostree != null')" = true ] \
+        || { echo "FAIL: $label: the boot after the refusal is not the OSTree deployment"; exit 1; }
+    assert_system_healthy "after the refused migration"
+    step "=== $label: refusal PASSED ==="
+    exit 0
+}
+
+secure_boot_state() {
+    ssh $SSH_OPTS root@localhost \
+        "od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{print \$NF}'"
 }
 
 
@@ -3436,6 +3546,16 @@ SWAPSSH
     exit 0
 fi
 
+case "$E2E_FIRMWARE" in
+    secureboot)
+        [ "$(secure_boot_state)" = 1 ] || { echo "FAIL: the source did not boot with Secure Boot on"; exit 1; }
+        echo "OK: the source booted with Secure Boot on (tuna-os/media-writer#167 C2)." ;;
+    bios)
+        ssh $SSH_OPTS root@localhost "test ! -d /sys/firmware/efi" \
+            || { echo "FAIL: the source booted with UEFI, not BIOS"; exit 1; }
+        echo "OK: the source booted with legacy BIOS (tuna-os/media-writer#167 C3)." ;;
+esac
+
 if [ "$IS_PACKAGE_INSTALL" = true ]; then
     step "=== Copying bootc-rebase to VM ==="
     scp $SCP_OPTS target/debug/bootc-rebase root@localhost:/var/tmp/bootc-rebase
@@ -3662,6 +3782,35 @@ echo "source os-release: $(grep -E '^(ID|ID_LIKE)=' /etc/os-release | tr '\n' ' 
 CROSSFIX
 fi
 
+if [ "$E2E_WINDOWS_ESP" = 1 ]; then
+    # tuna-os/media-writer#167 C4: a dual boot as Windows leaves it on the
+    # shared ESP: its loader in EFI/Microsoft/Boot and a "Windows Boot
+    # Manager" NVRAM entry after the Linux one. The loader here is a copy of
+    # a real PE file; nothing boots it.
+    step "=== dual boot: adding a Windows Boot Manager to the ESP (tuna-os/media-writer#167 C4) ==="
+    ssh $SSH_OPTS root@localhost bash <<'WINSEED'
+set -euo pipefail
+esp=$(lsblk -lnpo NAME,PARTTYPE | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b" {print $1; exit}')
+mnt=$(findmnt -no TARGET "$esp" | head -n 1 || true)
+if [ -z "$mnt" ]; then mnt=/run/e2e-esp; mkdir -p "$mnt"; mount "$esp" "$mnt"; fi
+mkdir -p "$mnt/EFI/Microsoft/Boot"
+cp "$mnt/EFI/BOOT/BOOTX64.EFI" "$mnt/EFI/Microsoft/Boot/bootmgfw.efi"
+printf 'e2e BCD store\n' > "$mnt/EFI/Microsoft/Boot/BCD"
+(cd "$mnt" && sha256sum EFI/Microsoft/Boot/bootmgfw.efi EFI/Microsoft/Boot/BCD) > /var/lib/e2e-windows-esp.sha256
+order=$(efibootmgr | sed -n 's/^BootOrder: //p')
+disk=/dev/$(lsblk -no PKNAME "$esp")
+part=$(cat "/sys/class/block/$(basename "$esp")/partition")
+efibootmgr -q -c -d "$disk" -p "$part" -L "Windows Boot Manager" -l '\EFI\Microsoft\Boot\bootmgfw.efi'
+win=$(efibootmgr | sed -n 's/^Boot\([0-9A-F]\{4\}\)\* Windows Boot Manager.*/\1/p' | head -n 1)
+efibootmgr -q -o "$order,$win"
+efibootmgr -v | grep 'Windows Boot Manager' > /var/lib/e2e-windows-nvram
+[ "$mnt" = /run/e2e-esp ] && umount "$mnt"
+efibootmgr
+echo "OK: Windows Boot Manager on the ESP and last in BootOrder"
+WINSEED
+    scp $SCP_OPTS root@localhost:/var/lib/e2e-windows-esp.sha256 root@localhost:/var/lib/e2e-windows-nvram .
+fi
+
 seed_ownership_fixture
 capture_health_baseline
 hold_timed_updaters
@@ -3751,8 +3900,77 @@ if [ "$E2E_CROSS_FAMILY" = "1" ] && [ "$IS_PACKAGE_INSTALL" != true ]; then
     MIGRATE_CMD="$MIGRATE_CMD --accept-cross-base"
 fi
 
+if [ "$E2E_EXPECT_REFUSAL" = 1 ] || [ "$E2E_FIRMWARE" = secureboot ]; then
+    # --force waives gates; a cell that tests a refusal must not pass it.
+    MIGRATE_CMD="${MIGRATE_CMD/ --force/}"
+fi
+if [ "$E2E_FILL_DISK" = 1 ]; then
+    # tuna-os/media-writer#167 B7: leave 2 GiB free on the filesystem that
+    # holds /sysroot, far below what Bluefin -> Dakota needs, and well above
+    # what the running system needs.
+    step "=== full disk: filling /sysroot's filesystem to 2 GiB free (tuna-os/media-writer#167 B7) ==="
+    ssh $SSH_OPTS root@localhost bash <<'FILL'
+set -euo pipefail
+avail=$(df --output=avail -B1 /sysroot | tail -n 1)
+fill=$(( avail - 2 * 1024 * 1024 * 1024 ))
+[ "$fill" -gt 0 ] && fallocate -l "$fill" /var/e2e-fill
+df -h /sysroot /var
+FILL
+fi
+if [ "$E2E_EXPECT_REFUSAL" = 1 ] || [ "$E2E_FIRMWARE" = secureboot ]; then
+    BOOT_STATE_BEFORE=$(boot_state_snapshot)
+    echo "$BOOT_STATE_BEFORE" | sed 's/^/  [boot-state] /' | head -60
+fi
+for phase in $E2E_POWER_LOSS; do
+    # tuna-os/media-writer#167 E3: start the migration, cut the power as
+    # phase $phase starts, and require the next boot to be the untouched
+    # Bluefin. The final run below starts over what each cut left.
+    step "=== power loss: cutting the power at Phase $phase (tuna-os/media-writer#167 E3) ==="
+    timeout 60 ssh $SSH_OPTS root@localhost "echo 1 > /proc/sys/kernel/sysrq; rm -f /var/tmp/e2e-cut.log; nohup sh -c '$MIGRATE_CMD' > /var/tmp/e2e-cut.log 2>&1 < /dev/null &"
+    CUT_BOOT_ID=$(capture_boot_id)
+    cut=false
+    for _ in $(seq 1 1800); do
+        if timeout 20 ssh $SSH_OPTS root@localhost "grep -q '^=== Phase $phase:' /var/tmp/e2e-cut.log" 2>/dev/null; then
+            # The connection dies with the VM, and slirp never closes it:
+            # without a timeout this ssh waits forever.
+            timeout 15 ssh $SSH_OPTS -o ServerAliveInterval=2 -o ServerAliveCountMax=2 \
+                root@localhost "echo b > /proc/sysrq-trigger" 2>/dev/null || true
+            cut=true
+            break
+        fi
+        if timeout 20 ssh $SSH_OPTS root@localhost "grep -q 'MIGRATION COMPLETED\|^Error\|Migration Failed' /var/tmp/e2e-cut.log" 2>/dev/null; then
+            ssh $SSH_OPTS root@localhost "tail -30 /var/tmp/e2e-cut.log" || true
+            echo "FAIL: the migration ended before Phase $phase started (see its log above)"; exit 1
+        fi
+        sleep 1
+    done
+    [ "$cut" = true ] || {
+        echo "FAIL: Phase $phase never started"
+        timeout 20 ssh $SSH_OPTS root@localhost "tail -40 /var/tmp/e2e-cut.log" || true
+        exit 1
+    }
+    sleep 10
+    for _ in $(seq 1 100); do
+        if timeout 20 ssh $SSH_OPTS root@localhost true 2>/dev/null && [ "$(capture_boot_id)" != "$CUT_BOOT_ID" ]; then
+            break
+        fi
+        sleep 3
+    done
+    assert_boot_id_changed "$CUT_BOOT_ID" "power cut at Phase $phase"
+    [ "$(ssh $SSH_OPTS root@localhost "bootc status --json" | jq -r '.status.booted.ostree != null')" = true ] \
+        || { echo "FAIL: after the power cut at Phase $phase the system did not boot Bluefin's OSTree deployment"; exit 1; }
+    # What the next run finds: the /boot and /sysroot mounts, and fstab.
+    timeout 30 ssh $SSH_OPTS root@localhost "findmnt -o TARGET,SOURCE,FSTYPE,OPTIONS /boot /sysroot /boot/efi; grep -v '^#' /etc/fstab; ls -la /sysroot/composefs /sysroot/state 2>&1 | head -20" || true
+    assert_system_healthy "after the power cut at Phase $phase"
+    echo "OK: the power cut at Phase $phase left Bluefin booting."
+done
+
 MIGRATE_START=$SECONDS
 {
+    # errexit would end this subshell on a failed migration before the rc
+    # is written, and the refusal cells (tuna-os/media-writer#167) need
+    # that rc.
+    set +e
     ssh $SSH_OPTS root@localhost "$MIGRATE_CMD" 2>&1 \
       | tee /tmp/e2e-migrate.log \
       | awk '{ print "[migrate] " $0; fflush() }'
@@ -3795,6 +4013,13 @@ fetch_tui_artifacts() {
     ls -la "$WORKSPACE_DIR"/tui-*.cast "$WORKSPACE_DIR"/tui-snapshots 2>/dev/null || true
 }
 
+if [ "${MIGRATE_RC:-1}" != "0" ] && { [ "$E2E_EXPECT_REFUSAL" = 1 ] || [ "$E2E_FIRMWARE" = secureboot ]; }; then
+    assert_refusal_changed_nothing "E2E_FIRMWARE=$E2E_FIRMWARE E2E_FILL_DISK=$E2E_FILL_DISK"
+fi
+if [ "${MIGRATE_RC:-1}" = "0" ] && [ "$E2E_EXPECT_REFUSAL" = 1 ]; then
+    echo "FAIL: the migration did not refuse (E2E_FIRMWARE=$E2E_FIRMWARE E2E_FILL_DISK=$E2E_FILL_DISK); it must refuse and change nothing"
+    exit 1
+fi
 if [ "${MIGRATE_RC:-1}" != "0" ]; then
     echo "ERROR: migration binary exited with rc=${MIGRATE_RC:-?}" >&2
     if [ "$E2E_MODE" = "tui-migrate" ]; then
@@ -4142,6 +4367,26 @@ echo "OK: Booted backend is ComposeFS."
 
 assert_system_healthy "post-migration"
 assert_l2_present "post-migration" "/var/tmp/bootc-migrate" "ostree -> composefs via CoreMigration"
+if [ "$E2E_FIRMWARE" = secureboot ]; then
+    [ "$(secure_boot_state)" = 1 ] || { echo "FAIL: the migrated system did not boot with Secure Boot on"; exit 1; }
+    echo "OK: Dakota booted with Secure Boot on (tuna-os/media-writer#167 C2)."
+fi
+if [ "$E2E_WINDOWS_ESP" = 1 ]; then
+    step "=== dual boot: the Windows Boot Manager survived (tuna-os/media-writer#167 C4) ==="
+    scp $SCP_OPTS ./e2e-windows-esp.sha256 ./e2e-windows-nvram root@localhost:/run/
+    ssh $SSH_OPTS root@localhost bash <<'WINCHECK'
+set -euo pipefail
+esp=$(lsblk -lnpo NAME,PARTTYPE | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b" {print $1; exit}')
+mnt=$(findmnt -no TARGET "$esp" | head -n 1 || true)
+if [ -z "$mnt" ]; then mnt=/run/e2e-esp; mkdir -p "$mnt"; mount -o ro "$esp" "$mnt"; fi
+(cd "$mnt" && sha256sum -c /run/e2e-windows-esp.sha256) || { echo "FAIL: the Windows loader files changed"; exit 1; }
+efibootmgr -v | grep -qxF "$(cat /run/e2e-windows-nvram)" \
+    || { echo "FAIL: the Windows Boot Manager NVRAM entry changed or is gone"; efibootmgr -v; exit 1; }
+bootctl list --no-pager 2>/dev/null | grep -qi 'windows' \
+    || { echo "FAIL: systemd-boot does not list Windows"; bootctl list --no-pager || true; exit 1; }
+echo "OK: the Windows loader, its NVRAM entry and the systemd-boot Windows entry are there"
+WINCHECK
+fi
 
 # #309: the first-boot repair ran once, logged the ownership fix, and the
 # canary tree is back to its recorded owner and mtime.
@@ -4435,6 +4680,23 @@ fi
 #
 # Free to run: no extra VM, no extra boot, and --dry-run stages nothing. It
 # must come before the undo test below, which takes the composefs state away.
+if [ "$E2E_RERUN" = 1 ]; then
+    # tuna-os/media-writer#167 E4: the user starts the tool again on the
+    # migrated system. It must not stage anything or change the boot state.
+    step "=== re-run: a second migration changes nothing (tuna-os/media-writer#167 E4) ==="
+    RERUN_BEFORE=$(boot_state_snapshot; ssh $SSH_OPTS root@localhost "bootc status --json | jq -c '[.status.booted.image.image.image, .status.staged, .status.rollback.image.image.image]'")
+    RERUN_RC=0
+    ssh $SSH_OPTS root@localhost "/var/tmp/bootc-migrate --target-image $VM_TARGET_IMAGE --skip-import" 2>&1 \
+        | sed 's/^/[rerun] /' || RERUN_RC=$?
+    RERUN_AFTER=$(boot_state_snapshot; ssh $SSH_OPTS root@localhost "bootc status --json | jq -c '[.status.booted.image.image.image, .status.staged, .status.rollback.image.image.image]'")
+    if ! diff -u <(printf '%s\n' "$RERUN_BEFORE") <(printf '%s\n' "$RERUN_AFTER"); then
+        echo "FAIL: the second run changed the boot state or staged a deployment (rc=$RERUN_RC, diff above)"
+        exit 1
+    fi
+    [ "$RERUN_RC" = 0 ] || { echo "FAIL: the second run exited with rc=$RERUN_RC; it must say that there is nothing to do"; exit 1; }
+    echo "OK: the second run staged nothing, changed no boot state and succeeded."
+fi
+
 step "=== Verifying composefs is accepted as a migration source ==="
 
 CFS_CMDLINE=$(ssh $SSH_OPTS root@localhost "cat /proc/cmdline")
@@ -4646,11 +4908,17 @@ fi
 # Save the original BootOrder (systemd-boot first) so we can restore it
 # from the OSTree-booted system before returning to composefs.
 ORIG_BOOTORDER=$(ssh $SSH_OPTS root@localhost "efibootmgr 2>/dev/null | awk '/^BootOrder:/ {print \$2}'")
-step "rollback: reordering BootOrder to $FEDORA_BOOTNUM,$SDBOOT_BOOTNUM (was $ORIG_BOOTORDER)"
-
-# Put Fedora shim first, sd-boot second. OVMF honours BootOrder.
+# Put Fedora shim first, sd-boot second, and keep every other entry after
+# them. OVMF honours BootOrder, and it deletes a boot option that BootOrder
+# no longer lists: with only the two entries, a Windows Boot Manager entry
+# (tuna-os/media-writer#167 C4) was gone after this boot.
+ROLLBACK_BOOTORDER="$FEDORA_BOOTNUM,$SDBOOT_BOOTNUM"
+for entry in $(echo "$ORIG_BOOTORDER" | tr ',' ' '); do
+    case ",$ROLLBACK_BOOTORDER," in *",$entry,"*) ;; *) ROLLBACK_BOOTORDER="$ROLLBACK_BOOTORDER,$entry" ;; esac
+done
+step "rollback: reordering BootOrder to $ROLLBACK_BOOTORDER (was $ORIG_BOOTORDER)"
 PRE_ROLLBACK_BOOT_ID=$(capture_boot_id)
-ssh $SSH_OPTS root@localhost "efibootmgr --bootorder $FEDORA_BOOTNUM,$SDBOOT_BOOTNUM >/dev/null && systemctl reboot" || true
+ssh $SSH_OPTS root@localhost "efibootmgr --bootorder $ROLLBACK_BOOTORDER >/dev/null && systemctl reboot" || true
 
 sleep 3
 wait_for_ssh_with_msg "OSTree rollback boot SSH" 360 "vm-rollback" || {
