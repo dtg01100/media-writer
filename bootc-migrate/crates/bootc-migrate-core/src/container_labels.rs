@@ -21,6 +21,12 @@
 //! labels are right. The older BoltDB database (`bolt_state.db`) is reported,
 //! not changed. The JSON edits are pure functions, table-tested apart from
 //! the file and database I/O.
+//!
+//! The repair runs as root, and every path below a user's home is writable
+//! by that user. So a storage root and each file in it must be a real
+//! directory or regular file; a symbolic link is refused at every level,
+//! and the new file and its owner are set on an open descriptor. Root never
+//! changes an inode outside the storage.
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -50,7 +56,7 @@ pub struct ContainerStorage {
 pub fn container_storages(root: &Path, homes: &[(PathBuf, u32)]) -> Vec<ContainerStorage> {
     let mut out = Vec::new();
     let system = root.join("var/lib/containers/storage");
-    if system.is_dir() {
+    if is_real_dir(&system) {
         out.push(ContainerStorage {
             graphroot: system,
             uid: 0,
@@ -58,8 +64,16 @@ pub fn container_storages(root: &Path, homes: &[(PathBuf, u32)]) -> Vec<Containe
     }
     for (home, uid) in homes {
         let rel = home.strip_prefix("/").unwrap_or(home);
-        let graphroot = root.join(rel).join(".local/share/containers/storage");
-        if graphroot.is_dir() {
+        let mut graphroot = root.join(rel);
+        let mut real = is_real_dir(&graphroot);
+        for component in [".local", "share", "containers", "storage"] {
+            if !real {
+                break;
+            }
+            graphroot.push(component);
+            real = is_real_dir(&graphroot);
+        }
+        if real {
             out.push(ContainerStorage {
                 graphroot,
                 uid: *uid,
@@ -67,6 +81,17 @@ pub fn container_storages(root: &Path, homes: &[(PathBuf, u32)]) -> Vec<Containe
         }
     }
     out
+}
+
+/// True when `path` names a directory: unlike `Path::is_dir`, a symbolic
+/// link to a directory is refused.
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
+}
+
+/// True when `path` names a regular file: a symbolic link is refused.
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
 }
 
 /// A `ContainerConfig.JSON` value with its labels cleared, or `None` when it
@@ -151,22 +176,30 @@ impl StorageOutcome {
 /// Clear the labels in one storage. With `dry_run`, count only.
 pub fn clear_storage(storage: &ContainerStorage, dry_run: bool) -> Result<StorageOutcome> {
     let mut outcome = StorageOutcome::default();
+    // The graphroot is inside a user's home; a symlink could point root at
+    // a directory that user does not own.
+    if !is_real_dir(&storage.graphroot) {
+        return Ok(outcome);
+    }
     for db in [
         storage.graphroot.join("db.sql"),
         storage.graphroot.join("libpod/db.sql"),
     ] {
-        if db.is_file() {
+        if is_real_file(&db) {
             outcome.db_containers += clear_database(&db, dry_run)?;
         }
     }
     let bolt = storage.graphroot.join("libpod/bolt_state.db");
-    if bolt.is_file() {
+    if is_real_file(&bolt) {
         outcome.bolt_db = Some(bolt);
     }
     let Ok(entries) = fs::read_dir(&storage.graphroot) else {
         return Ok(outcome);
     };
     for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue; // file_type() does not follow symlinks
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
         let (files, clear): (&[&str], ClearFn) = if name.ends_with("-containers") {
             (&["containers.json"], clear_storage_labels)
@@ -177,6 +210,11 @@ pub fn clear_storage(storage: &ContainerStorage, dry_run: bool) -> Result<Storag
         };
         for file in files {
             let path = entry.path().join(file);
+            // A user can replace the file with a symlink to any path. Only a
+            // regular file is read and replaced.
+            if !is_real_file(&path) {
+                continue;
+            }
             let Ok(text) = fs::read_to_string(&path) else {
                 continue;
             };
@@ -198,8 +236,21 @@ pub fn clear_storage(storage: &ContainerStorage, dry_run: bool) -> Result<Storag
 /// Clear the labels in a podman SQLite database; the number of containers
 /// changed.
 fn clear_database(db: &Path, dry_run: bool) -> Result<usize> {
-    let owner = fs::metadata(db).with_context(|| format!("statting {}", db.display()))?;
+    let owner = fs::symlink_metadata(db).with_context(|| format!("statting {}", db.display()))?;
+    anyhow::ensure!(
+        owner.file_type().is_file(),
+        "{} is not a regular file",
+        db.display()
+    );
     let conn = Connection::open(db).with_context(|| format!("opening {}", db.display()))?;
+    // A user could swap the database for a symlink between the stat and the
+    // open. Refuse a file that is not the one that was checked.
+    let opened = fs::metadata(db).with_context(|| format!("statting {}", db.display()))?;
+    anyhow::ensure!(
+        (opened.dev(), opened.ino()) == (owner.dev(), owner.ino()),
+        "{} changed while it was being opened",
+        db.display()
+    );
     // podman (Go database/sql) stores the JSON as a BLOB; older rows or
     // other writers may use TEXT. Read either, and write back the same type.
     let rows: Vec<(String, String, bool)> = {
@@ -244,19 +295,25 @@ fn clear_database(db: &Path, dry_run: bool) -> Result<usize> {
         conn.execute("COMMIT")?;
     }
     drop(conn);
-    // SQLite may leave -wal, -shm or -journal files that root now owns; the
-    // user's podman must be able to open them.
-    for suffix in ["-wal", "-shm", "-journal"] {
-        let mut side = db.as_os_str().to_owned();
-        side.push(suffix);
-        let side = PathBuf::from(side);
-        if side.exists() {
-            rustix::fs::chown(
-                &side,
-                Some(rustix::fs::Uid::from_raw(owner.uid())),
-                Some(rustix::fs::Gid::from_raw(owner.gid())),
-            )
-            .with_context(|| format!("chowning {}", side.display()))?;
+    // A dry run changes no file, so it also sets no owner.
+    if !dry_run {
+        // SQLite may leave -wal, -shm or -journal files that root now owns;
+        // the user's podman must be able to open them. A symlink at such a
+        // name is refused: it could point at any file.
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut side = db.as_os_str().to_owned();
+            side.push(suffix);
+            let side = PathBuf::from(side);
+            if fs::symlink_metadata(&side).is_ok_and(|m| m.file_type().is_file()) {
+                rustix::fs::chownat(
+                    rustix::fs::CWD,
+                    &side,
+                    Some(rustix::fs::Uid::from_raw(owner.uid())),
+                    Some(rustix::fs::Gid::from_raw(owner.gid())),
+                    rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+                )
+                .with_context(|| format!("chowning {}", side.display()))?;
+            }
         }
     }
     Ok(updates.len())
@@ -264,16 +321,37 @@ fn clear_database(db: &Path, dry_run: bool) -> Result<usize> {
 
 /// Write `bytes` over `path` atomically, with the old file's owner and mode.
 fn replace_keeping_owner(path: &Path, bytes: &[u8]) -> Result<()> {
-    let meta = fs::metadata(path).with_context(|| format!("statting {}", path.display()))?;
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let meta =
+        fs::symlink_metadata(path).with_context(|| format!("statting {}", path.display()))?;
+    anyhow::ensure!(
+        meta.file_type().is_file(),
+        "{} is not a regular file",
+        path.display()
+    );
     let tmp = path.with_extension("json.bootc-migrate-tmp");
-    fs::write(&tmp, bytes).with_context(|| format!("writing {}", tmp.display()))?;
-    fs::set_permissions(&tmp, meta.permissions())?;
-    rustix::fs::chown(
-        &tmp,
+    // Unlinks a planted symlink, never its target. O_EXCL then refuses a new
+    // one, and the new file's owner and mode are set on the open descriptor.
+    let _ = fs::remove_file(&tmp);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .mode(0o600)
+        .open(&tmp)
+        .with_context(|| format!("creating {}", tmp.display()))?;
+    file.write_all(bytes)
+        .with_context(|| format!("writing {}", tmp.display()))?;
+    rustix::fs::fchown(
+        &file,
         Some(rustix::fs::Uid::from_raw(meta.uid())),
         Some(rustix::fs::Gid::from_raw(meta.gid())),
     )
     .with_context(|| format!("chowning {}", tmp.display()))?;
+    file.set_permissions(meta.permissions())?;
+    drop(file);
     fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))?;
     Ok(())
 }
@@ -416,5 +494,93 @@ mod tests {
         let storage =
             fs::read_to_string(graphroot.join("overlay-containers/containers.json")).unwrap();
         assert!(!storage.contains("MountLabel"), "{storage}");
+    }
+
+    #[test]
+    fn symlinked_storage_roots_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let outside = root.join("outside");
+        fs::create_dir_all(outside.join("overlay-containers")).unwrap();
+        fs::write(
+            outside.join("overlay-containers/containers.json"),
+            r#"[{"id":"a","flags":{"MountLabel":"m"}}]"#,
+        )
+        .unwrap();
+        let home = root.join("var/home/u");
+        fs::create_dir_all(home.join(".local/share/containers")).unwrap();
+        std::os::unix::fs::symlink(&outside, home.join(".local/share/containers/storage")).unwrap();
+        assert!(
+            container_storages(root, &[(PathBuf::from("/var/home/u"), 1000)]).is_empty(),
+            "a symlinked storage root is not a storage"
+        );
+
+        // A caller that hands over the symlink anyway changes nothing.
+        let storage = ContainerStorage {
+            graphroot: home.join(".local/share/containers/storage"),
+            uid: 1000,
+        };
+        let outcome = clear_storage(&storage, false).unwrap();
+        assert!(!outcome.changed(), "{outcome:?}");
+        assert!(
+            fs::read_to_string(outside.join("overlay-containers/containers.json"))
+                .unwrap()
+                .contains("MountLabel")
+        );
+    }
+
+    #[test]
+    fn symlinked_files_inside_a_storage_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let graphroot = dir.path().join("storage");
+        fs::create_dir_all(graphroot.join("overlay-containers")).unwrap();
+        fs::create_dir_all(graphroot.join("overlay-layers")).unwrap();
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(outside.join("overlay-containers")).unwrap();
+        fs::write(
+            outside.join("overlay-containers/containers.json"),
+            r#"[{"id":"a","flags":{"MountLabel":"m"}}]"#,
+        )
+        .unwrap();
+        let victim = dir.path().join("victim.json");
+        fs::write(&victim, r#"[{"id":"a","flags":{"MountLabel":"m"}}]"#).unwrap();
+        std::os::unix::fs::symlink(
+            &victim,
+            graphroot.join("overlay-containers/containers.json"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&victim, graphroot.join("overlay-layers/layers.json")).unwrap();
+        std::os::unix::fs::symlink(&victim, graphroot.join("db.sql")).unwrap();
+        std::os::unix::fs::symlink(&outside, graphroot.join("btrfs-containers")).unwrap();
+
+        let storage = ContainerStorage {
+            graphroot,
+            uid: 1000,
+        };
+        let outcome = clear_storage(&storage, false).unwrap();
+        assert!(!outcome.changed(), "{outcome:?}");
+        assert!(
+            fs::read_to_string(&victim).unwrap().contains("MountLabel"),
+            "a symlinked file is not changed through its link"
+        );
+    }
+
+    #[test]
+    fn replacing_a_file_does_not_follow_a_planted_temp_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("layers.json");
+        fs::write(&path, "old").unwrap();
+        let victim = dir.path().join("victim");
+        fs::write(&victim, "secret").unwrap();
+        std::os::unix::fs::symlink(&victim, path.with_extension("json.bootc-migrate-tmp")).unwrap();
+        replace_keeping_owner(&path, b"new").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "secret");
+
+        // A symlink at the file itself is refused, not rewritten through it.
+        let link = dir.path().join("link.json");
+        std::os::unix::fs::symlink(&victim, &link).unwrap();
+        assert!(replace_keeping_owner(&link, b"new").is_err());
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "secret");
     }
 }
