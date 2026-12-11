@@ -22,7 +22,10 @@ Run `node scripts/upstream-ports.mjs triage <issue>`. The command reads the
 upstream reference from the issue. It prints the scope, and it prints each
 commit here that cites the pull request.
 
-Run `node scripts/upstream-ports.mjs scope <ref>` to judge one change.
+Run `node scripts/upstream-ports.mjs scope <ref>` to judge one change. It exits
+0 when the change is in scope, and 1 when it is out of scope. It exits 3 when it
+cannot tell, for example a lockfile-only change. It exits 2 when the command
+fails.
 Run `node scripts/upstream-ports.mjs list` to see every upstream pull request
 that a commit here cites.
 
@@ -35,9 +38,15 @@ that a commit here cites.
    number of the pull request that the change comes from.
 4. Leave the files of an unsupported tree out of the port.
 
-The citation in step 3 shows that the port is complete. The check in the
-previous section finds that commit, and the watch does not ask for the same work
-again.
+The citation in step 3 is the evidence that the port is complete: the check in
+the previous section finds that commit. The watch does not read commit
+messages, so the citation alone does not stop it from asking again. Close the
+issue once the port is complete, as for an out-of-scope candidate. The watch
+records the closed issue and does not file the pull request again.
+
+`triage` exits 0 while port work remains. It exits 1 when the issue is out of
+scope or already ported. It exits 2 when it could not check: a bad argument, a
+missing reference, or a `gh` failure.
 
 ## Out-of-scope issues in the queue
 

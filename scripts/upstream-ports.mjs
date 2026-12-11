@@ -23,8 +23,9 @@
 // Exit codes:
 //   list    0 always
 //   check   0 = a commit cites the pull request, 1 = none does
-//   scope   0 = in scope, 1 = out of scope, 2 = cannot tell
+//   scope   0 = in scope, 1 = out of scope, 3 = cannot tell
 //   triage  0 = port work remains, 1 = no port work remains
+//   any     2 = the command failed (bad arguments, gh error, unexpected input)
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -36,6 +37,12 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 // Issues live in the canonical repository, not in a contributor's fork, so a
 // clone always looks there unless --repo or GITHUB_REPOSITORY says otherwise.
 const DEFAULT_REPO = "projectbluefin/media-writer";
+const DEFAULT_UPSTREAM = "tuna-os/media-writer";
+
+// A successful command exits 0, a command-specific negative result exits 1, and
+// a failure exits 2 so that triage can tell "no port work remains" from "could
+// not check".
+const EXIT_ERROR = 2;
 
 const USAGE = `Usage: node scripts/upstream-ports.mjs <command> [options]
 
@@ -62,10 +69,7 @@ const REF_INPUT =
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 // A reference in prose is either `owner/repo#12` or `owner/repo/pull/12`.
-const REF_PATTERNS = [
-  /\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(\d+)\b/g,
-  /\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d+)\b/g,
-];
+const REF_PATTERN = /\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:#|\/pull\/)(\d+)\b/g;
 
 const BOOKKEEPING_SUFFIX = ".lock";
 
@@ -109,40 +113,55 @@ export function splitRef(ref) {
 
 /**
  * Every upstream pull request reference in a piece of text, canonical and
- * deduplicated. A bare `#12` is not a reference: it names a pull request in
- * whichever repository the reader is looking at.
+ * deduplicated, in the order the text names them.
+ * @param {string} text
+ * @returns {string[]}
+ */
+function refsInOrder(text) {
+  const found = [];
+  const seen = new Set();
+  for (const match of String(text ?? "").matchAll(REF_PATTERN)) {
+    const ref = canonicalRef(match[1], match[2]);
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    found.push(ref);
+  }
+  return found;
+}
+
+/**
+ * Every upstream pull request reference in a piece of text, canonical,
+ * deduplicated, and sorted. A bare `#12` is not a reference: it names a pull
+ * request in whichever repository the reader is looking at.
  * @param {string} text
  * @returns {string[]}
  */
 export function extractRefs(text) {
-  const found = new Set();
-  for (const pattern of REF_PATTERNS) {
-    for (const match of String(text ?? "").matchAll(pattern)) {
-      found.add(canonicalRef(match[1], match[2]));
-    }
-  }
-  return [...found].sort((a, b) => a.localeCompare(b));
+  return refsInOrder(text).sort((a, b) => a.localeCompare(b));
 }
 
 /**
  * The upstream reference named by an issue body. The watch writes it as an
- * `<!-- upstream-ref: owner/repo#12 -->` marker; any other reference is a
- * fallback for issues written by hand.
+ * `<!-- upstream-ref: owner/repo#12 -->` marker. Without the marker, prefer the
+ * first reference to the upstream repository, then the first reference in the
+ * text: a related pull request from another repository sorts first otherwise.
  * @param {string} body
+ * @param {string} [upstream] - owner/name of the upstream repository
  * @returns {string|null}
  */
-export function parseUpstreamRef(body) {
+export function parseUpstreamRef(body, upstream = DEFAULT_UPSTREAM) {
   const text = String(body ?? "");
   const marker = text.match(/<!--\s*upstream-ref:\s*([^\s>]+?)\s*-->/);
   if (marker) {
     try {
       return normalizeRef(marker[1]);
     } catch {
-      // Fall through to the first reference in the text.
+      // Fall through to the references in the text.
     }
   }
-  const refs = extractRefs(text);
-  return refs.length ? refs[0] : null;
+  const refs = refsInOrder(text);
+  const prefix = `${String(upstream).toLowerCase()}#`;
+  return refs.find((ref) => ref.startsWith(prefix)) ?? refs[0] ?? null;
 }
 
 /**
@@ -417,7 +436,7 @@ export function parseArgs(argv) {
     command: null,
     target: null,
     range: "HEAD",
-    upstream: "tuna-os/media-writer",
+    upstream: DEFAULT_UPSTREAM,
     repo: process.env.GITHUB_REPOSITORY || null,
     input: null,
     format: "text",
@@ -516,7 +535,7 @@ export function main(argv = process.argv.slice(2)) {
       process.stdout.write([`upstream: ${ref}`, ...formatScopeLines(result)].join("\n") + "\n");
     }
     if (result.decision === "out-of-scope") return 1;
-    if (result.decision === "unknown") return 2;
+    if (result.decision === "unknown") return 3;
     return 0;
   }
 
@@ -528,7 +547,7 @@ export function main(argv = process.argv.slice(2)) {
     }
     const repo = opts.repo || DEFAULT_REPO;
     const issue = fetchIssue(repo, issueNumber);
-    const ref = parseUpstreamRef(issue.body);
+    const ref = parseUpstreamRef(issue.body, opts.upstream);
     if (!ref) {
       throw new Error(`issue #${issueNumber} does not name an upstream pull request`);
     }
@@ -578,6 +597,6 @@ if (isMain) {
     process.exitCode = main();
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
-    process.exitCode = 1;
+    process.exitCode = EXIT_ERROR;
   }
 }

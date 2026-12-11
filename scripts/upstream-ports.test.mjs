@@ -116,6 +116,23 @@ test("parseUpstreamRef prefers the watch marker and falls back to the text", () 
   assert.equal(parseUpstreamRef("no reference here"), null);
 });
 
+test("parseUpstreamRef picks the upstream reference, not the alphabetical first", () => {
+  const body = [
+    "Related to bootc-dev/bootc#2368.",
+    "Port of tuna-os/media-writer#195.",
+    "Earlier context: tuna-os/media-writer#174.",
+  ].join("\n");
+  assert.equal(parseUpstreamRef(body), "tuna-os/media-writer#195");
+  assert.equal(
+    parseUpstreamRef(
+      "See other/fork#1 and projectbluefin/media-writer#7.",
+      "projectbluefin/media-writer",
+    ),
+    "projectbluefin/media-writer#7",
+  );
+  assert.equal(parseUpstreamRef("Only other/fork#1."), "other/fork#1");
+});
+
 test("parseLog reads git log records and keeps the body", () => {
   const raw = [
     "aaa\x1f2026-12-10\x1ffix: one\x1fPort of tuna-os/media-writer#1.\x1e",
@@ -336,7 +353,7 @@ test("scope judges a file list from --input and sets the exit code", () => {
   const lockOnly = join(dir, "lock.json");
   writeFileSync(lockOnly, JSON.stringify(["Cargo.lock"]));
   const unknown = run(["scope", "tuna-os/media-writer#166", "--input", lockOnly]);
-  assert.equal(unknown.status, 2);
+  assert.equal(unknown.status, 3);
 
   const json = run([
     "scope",
@@ -353,4 +370,18 @@ test("scope judges a file list from --input and sets the exit code", () => {
 
 test("main prints usage and returns 2 without a command", () => {
   assert.equal(main([]), 2);
+});
+
+test("a failed command exits 2, apart from triage's no-work exit 1", () => {
+  const missingIssue = run(["triage"]);
+  assert.equal(missingIssue.status, 2);
+  assert.match(missingIssue.stderr, /triage needs an issue number/);
+
+  const badIssue = run(["triage", "not-a-number"]);
+  assert.equal(badIssue.status, 2);
+  assert.match(badIssue.stderr, /not an issue number/);
+
+  const unknown = run(["nope"]);
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /unknown command: nope/);
 });
