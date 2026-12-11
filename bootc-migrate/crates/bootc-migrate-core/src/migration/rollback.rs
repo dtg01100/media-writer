@@ -178,8 +178,9 @@ pub fn build_new_boot_order(current_order: &str, target_id: &str) -> String {
 /// tells them how instead of removing it.
 ///
 /// `test_key_output` is what `mokutil --ignore-keyring --test-key` said;
-/// `None` means the key file is absent or mokutil is missing or failed, and
-/// then there is nothing to say and nothing to fail the rollback over.
+/// `None` means the key file is absent or mokutil is missing, and then there
+/// is nothing to say and nothing to fail the rollback over. Its exit codes
+/// differ between versions, so its message decides, not its status.
 pub fn mok_rollback_note(
     layout: &shim_chain::ShimLayout,
     key_present: bool,
@@ -204,7 +205,7 @@ pub fn mok_rollback_note(
 }
 
 /// Print [`mok_rollback_note`] for each layout whose key is still enrolled.
-/// A missing mokutil, a failed test, or an absent key prints nothing.
+/// A missing mokutil or an absent key prints nothing.
 fn print_mok_rollback_notes() {
     for layout in shim_chain::SHIM_LAYOUTS {
         let cert = layout.image_file(layout.cert);
@@ -215,7 +216,8 @@ fn print_mok_rollback_notes() {
                 .arg(&cert)
                 .output()
                 .ok()
-                .filter(|out| out.status.success())
+                // mokutil's exit codes differ between versions, so read the
+                // message even when it exits non-zero.
                 .map(|out| {
                     format!(
                         "{}{}",
