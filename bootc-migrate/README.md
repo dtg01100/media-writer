@@ -781,10 +781,9 @@ and push to `main` runs a round-robin slice of the gating cells (see the
 | package install (exploratory) | Fedora Workstation → Bluefin | btrfs + separate /boot | 60G |
 | package install (exploratory) | Ubuntu Cloud → fedora-bootc:43 (cross-family) | ext4 | 40G |
 
-Of the composefs migration cells, the two `xfs*` cells and the `btrfs on
-LUKS` cell exercise the ext4-loopback composefs store. XFS has no fs-verity,
-and fs-verity fails on btrfs on dm-crypt (#431). Plain btrfs and ext4 seal in
-place.
+Of the composefs migration cells, every `xfs*` and `btrfs*` cell exercises the
+ext4-loopback composefs store. XFS has no fs-verity, and fs-verity fails on
+btrfs (#431, #483). `ext4` seals in place.
 
 ## Layout
 

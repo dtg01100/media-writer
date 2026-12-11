@@ -162,6 +162,11 @@ pub fn run_migration(
     // Hold the mutation guards for the whole run; a dry run holds none.
     let _lifecycle = MigrationLifecycle::acquire(dry_run)?;
 
+    // Phase 3 compares the kernel's fs-verity reports with this point.
+    if !dry_run {
+        crate::kmsg::record_baseline();
+    }
+
     // ---- Phase 0: preflight free-space check ----
     println!("=== Phase 0: Free-space check ===");
     if !dry_run {
@@ -174,7 +179,7 @@ pub fn run_migration(
         println!("[DRY RUN] Would check free space on /sysroot/composefs.");
     }
 
-    // ---- XFS / btrfs-on-dm-crypt workaround: ensure composefs store supports fs-verity ----
+    // ---- XFS / btrfs workaround: ensure composefs store supports fs-verity ----
     let _loopback_guard = host_storage::prepare_composefs_storage(report, dry_run)?;
 
     // ---- Phase 1: Import OSTree objects (optional / deletable) ----

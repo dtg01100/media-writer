@@ -4110,6 +4110,27 @@ if [ "$E2E_MODE" = "tui-migrate" ]; then
     fetch_tui_artifacts
 fi
 
+# tuna-os/media-writer#167: the kernel must not have reported an fs-verity
+# failure while the migration built and read the store. Plain btrfs logged
+# 6 to 109 of them in every run that reached Phase 3 while the read-back
+# check passed (upstream run 48769570598). On btrfs and XFS the store is an
+# ext4 loopback.
+if [ "$E2E_MODE" = composefs-migrate ] || [ "$E2E_MODE" = tui-migrate ]; then
+    VERITY_FAILURES=$(ssh $SSH_OPTS root@localhost "journalctl -k -b --no-pager 2>/dev/null | grep -c 'FILE CORRUPTED'" || true)
+    if [ "${VERITY_FAILURES:-0}" != 0 ]; then
+        echo "FAIL: the kernel reported ${VERITY_FAILURES} fs-verity failures during the migration"
+        ssh $SSH_OPTS root@localhost "journalctl -k -b --no-pager | grep 'FILE CORRUPTED' | head -5" || true
+        exit 1
+    fi
+    echo "OK: the kernel reported no fs-verity failure during the migration."
+    case "$FILESYSTEM" in
+        *btrfs*|*xfs*)
+            ssh $SSH_OPTS root@localhost "test -s /sysroot/composefs-loopback.ext4" \
+                || { echo "FAIL: the composefs store on $FILESYSTEM is not the ext4 loopback"; exit 1; }
+            echo "OK: the composefs store on $FILESYSTEM is the ext4 loopback." ;;
+    esac
+fi
+
 if [ "$IS_PACKAGE_INSTALL" = true ]; then
     step "=== package-install: rebooting into the staged target ==="
     ssh $SSH_OPTS root@localhost "systemctl reboot" || true
