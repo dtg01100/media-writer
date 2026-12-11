@@ -14,9 +14,11 @@ on:
 permissions:
   contents: read
 
+# Only a pull request's run is superseded by a newer push to it. Unconditional
+# cancelling also cancelled main and merge-queue runs (iso-builder#185).
 concurrency:
   group: workflow-lint-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   actionlint:

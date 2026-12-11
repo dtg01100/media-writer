@@ -21,9 +21,11 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Only a pull request's run is superseded by a newer push to it; a run on main
+# always finishes (unconditional cancelling is the iso-builder#185 pattern).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
