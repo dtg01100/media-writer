@@ -12,6 +12,10 @@
 # A stale snapshot pins old image digests while the registry tags move on. The
 # live overlay then no longer fits the pinned image (media-writer#3).
 #
+# The nightly schedule is off because this fork ships Bluefin Dakota, not
+# TunaOS (https://github.com/projectbluefin/media-writer/issues/462). Start it
+# by hand with workflow_dispatch until the Dakota catalog replaces it.
+#
 # Limits of GITHUB_TOKEN:
 # - GitHub does not start pull_request workflows for a pull request that
 #   GITHUB_TOKEN opens or updates. The pull request body tells the reviewer to
@@ -21,8 +25,6 @@
 name: Catalog snapshot refresh
 
 on:
-  schedule:
-    - cron: '41 5 * * *'
   workflow_dispatch: {}
 
 permissions:
