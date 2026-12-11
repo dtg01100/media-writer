@@ -342,3 +342,87 @@ func TestVerifySourceAcceptsTheDefaultPortForGHCR(t *testing.T) {
 		t.Fatalf("request was not pinned to the signed digest:\n%s", out)
 	}
 }
+
+// signatureLayers decodes the fixture signature manifest so a test can change
+// its layers and write it back with setSignatureLayers.
+func signatureLayers(t *testing.T, src *registryServer) (map[string]any, []any) {
+	t.Helper()
+	var sig map[string]any
+	if err := json.Unmarshal(src.signature, &sig); err != nil {
+		t.Fatal(err)
+	}
+	return sig, sig["layers"].([]any)
+}
+
+func setSignatureLayers(t *testing.T, src *registryServer, sig map[string]any, layers []any) {
+	t.Helper()
+	sig["layers"] = layers
+	b, err := json.Marshal(sig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.signature = b
+}
+
+// A valid Dakota signature names the repository it was made for. The same
+// signer publishes every dakota* repository, so the certificate alone would
+// also pass for a sibling repository; only the payload's docker-reference
+// stops a signature copied from dakota-nvidia from vouching for dakota.
+func TestVerifySourceRefusesASignatureMadeForAnotherRepository(t *testing.T) {
+	src := dakotaRegistry(t)
+	src.repo = "projectbluefin/dakota"
+	_, err := VerifySource(context.Background(), src.client(t), dakotaRequest(t, "ghcr.io/projectbluefin/dakota:stable"))
+	if err == nil {
+		t.Fatal("a signature made for dakota-nvidia verified projectbluefin/dakota")
+	}
+	kind, _ := protocol.Classify(err)
+	if kind != protocol.KindVerifyMismatch {
+		t.Fatalf("kind = %s, err %v", kind, err)
+	}
+}
+
+// Each signature layer is checked on its own, so a broken layer ahead of a
+// good one must not refuse the image.
+func TestVerifySourceAcceptsAGoodLayerAfterABrokenOne(t *testing.T) {
+	src := dakotaRegistry(t)
+	sig, layers := signatureLayers(t, src)
+	broken := map[string]any{
+		"mediaType": "application/vnd.dev.cosign.simplesigning.v1+json",
+		"digest":    "sha256:" + strings.Repeat("a", 64),
+		"annotations": map[string]any{
+			"dev.cosignproject.cosign/signature": "bm90IGEgc2lnbmF0dXJl",
+		},
+	}
+	setSignatureLayers(t, src, sig, append([]any{broken}, layers...))
+
+	out, err := VerifySource(context.Background(), src.client(t), dakotaRequest(t, "ghcr.io/"+fixtureRepo+":stable"))
+	if err != nil {
+		t.Fatalf("good layer after a broken one was refused: %v", err)
+	}
+	var got Request
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ResolvedInputs == nil || got.ResolvedInputs.PlatformManifestDigest != fixtureDigest {
+		t.Fatalf("platformManifestDigest = %+v, want %s", got.ResolvedInputs, fixtureDigest)
+	}
+}
+
+// The layer media type is not part of what Sigstore signs, so the helper
+// checks it itself: a layer that does not claim to be a simple-signing payload
+// is refused even when its signature is otherwise valid.
+func TestVerifySourceRefusesALayerWithAnotherMediaType(t *testing.T) {
+	src := dakotaRegistry(t)
+	sig, layers := signatureLayers(t, src)
+	layers[0].(map[string]any)["mediaType"] = "application/vnd.oci.image.layer.v1.tar"
+	setSignatureLayers(t, src, sig, layers)
+
+	_, err := VerifySource(context.Background(), src.client(t), dakotaRequest(t, "ghcr.io/"+fixtureRepo+":stable"))
+	if err == nil {
+		t.Fatal("a layer with another media type verified")
+	}
+	kind, _ := protocol.Classify(err)
+	if kind != protocol.KindVerifyMismatch {
+		t.Fatalf("kind = %s, err %v", kind, err)
+	}
+}
