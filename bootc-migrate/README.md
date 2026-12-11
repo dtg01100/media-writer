@@ -616,11 +616,11 @@ sudo /var/lib/bootc-migrate/bin/bootc-rebase rollback --reboot
 
 This verifies prerequisites, re-orders UEFI `BootOrder` so the OSTree entry (Fedora/GRUB) takes top priority, and reboots immediately into the OSTree deployment.
 
-With Secure Boot on, if the target's signing key is still enrolled in the MOK
-list, rollback also prints that shim still trusts software signed with it, and
-the `mokutil --delete` command that removes the key at the next start. It does
-not remove the key itself; MokManager asks you to confirm the deletion when you
-next boot.
+With Secure Boot on, rollback can find the target's key still in the MOK list.
+In that case it prints a note that shim still trusts software with that key. The
+note also gives the `mokutil --delete` command that removes the key at the next
+start. Rollback does not remove the key itself. MokManager asks you to confirm
+the deletion at the next boot.
 
 #### Manual firmware recovery
 
