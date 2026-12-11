@@ -48,6 +48,28 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   shows them too, and the preflight snapshot JSON records them under
   `local_package_changes`.
 
+### Fixed (a second run, #423)
+- On a system that already runs the target image, the image swap says that
+  there is nothing to do and how to get a newer build (`bootc upgrade`),
+  and exits with success. Before, a second run after the migration ended
+  with "no staged deployment found after bootc switch". Port of
+  tuna-os/media-writer#176.
+
+### Fixed (/boot remount on Fedora 45 Bluefin, #426)
+- The migration remounts `/sysroot` and `/boot` with `remount,bind,rw` when
+  a plain `remount,rw` fails. On Fedora 45 Bluefin the plain remount of
+  `/boot` failed now and then ("btrfs: Unknown parameter 'fd'"), and the
+  migration stopped before it changed anything. Port of
+  tuna-os/media-writer#179.
+
+### Fixed (btrfs on LUKS, #431)
+- On btrfs on dm-crypt (LUKS), the composefs store lives in an ext4
+  loopback image, as it does on XFS. A store written on btrfs on LUKS failed
+  fs-verity ("FILE CORRUPTED") on kernels 7.2.5 to 7.3.8, and the integrity
+  check refused the migration, so a Bluefin installed with "encrypt my data"
+  could not move to Dakota. The image file is created without
+  copy-on-write. Port of tuna-os/media-writer#185.
+
 ### Fixed (retry after an interrupted migration)
 - The free-space check counts target data left by an interrupted run. A retry
   can reuse the target image and native ComposeFS store; on XFS it also counts

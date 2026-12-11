@@ -155,19 +155,39 @@ impl Drop for RunLock {
     }
 }
 
+/// The `mount` option lists that [`remount_rw`] tries, in order.
+///
+/// A plain `remount,rw` also reconfigures the filesystem, and on Fedora 45
+/// Bluefin it failed now and then on `/boot` with "fsconfig() failed:
+/// btrfs: Unknown parameter 'fd'" (#426, tuna-os/media-writer#179). `fd=` is
+/// an autofs option, so libmount sent the options of an autofs mount at that
+/// path to btrfs. `remount,bind,rw` changes only the read-only flag of the
+/// mount itself and sends no filesystem options. That is enough on OSTree,
+/// where `/sysroot` and `/boot` are read-only at the mount level over a
+/// writable filesystem.
+const REMOUNT_RW_OPTIONS: [&str; 2] = ["remount,rw", "remount,bind,rw"];
+
 /// Remount `target` read-write. Migration cannot proceed on a read-only
 /// `/sysroot` or `/boot`, so a failure here is fatal rather than a warning.
 fn remount_rw(target: &str) -> Result<()> {
-    let status = Command::new("/usr/bin/mount")
-        .args(["-o", "remount,rw", target])
-        .status()
-        .with_context(|| format!("failed to execute mount remount,rw {target}"))?;
-    if !status.success() {
-        return Err(anyhow!(
-            "failed to remount {target} read-write — cannot proceed with migration"
-        ));
+    // Touch the path first, so that an automount there mounts its real
+    // filesystem before mount(8) reads the mount table.
+    let _ = std::fs::read_dir(target);
+    for options in REMOUNT_RW_OPTIONS {
+        let status = Command::new("/usr/bin/mount")
+            .args(["-o", options, target])
+            .status()
+            .with_context(|| format!("failed to execute mount -o {options} {target}"))?;
+        if status.success() {
+            if options != REMOUNT_RW_OPTIONS[0] {
+                println!("Remounted {target} read-write with -o {options}.");
+            }
+            return Ok(());
+        }
     }
-    Ok(())
+    Err(anyhow!(
+        "failed to remount {target} read-write — cannot proceed with migration"
+    ))
 }
 
 /// Inhibits system sleep/suspend during migration using systemd-inhibit if available (issue #27).
@@ -251,6 +271,14 @@ impl MigrationLifecycle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #426: a plain remount comes first, and a bind remount, which sends
+    /// no filesystem options, is the fallback when it fails.
+    #[test]
+    fn remount_rw_falls_back_to_a_bind_remount() {
+        assert_eq!(REMOUNT_RW_OPTIONS[0], "remount,rw");
+        assert!(REMOUNT_RW_OPTIONS[1..].contains(&"remount,bind,rw"));
+    }
 
     #[test]
     fn test_sleep_guard_creation_and_drop() {

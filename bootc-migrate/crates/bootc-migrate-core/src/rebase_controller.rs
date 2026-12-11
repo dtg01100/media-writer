@@ -986,6 +986,28 @@ fn staged_digest_from_status(status: &serde_json::Value) -> Option<&str> {
         .and_then(|v| v.as_str())
 }
 
+/// `bootc status --json`, or `None` when it cannot be read.
+fn bootc_status_json() -> Option<serde_json::Value> {
+    let out = std::process::Command::new("bootc")
+        .args(["status", "--json"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+/// The booted deployment already is `target` and nothing is staged: an image
+/// swap to it would change nothing.
+fn already_on_target(status: &serde_json::Value, target: &str) -> bool {
+    let booted = status
+        .pointer("/status/booted/image/image/image")
+        .and_then(|v| v.as_str());
+    let staged = status.pointer("/status/staged").filter(|v| !v.is_null());
+    staged.is_none() && booted.is_some_and(|b| staged_image_matches(target, b))
+}
+
 /// Whether the image bootc reports as staged is the one the user asked for.
 ///
 /// Compares by equality after stripping the transport prefix from both sides
@@ -1055,6 +1077,23 @@ impl ImageSwapConfig<'_> {
                  composefs= or composefs.digest= parameter). Use --force to override, or re-run with \
                  --source-backend auto."
             );
+        }
+
+        // #423 (tuna-os/media-writer#176): the user ran the tool again after
+        // the migration, with the image the system already runs. `bootc
+        // switch` stages nothing then, and the run used to end in "no staged
+        // deployment found". Say that there is nothing to do, and how to
+        // update instead.
+        if let Some(status) = bootc_status_json()
+            && already_on_target(&status, self.target_image)
+        {
+            println!(
+                "This system already runs {}. A `bootc switch` to it changes nothing, \
+                 so there is nothing to do. To get a newer build of the same image, \
+                 run `bootc upgrade`.",
+                self.target_image
+            );
+            return Ok(());
         }
 
         // #256/#259: the early registry scan is a courtesy gate. The
@@ -1297,6 +1336,47 @@ impl OstreeDeployConfig<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #423: a second run with the booted image is a no-op, and any other
+    /// image, or a staged deployment, still goes through the swap.
+    #[test]
+    fn already_on_target_only_for_the_booted_image_with_nothing_staged() {
+        let booted = |img: &str, staged: serde_json::Value| {
+            serde_json::json!({"status": {
+                "booted": {"image": {"image": {"image": img}}},
+                "staged": staged,
+            }})
+        };
+        let dakota = "ghcr.io/projectbluefin/dakota:stable";
+        for (status, target, want) in [
+            (booted(dakota, serde_json::Value::Null), dakota, true),
+            (
+                booted(dakota, serde_json::Value::Null),
+                "docker://ghcr.io/projectbluefin/dakota:stable",
+                true,
+            ),
+            (
+                booted(dakota, serde_json::Value::Null),
+                "ghcr.io/projectbluefin/dakota:testing",
+                false,
+            ),
+            (
+                booted(
+                    dakota,
+                    serde_json::json!({"image": {"image": {"image": dakota}}}),
+                ),
+                dakota,
+                false,
+            ),
+            (serde_json::json!({"status": {}}), dakota, false),
+        ] {
+            assert_eq!(
+                already_on_target(&status, target),
+                want,
+                "{status} -> {target}"
+            );
+        }
+    }
 
     #[test]
     fn stage_wait_reports_long_running_child_and_preserves_exit_status() {

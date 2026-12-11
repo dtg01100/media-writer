@@ -1,6 +1,6 @@
 //! Host-side ComposeFS storage preparation: how much room the migration
-//! needs, and the ext4 loopback store that filesystems without fs-verity
-//! (XFS) require.
+//! needs, and the ext4 loopback store that XFS (no fs-verity) and btrfs on
+//! dm-crypt (fs-verity fails, #431) require.
 //!
 //! Split out of `migration::mod` (#176) so the migration root asks for
 //! prepared storage through one call instead of carrying sizing arithmetic
@@ -34,10 +34,56 @@ const INITRD_HEADROOM_BYTES: u64 = 5 * GIB;
 ///
 /// btrfs and ext4 support fs-verity, which `cfs pull` requires; XFS does not
 /// (as of kernel 6.12), so its composefs store lives in a loopback image.
+///
+/// btrfs on dm-crypt (LUKS, the Bluefin ISO's "encrypt my data") supports
+/// fs-verity, but a store written there fails verification: E2E runs on
+/// kernels 7.2.5, 7.3.4 and 7.3.8 logged "fs-verity ... FILE CORRUPTED" on
+/// fresh composefs objects with no btrfs checksum error, and the migration's
+/// integrity check refused (#431, tuna-os/media-writer#185). It happened with
+/// every btrfs layout on LUKS and not without LUKS, and it still happened
+/// with each object written back (fdatasync) before verity was enabled. An
+/// ext4 loopback on the same LUKS device verified every object. So btrfs on
+/// dm-crypt also gets the loopback.
+///
 /// An unknown filesystem is treated as verity-capable — the pull will fail
 /// loudly rather than this silently building a loopback nobody asked for.
-pub fn needs_loopback(fs_type: Option<&str>) -> bool {
-    fs_type.unwrap_or("unknown") == "xfs"
+pub fn needs_loopback(fs_type: Option<&str>, on_dm_crypt: bool) -> bool {
+    match fs_type.unwrap_or("unknown") {
+        "xfs" => true,
+        "btrfs" => on_dm_crypt,
+        _ => false,
+    }
+}
+
+/// Whether `lsblk -nso TYPE <device>` output, which lists the device and
+/// every device below it, has a dm-crypt layer.
+pub fn lsblk_types_include_crypt(lsblk_types: &str) -> bool {
+    lsblk_types.lines().any(|t| t.trim() == "crypt")
+}
+
+/// Whether the filesystem at /sysroot sits on dm-crypt. A btrfs subvolume
+/// mount names its source `/dev/...[/subvol]`; the bracket is not the device.
+fn sysroot_on_dm_crypt() -> bool {
+    let Some(source) = Command::new("findmnt")
+        .args(["-n", "-o", "SOURCE", "/sysroot"])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    else {
+        return false;
+    };
+    let device = source.split_once('[').map_or(source.as_str(), |(d, _)| d);
+    Command::new("lsblk")
+        .args(["-n", "-s", "-o", "TYPE", device])
+        .output()
+        .ok()
+        .is_some_and(|o| lsblk_types_include_crypt(&String::from_utf8_lossy(&o.stdout)))
+}
+
+/// Whether this host's composefs store lives in the ext4 loopback image.
+/// Only btrfs needs the dm-crypt probe.
+fn host_needs_loopback(fs_type: Option<&str>) -> bool {
+    needs_loopback(fs_type, fs_type == Some("btrfs") && sysroot_on_dm_crypt())
 }
 
 /// Nominal size, in GB, for the ext4 loopback composefs store.
@@ -137,15 +183,15 @@ fn uses_btrfs_exclusive_measurement(fs_type: Option<&str>, reflink_available: bo
 
 /// Bytes in the ComposeFS store that a retry can reuse or reclaim.
 fn reusable_composefs_store_bytes(fs_type: Option<&str>, reflink_available: bool) -> u64 {
-    let uses_loopback = needs_loopback(fs_type);
-    // Phase 0 runs before the XFS loopback is mounted. After a reboot, the
-    // store directory is therefore empty while its allocated data remains in
+    let uses_loopback = host_needs_loopback(fs_type);
+    // Phase 0 runs before the loopback (XFS, or btrfs on dm-crypt) is
+    // mounted. After a reboot, the store directory is therefore empty while its allocated data remains in
     // this sparse backing file. Measuring the file avoids missing that data;
     // measuring only one source also avoids counting a mounted image twice.
     let loopback_image_bytes = uses_loopback
         .then(|| du_allocated_bytes(COMPOSEFS_LOOPBACK_IMAGE_PATH))
         .flatten();
-    // A measured XFS image already accounts for its mounted store. Avoid
+    // A measured loopback image already accounts for its mounted store. Avoid
     // walking every object in that mount just to discard the second result.
     let store_bytes = if loopback_image_bytes.is_none() {
         if uses_btrfs_exclusive_measurement(fs_type, reflink_available) {
@@ -166,9 +212,9 @@ fn reusable_composefs_store_bytes(fs_type: Option<&str>, reflink_available: bool
 /// run left and that the next run can reuse or reclaim.
 ///
 /// The ComposeFS store is content-addressed, and Phase 2 refreshes the target
-/// image in podman storage in place. On XFS, an unmounted loopback image is
-/// removed after this check, so its allocated blocks become available before
-/// the retry needs them. The credit is capped at the target's share of the
+/// image in podman storage in place. On XFS, or btrfs on dm-crypt, an
+/// unmounted loopback image is removed after this check, so its allocated
+/// blocks become available before the retry needs them. The credit is capped at the target's share of the
 /// requirement; leftovers never pay for the source repository or initrd.
 pub fn usable_free_bytes(
     free: u64,
@@ -205,6 +251,15 @@ fn reusable_target_bytes(
     store.saturating_add(image)
 }
 
+/// Whether Phase 1 can reflink source objects into the ComposeFS store.
+///
+/// A loopback store is ext4 on its own image: a reflink from the host
+/// filesystem into it fails and the import falls back to a full copy, so the
+/// host's reflink support does not count (btrfs on dm-crypt, #431).
+fn store_reflink_available(reflink_available: bool, uses_loopback: bool) -> bool {
+    reflink_available && !uses_loopback
+}
+
 pub fn check_free_space(
     reflink_available: bool,
     target_image: &str,
@@ -230,6 +285,8 @@ pub fn check_free_space(
         .with_context(|| format!("failed to determine the size of target image {target_image}"))?;
     let free = crate::preflight::get_free_space(COMPOSEFS_STORE_PATH)
         .or_else(|_| crate::preflight::get_free_space("/sysroot"))?;
+    let reflink_available =
+        store_reflink_available(reflink_available, host_needs_loopback(fs_type));
     let needed = required_free_bytes(ostree_size, target_size, reflink_available);
     let reusable = reusable_target_bytes(target_image, fs_type, reflink_available);
     let free_after_credit = usable_free_bytes(free, reusable, target_size);
@@ -262,27 +319,30 @@ pub fn check_free_space(
     Ok(())
 }
 
-/// XFS does not support fs-verity (required by cfs pull). When the /sysroot
-/// filesystem lacks verity, create a loopback ext4 image, mount it at
-/// /sysroot/composefs, and migrate the composefs store onto it.
+/// XFS does not support fs-verity (required by cfs pull), and btrfs on
+/// dm-crypt fails verification (#431). On XFS, or btrfs on dm-crypt, create
+/// a loopback ext4 image, mount it at /sysroot/composefs, and migrate the
+/// composefs store onto it.
 /// composefs repository metadata (`meta.json`) as written by `cfsctl init`:
 /// format version 1 with sha512 fs-verity digests. Required by `bootc status`
-/// and cfsctl; our hand-built XFS-loopback repo must carry it.
+/// and cfsctl; our hand-built loopback repo must carry it.
 const COMPOSEFS_REPO_META_JSON: &str = "{\n  \"version\": 1,\n  \"algorithm\": \"fsverity-sha512-12\",\n  \"features\": {\n    \"compatible\": [],\n    \"read-only-compatible\": [],\n    \"incompatible\": []\n  }\n}\n";
 
 pub(crate) fn prepare_composefs_storage(
     report: &PreflightReport,
     dry_run: bool,
 ) -> Result<Option<MountGuard>> {
+    let fs_type = report.fs_type.as_deref();
+    let on_dm_crypt = fs_type == Some("btrfs") && sysroot_on_dm_crypt();
     if dry_run {
         // Report against the same predicate a real run uses, so the dry run
         // cannot disagree with it.
-        if needs_loopback(report.fs_type.as_deref()) {
+        if needs_loopback(fs_type, on_dm_crypt) {
             println!("[DRY RUN] Would set up ext4 loopback at /sysroot/composefs for fs-verity.");
         }
         return Ok(None);
     }
-    if needs_loopback(report.fs_type.as_deref()) {
+    if needs_loopback(fs_type, on_dm_crypt) {
         let target = "/sysroot/composefs";
         let img_path = "/sysroot/composefs-loopback.ext4";
 
@@ -316,8 +376,19 @@ pub(crate) fn prepare_composefs_storage(
         // preflight), not by an arbitrary fixed ceiling.
         let size_gb = loopback_size_gb(report.ostree_repo_size_bytes, report.composefs_free_bytes);
         println!(
-            "XFS detected — setting up {size_gb} GB ext4 loopback for composefs verity support.",
+            "{} — setting up {size_gb} GB ext4 loopback for composefs verity support.",
+            if on_dm_crypt {
+                "btrfs on dm-crypt detected"
+            } else {
+                "XFS detected"
+            },
         );
+        if on_dm_crypt {
+            // Copy-on-write fragments a loop image that is written in place;
+            // the attribute must be set while the file is still empty.
+            fs::File::create(img_path).context("failed to create the composefs loopback image")?;
+            let _ = Command::new("chattr").args(["+C", img_path]).status();
+        }
 
         // Create sparse file (ext4 will allocate blocks on demand).
         let status = Command::new("truncate")
@@ -470,14 +541,20 @@ mod tests {
     }
 
     #[test]
-    fn only_xfs_needs_the_loopback_store() {
-        assert!(needs_loopback(Some("xfs")));
-        assert!(!needs_loopback(Some("btrfs")));
-        assert!(!needs_loopback(Some("ext4")));
+    fn loopback_store_for_xfs_and_for_btrfs_on_dm_crypt() {
+        assert!(needs_loopback(Some("xfs"), false));
+        assert!(!needs_loopback(Some("btrfs"), false));
+        // #431: btrfs on LUKS fails fs-verity, so it gets the loopback too.
+        assert!(needs_loopback(Some("btrfs"), true));
+        assert!(!needs_loopback(Some("ext4"), false));
+        assert!(!needs_loopback(Some("ext4"), true));
         // Unknown is treated as verity-capable on purpose: the pull fails
         // loudly rather than silently building a loopback nobody asked for.
-        assert!(!needs_loopback(None));
-        assert!(!needs_loopback(Some("unknown")));
+        assert!(!needs_loopback(None, false));
+        assert!(!needs_loopback(Some("unknown"), false));
+        assert!(lsblk_types_include_crypt("crypt\npart\ndisk\n"));
+        assert!(lsblk_types_include_crypt("lvm\ncrypt\npart\ndisk\n"));
+        assert!(!lsblk_types_include_crypt("part\ndisk\n"));
     }
 
     /// #42 sized this wrong three times. The property that matters is that
@@ -532,6 +609,22 @@ mod tests {
             required_free_bytes(100 * GB, 4 * GB, false)
                 > required_free_bytes(100 * GB, 4 * GB, true),
             "no-reflink must always need more room"
+        );
+    }
+
+    #[test]
+    fn loopback_store_never_counts_host_reflinks() {
+        // btrfs on dm-crypt reflinks, but its store is the ext4 loopback, so
+        // Phase 1 copies in full and the estimate must use 1.5x (#431).
+        assert!(!store_reflink_available(true, true));
+        assert!(!store_reflink_available(false, true));
+        assert!(store_reflink_available(true, false));
+        assert!(!store_reflink_available(false, false));
+
+        const GB: u64 = 1_000_000_000;
+        assert_eq!(
+            required_free_bytes(100 * GB, 4 * GB, store_reflink_available(true, true)),
+            170 * GB + 5 * GIB,
         );
     }
 }

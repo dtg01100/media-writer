@@ -50,7 +50,8 @@ into `/sysroot/composefs/objects`. Reflink is fast and uses no extra disk
 space on btrfs.
 
 The Phase 0 free-space estimate counts the source repo at **1.1×** when
-reflink is available (vs 1.5× without). It also counts space for two expanded
+reflink is available. It uses 1.5× without reflink, or when the store is the
+ext4 loopback on dm-crypt. It also counts space for two expanded
 copies of the target image (ComposeFS and podman fallback storage) and 5 GiB of
 temporary initrd-rebuild headroom.
 
@@ -93,7 +94,9 @@ catches a tight XFS root before the sparse loopback and podman storage use it.
 
 ### Pre-Phase 1 — ext4 loopback for fs-verity
 
-`prepare_composefs_storage()` runs before Phase 1 when `fs_type == "xfs"`:
+`prepare_composefs_storage()` runs before Phase 1 when `fs_type == "xfs"`,
+or when `fs_type == "btrfs"` and `/sysroot` sits on dm-crypt (LUKS): fs-verity
+fails verification there (#431). On btrfs the image gets `chattr +C` first.
 
 1. Creates a sparse file at `/sysroot/composefs-loopback.ext4`.
    Its nominal size is `ceil(ostree_repo_GB × 1.5 + 25)` GB, with a 30 GB
@@ -109,10 +112,11 @@ the tool detects the mount with `findmnt` and skips creation.
 
 ### Phase 1 — OSTree object import
 
-On XFS without reflink, the source-repo part of the estimate uses a **1.5×
-multiplier**. Phase 1 makes full copies, not reflink clones. This is slower
-and uses more space. If reflink is available on the XFS volume, the tool uses
-it (the probe is runtime, not hardcoded to XFS=no-reflink).
+On XFS, the source-repo part of the estimate uses a **1.5× multiplier**.
+Phase 1 copies into the ext4 loopback. A reflink cannot cross from XFS into
+another filesystem, so Phase 1 makes full copies even when the XFS volume
+supports reflink. This is slower and uses more space. The same holds for btrfs on
+dm-crypt, whose store is also the loopback.
 
 ### Phase 3 — EROFS seal
 
@@ -271,10 +275,10 @@ bootc-migrate \
 
 | Concern                   | btrfs (stable)             | XFS (LTS)                        |
 |---------------------------|----------------------------|----------------------------------|
-| fs-verity support         | native                     | ext4 loopback at /sysroot/composefs |
+| fs-verity support         | native; ext4 loopback on dm-crypt (#431) | ext4 loopback at /sysroot/composefs |
 | composefs store location  | /sysroot/composefs (btrfs) | /sysroot/composefs (ext4 loop)   |
-| Phase 1 object copy       | reflink (instant, ~0 extra space) | full copy or XFS reflink    |
-| Free-space estimate       | source repo 1.1× + target copies + 5 GiB | source repo 1.1×/1.5× + target copies + 5 GiB |
+| Phase 1 object copy       | reflink (instant, ~0 extra space); full copy on dm-crypt | full copy into ext4 loop    |
+| Free-space estimate       | source repo 1.1× (1.5× on dm-crypt) + target copies + 5 GiB | source repo 1.5× + target copies + 5 GiB |
 | LVM root                  | uncommon                   | typical (Bluefin LTS default)    |
 | initrd rebuild needed     | no                         | yes — dracut --add "lvm dm"      |
 | dracut on source system   | not present                | present (CentOS Stream 10 base)  |
