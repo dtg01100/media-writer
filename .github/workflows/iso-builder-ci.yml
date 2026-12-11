@@ -870,7 +870,7 @@ jobs:
             fi
           done
           python3 -m venv "$RUNNER_TEMP/candidate-retention-venv"
-          "$RUNNER_TEMP/candidate-retention-venv/bin/python" -m pip install boto3
+          "$RUNNER_TEMP/candidate-retention-venv/bin/python" -m pip install --require-hashes -r scripts/requirements-retention.txt
           "$RUNNER_TEMP/candidate-retention-venv/bin/python" - <<'PY'
           import botocore.session
           model = botocore.session.get_session().get_service_model('s3')
