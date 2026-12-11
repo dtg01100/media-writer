@@ -71,7 +71,15 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; fi
           if [ -n "$tag" ]; then bash tools/release/check-notes.sh "$tag"; fi
       - name: Install fast-tier system test dependencies
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats rsync qemu-system-common qemu-system-gui binutils
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get -o APT::Update::Error-Mode=any update -q &&
+              sudo apt-get install -y -qq bats rsync qemu-system-common qemu-system-gui binutils &&
+              exit 0
+            echo "apt attempt $attempt failed"
+            sleep $((attempt * 15))
+          done
+          exit 1
       - run: bash tests/run.sh fast
       - uses: $/windows/.github/actions/podman-runtime
       - run: bash tests/migration/test-bridge.sh

@@ -210,7 +210,15 @@ jobs:
         # go.sum is in windows/app/; the default (a root go.sum) caches nothing.
         with: {go-version: '1.27', cache-dependency-path: windows/app/go.sum}
       - name: Install native fast-tier fixture dependencies
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats rsync qemu-system-common qemu-system-gui binutils
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get -o APT::Update::Error-Mode=any update -q &&
+              sudo apt-get install -y -qq bats rsync qemu-system-common qemu-system-gui binutils &&
+              exit 0
+            echo "apt attempt $attempt failed"
+            sleep $((attempt * 15))
+          done
+          exit 1
       - name: Fetch coverage comparison base
         if: github.event_name == 'pull_request'
         env:
