@@ -37,7 +37,7 @@ pub(crate) use seal::{build_origin_content, patch_boot_digest_in_content};
 use crate::VerityDigest;
 use crate::preflight::PreflightReport;
 use crate::registry::extract_files_via_registry;
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use kernel_options::get_kernel_options;
 use os_release::{bls_entry_filename, bls_entry_title, read_os_release};
 use std::fs;
@@ -63,6 +63,26 @@ pub struct EtcPolicy<'a> {
     pub accept_cross_base: bool,
 }
 
+/// Why the OSTree -> composefs migration refuses a legacy BIOS host, or
+/// `None` when it may go on (tuna-os/media-writer#167 C3).
+///
+/// On BIOS the migration can only add a composefs entry to the source's own
+/// GRUB. A composefs target such as Dakota ships no GRUB and no bootupd, so
+/// nothing would ever update that GRUB again, and the user is left on a
+/// boot path that no image maintains. Refuse before anything changes;
+/// `--force` keeps the old GRUB2-only behaviour for those who want it. The
+/// OSTree -> OSTree re-base (`bootc-rebase`) is not affected: there the
+/// target keeps GRUB and bootupd.
+pub(crate) fn legacy_bios_refusal(is_uefi: bool, force: bool) -> Option<&'static str> {
+    (!is_uefi && !force).then_some(
+        "This computer starts with legacy BIOS, not UEFI. The migration to a \
+         composefs image needs UEFI: the target boots with systemd-boot, and it \
+         ships no GRUB to keep a BIOS boot working after updates. Nothing was \
+         changed. Switch the firmware to UEFI mode and install again, or pass \
+         --force to add a GRUB2-only entry that no image will update.",
+    )
+}
+
 /// Main migration entry point. Orchestrates all 5 phases.
 pub fn run_migration(
     report: &PreflightReport,
@@ -73,6 +93,9 @@ pub fn run_migration(
     force: bool,
     etc_policy: EtcPolicy<'_>,
 ) -> Result<()> {
+    if let Some(reason) = legacy_bios_refusal(report.is_uefi, force) {
+        bail!("{reason}");
+    }
     // Gate the target loader before Phase 0 can create composefs state or
     // change the ESP. The registry scan is cached, so callers that already
     // performed the capability pass do not download the image twice.
@@ -190,4 +213,25 @@ pub fn run_migration(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod legacy_bios_tests {
+    use super::legacy_bios_refusal;
+
+    #[test]
+    fn legacy_bios_is_refused_unless_forced() {
+        for (is_uefi, force, refused) in [
+            (true, false, false),
+            (true, true, false),
+            (false, false, true),
+            (false, true, false),
+        ] {
+            assert_eq!(
+                legacy_bios_refusal(is_uefi, force).is_some(),
+                refused,
+                "is_uefi={is_uefi} force={force}"
+            );
+        }
+    }
 }

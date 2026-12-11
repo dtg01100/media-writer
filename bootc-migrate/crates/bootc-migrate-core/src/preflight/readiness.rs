@@ -145,9 +145,7 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
         issues.push("Not booted into a bootc deployment — nothing to migrate from.".to_string());
     }
     if !report.is_uefi {
-        issues.push(
-            "Legacy BIOS boot detected — systemd-boot unavailable; will stay on GRUB2.".to_string(),
-        );
+        issues.push("Legacy BIOS boot detected — systemd-boot needs UEFI.".to_string());
     }
     if report.is_uefi && !report.nvram_writable {
         issues.push(
@@ -228,6 +226,16 @@ pub fn print_readiness(report: &PreflightReport) {
 
     if report.booted_backend == Some(Backend::Composefs) {
         println!("\nBootloader: Existing bootloader stays in place for this image swap.");
+        return;
+    }
+
+    // run_migration refuses a BIOS host (tuna-os/media-writer#167 C3), so do
+    // not promise a GRUB2 plan the migration will reject.
+    if !report.is_uefi {
+        println!(
+            "\nBootloader: None — legacy BIOS is refused; --force adds a GRUB2-only entry \
+             that no image will update."
+        );
         return;
     }
 

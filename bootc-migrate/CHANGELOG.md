@@ -46,6 +46,13 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 - The check covers the first installed image only. Later `bootc upgrade`
   runs on the migrated system are not checked by this tool.
 
+### Fixed (legacy BIOS, tuna-os/media-writer#167 C3)
+- The OSTree to composefs migration refuses a computer that starts with
+  legacy BIOS, before it changes anything. Before, it added a composefs
+  entry to the source's GRUB, which a composefs target such as Dakota never
+  updates, because it ships no GRUB. `--force` keeps the old behaviour. The
+  OSTree re-base (`bootc-rebase`) is not affected.
+
 ### Fixed (OpenSSL on Fedora 45, #413)
 - The binaries link OpenSSL statically on every target. The GNU build
   linked the build host's `libssl.so.3`, and it did not start on Fedora 45,
