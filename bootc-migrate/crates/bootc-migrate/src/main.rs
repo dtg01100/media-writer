@@ -506,6 +506,7 @@ fn main() {
                 grub_tools_available: true,
                 esp_detected: false,
                 sysroot_was_ro: false,
+                local_package_changes: Default::default(),
             };
             (placeholder, false)
         }

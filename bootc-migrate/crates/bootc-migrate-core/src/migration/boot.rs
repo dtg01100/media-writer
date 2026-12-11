@@ -1470,6 +1470,7 @@ mod tests {
             systemd_boot_binaries_present: true,
             grub_tools_available: true,
             sysroot_was_ro: false,
+            local_package_changes: Default::default(),
         };
         let verity = VerityDigest::from_hex(&"ab".repeat(64));
 

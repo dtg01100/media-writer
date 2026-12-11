@@ -2480,6 +2480,7 @@ mod tests {
             systemd_boot_binaries_present: true,
             grub_tools_available: true,
             sysroot_was_ro: false,
+            local_package_changes: Default::default(),
         });
         assert_eq!(app.image_list_state.selected(), Some(0));
         assert_eq!(
@@ -2587,6 +2588,7 @@ mod tests {
                 systemd_boot_binaries_present: false,
                 grub_tools_available: true,
                 sysroot_was_ro: false,
+                local_package_changes: Default::default(),
             },
         ));
         let text = draw_to_text(&mut app);
@@ -2729,6 +2731,7 @@ mod tests {
                 systemd_boot_binaries_present: true,
                 grub_tools_available: true,
                 sysroot_was_ro: false,
+                local_package_changes: Default::default(),
             },
         ));
         let text = draw_to_text(&mut app);
@@ -2800,6 +2803,7 @@ mod tests {
                     systemd_boot_binaries_present: true,
                     grub_tools_available: true,
                     sysroot_was_ro: false,
+                    local_package_changes: Default::default(),
                 },
             ));
             let backend = TestBackend::new(100, 40);
@@ -2841,5 +2845,49 @@ mod tests {
                 worst.as_ref().map(|w| w.0).unwrap_or(0.0),
             );
         }
+    }
+
+    #[test]
+    fn preflight_screen_lists_local_package_changes_as_warnings() {
+        let mut app = app_on(Screen::Preflight);
+        app.preflight_state = Some(preflight::PreflightTuiState::from_report(
+            &bootc_migrate_core::preflight::PreflightReport {
+                booted_backend: Some(Backend::Ostree),
+                booted_image: Some("ghcr.io/projectbluefin/bluefin:stable".into()),
+                pending_transaction: bootc_migrate_core::preflight::PendingTransactionStatus::Clean,
+                is_uefi: true,
+                secure_boot: bootc_migrate_core::preflight::SecureBootFacts::default(),
+                nvram_writable: true,
+                esp_path: Some("/boot/efi".into()),
+                esp_free_space_bytes: 386 * 1024 * 1024,
+                esp_fs_type: Some("vfat".into()),
+                esp_detected: true,
+                supports_reflink: true,
+                is_btrfs: true,
+                fs_type: Some("btrfs".into()),
+                ostree_repo_size_bytes: 0,
+                composefs_free_bytes: 40_600_000_000,
+                container_storage_free_bytes: 50 * 1024 * 1024 * 1024,
+                container_storage_path: "/var/lib/containers/storage".into(),
+                var_is_separate_mount: false,
+                esp_ready_for_systemd_boot: true,
+                systemd_boot_binaries_present: true,
+                grub_tools_available: true,
+                sysroot_was_ro: false,
+                local_package_changes: bootc_migrate_core::preflight::LocalPackageChanges {
+                    layered_packages: vec!["sl".into()],
+                    removed_base_packages: vec!["firefox".into()],
+                    ..Default::default()
+                },
+            },
+        ));
+        let text = draw_to_text(&mut app);
+        assert!(text.contains("sl"), "missing layered package:\n{text}");
+        assert!(text.contains("firefox"), "missing removed package:\n{text}");
+        assert!(text.contains("(warning)"), "expected warning row:\n{text}");
+        assert!(
+            !text.contains("(BLOCKER)"),
+            "local package changes must warn, not block:\n{text}"
+        );
     }
 }

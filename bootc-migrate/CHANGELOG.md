@@ -40,6 +40,14 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   linked the build host's `libssl.so.3`, and it did not start on Fedora 45,
   which has only OpenSSL 4 (`libssl.so.4`). Current Bluefin is Fedora 45.
 
+### Fixed (rpm-ostree changes, tuna-os/media-writer#167 D4)
+- The readiness report names each rpm-ostree change on the booted
+  deployment: layered packages, layered local RPMs, and removed or replaced
+  base packages. The target image does not have them, and the migration did
+  not tell the user that they will not carry over. The TUI preflight screen
+  shows them too, and the preflight snapshot JSON records them under
+  `local_package_changes`.
+
 ### Fixed (retry after an interrupted migration)
 - The free-space check counts target data left by an interrupted run. A retry
   can reuse the target image and native ComposeFS store; on XFS it also counts

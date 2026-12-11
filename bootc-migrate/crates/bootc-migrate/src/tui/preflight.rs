@@ -205,6 +205,11 @@ impl PreflightTuiState {
             },
         ));
 
+        // tuna-os/media-writer#167 D4: rpm-ostree changes that the target image does not have.
+        for line in report.local_package_changes.summary_lines() {
+            checks.push((format!("Not carried over: {line}"), Readiness::Tight));
+        }
+
         // Overall
         let overall = if checks.iter().any(|(_, r)| *r == Readiness::Fail) {
             Readiness::Fail

@@ -150,6 +150,7 @@ mod tests {
             grub_tools_available: true,
             esp_detected: true,
             sysroot_was_ro: true,
+            local_package_changes: Default::default(),
         }
     }
 
@@ -182,6 +183,7 @@ mod tests {
         // #[serde(flatten)] on `report` should put its fields at the top
         // level, not nested under a "report" key.
         assert!(json.contains("\"booted_backend\":\"Ostree\""));
+        assert!(json.contains("\"local_package_changes\":"));
         assert!(!json.contains("\"report\":"));
     }
 

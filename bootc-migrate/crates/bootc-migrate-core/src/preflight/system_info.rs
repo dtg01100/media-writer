@@ -354,6 +354,8 @@ pub struct SystemInfo {
     /// Whether grub2-reboot / grub2-editenv are available.
     pub grub_tools_available: bool,
     pub sysroot_was_ro: bool,
+    /// rpm-ostree changes on top of the booted image (OSTree hosts only).
+    pub local_package_changes: super::LocalPackageChanges,
 }
 
 impl SystemInfo {
@@ -526,6 +528,11 @@ impl SystemInfo {
             .unwrap_or(false);
 
         let systemd_boot_binaries_present = Path::new("/usr/lib/systemd/boot/efi").exists();
+        let local_package_changes = if booted_backend == Some(Backend::Ostree) {
+            super::LocalPackageChanges::gather()
+        } else {
+            super::LocalPackageChanges::default()
+        };
 
         Ok(SystemInfo {
             booted_backend,
@@ -549,6 +556,7 @@ impl SystemInfo {
             systemd_boot_binaries_present,
             grub_tools_available,
             sysroot_was_ro,
+            local_package_changes,
         })
     }
 }

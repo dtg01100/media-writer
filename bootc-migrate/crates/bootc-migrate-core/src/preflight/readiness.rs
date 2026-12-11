@@ -204,6 +204,13 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
             report.container_storage_path, free_gb, min_gb, separate
         ));
     }
+    // tuna-os/media-writer#167 D4: the target's /usr replaces the client-side
+    // commit that holds these changes. Name each one before the user starts.
+    for line in report.local_package_changes.summary_lines() {
+        issues.push(format!(
+            "rpm-ostree change that the target image does not include; it will not carry over: {line}"
+        ));
+    }
     issues
 }
 
@@ -338,6 +345,7 @@ mod tests {
             systemd_boot_binaries_present: true,
             grub_tools_available: true,
             sysroot_was_ro: false,
+            local_package_changes: Default::default(),
         }
     }
 
@@ -575,5 +583,21 @@ mod tests {
             "{:?}",
             readiness_issues(&r)
         );
+    }
+
+    #[test]
+    fn rpm_ostree_changes_are_named_before_the_migration() {
+        let mut r = healthy();
+        r.local_package_changes = crate::preflight::LocalPackageChanges {
+            layered_packages: vec!["sl".into()],
+            removed_base_packages: vec!["firefox".into()],
+            ..Default::default()
+        };
+        let issues = readiness_issues(&r);
+        assert_eq!(issues.len(), 2, "{issues:?}");
+        assert!(issues.iter().any(|i| i.contains("sl")), "{issues:?}");
+        assert!(issues.iter().any(|i| i.contains("firefox")), "{issues:?}");
+        // Named, not refused: the user decides.
+        assert_eq!(gate(&r, false, false), MigrationGate::Proceed);
     }
 }

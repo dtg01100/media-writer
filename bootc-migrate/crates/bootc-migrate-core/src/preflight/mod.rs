@@ -1,12 +1,14 @@
 //! Preflight checks: generic system introspection ([`SystemInfo`]) plus
 //! per-direction validators ([`validate`]).
 
+pub mod local_changes;
 pub mod readiness;
 pub mod secure_boot;
 pub mod snapshot;
 pub mod system_info;
 pub mod validate;
 
+pub use local_changes::LocalPackageChanges;
 pub use secure_boot::{SecureBootFacts, TargetBootloader, TargetBootloaderKind};
 pub use snapshot::{SNAPSHOT_DIR, write_snapshot};
 pub use system_info::{
@@ -59,6 +61,9 @@ pub struct PreflightReport {
     /// Whether grub2-reboot / grub2-editenv are available.
     pub grub_tools_available: bool,
     pub sysroot_was_ro: bool,
+    /// rpm-ostree changes on top of the booted image. The target image does
+    /// not have them, so the migration loses them (tuna-os/media-writer#167 D4).
+    pub local_package_changes: LocalPackageChanges,
 }
 
 /// Gather system state and validate it for the OSTree → ComposeFS direction.
@@ -106,6 +111,7 @@ mod tests {
             grub_tools_available: true,
             esp_detected: true,
             sysroot_was_ro: true,
+            local_package_changes: Default::default(),
         };
         assert!(report.esp_ready_for_systemd_boot);
         assert!(report.grub_tools_available);
