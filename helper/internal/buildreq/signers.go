@@ -65,6 +65,10 @@ const (
 // verifyMessage is the one sentence the GUIs show for a refused image.
 const verifyMessage = "This system image did not come from the signed builds Project Bluefin publishes, so the app will not build it."
 
+// The migration tool applies the same policy before it installs an image:
+// bootc-migrate/crates/bootc-migrate-core/src/image_signature.rs. Change the
+// two together.
+
 // Signer is the CI run that must have signed a system image: the certificate
 // identity (the workflow that holds the signing job), the repository the run
 // belonged to and the ref it ran on. The last two are Fulcio extensions that

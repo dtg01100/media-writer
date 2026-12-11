@@ -21,12 +21,33 @@ struct ResolvedTargetImage {
     manifest_digest: String,
 }
 
+/// `verified` is the result of the signature check (#399), run before
+/// anything changed on disk. When it is set, the image podman pulls must be
+/// the signed one, or Phase 2 stops before the ComposeFS import.
 pub fn phase2_pull_image(
     store: &dyn crate::composefs::ComposefsStore,
     target_image: &str,
+    verified: Option<&crate::image_signature::VerifiedImage>,
     dry_run: bool,
 ) -> Result<PulledImage> {
-    phase2_pull_image_with_resolver(store, target_image, dry_run, refresh_target_image)
+    phase2_pull_image_with_resolver(store, target_image, dry_run, |image| {
+        check_signed_resolution(refresh_target_image(image)?, verified)
+    })
+}
+
+/// Stop unless the manifest podman resolved is the one whose signature was
+/// checked.
+fn check_signed_resolution(
+    resolved: ResolvedTargetImage,
+    verified: Option<&crate::image_signature::VerifiedImage>,
+) -> Result<ResolvedTargetImage> {
+    if let Some(verified) = verified {
+        verified.check_installed(
+            "the target image podman pulled",
+            Some(&resolved.manifest_digest),
+        )?;
+    }
+    Ok(resolved)
 }
 
 fn phase2_pull_image_with_resolver(
@@ -176,7 +197,7 @@ pub(crate) fn parse_pull_digests(pull_output: &str) -> (Option<String>, Option<S
 
 /// Read the OCI manifest digest (`sha256:…`) of a locally-cached image via
 /// `podman image inspect`. Returns None if podman/the image is unavailable.
-fn podman_manifest_digest(image: &str) -> Option<String> {
+pub(crate) fn podman_manifest_digest(image: &str) -> Option<String> {
     let out = Command::new("podman")
         .args(["image", "inspect", "--format", "{{.Digest}}", image])
         .output()
@@ -300,6 +321,37 @@ mod tests {
             },
         );
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn phase2_does_not_import_an_image_other_than_the_signed_one() {
+        use crate::composefs::MockComposefsStore;
+        let signed = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+        let pulled = "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+        let verified = crate::image_signature::VerifiedImage {
+            reference: format!("example.invalid/mock@{signed}"),
+            digest: signed.into(),
+            index_digest: None,
+        };
+        let store = MockComposefsStore::default();
+        let result =
+            phase2_pull_image_with_resolver(&store, "example.invalid/mock:latest", false, |_| {
+                check_signed_resolution(
+                    ResolvedTargetImage {
+                        image_reference: format!("example.invalid/mock@{pulled}"),
+                        manifest_digest: pulled.into(),
+                    },
+                    Some(&verified),
+                )
+            });
+        assert!(result.is_err());
+        assert!(store.calls.lock().unwrap().is_empty());
+        let same = ResolvedTargetImage {
+            image_reference: format!("example.invalid/mock@{signed}"),
+            manifest_digest: signed.into(),
+        };
+        assert!(check_signed_resolution(same.clone(), Some(&verified)).is_ok());
+        assert!(check_signed_resolution(same, None).is_ok());
     }
 
     #[test]

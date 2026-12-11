@@ -24,6 +24,17 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
+### Security (signature check of the target image, #399)
+- Before a route stages a Project Bluefin target image, the tool resolves
+  the tag to the platform manifest digest and checks the keyless cosign
+  signature on that digest. It uses the per-image signer policy of the USB
+  installer (#377). The route then confirms that the image it pulled or
+  staged has that digest. An image with no valid signature, or one that
+  changed after the check, stops the migration. Images without a signer
+  policy get a warning and keep the old behaviour.
+- The check covers the first installed image only. Later `bootc upgrade`
+  runs on the migrated system are not checked by this tool.
+
 ### Fixed (OpenSSL on Fedora 45, #413)
 - The binaries link OpenSSL statically on every target. The GNU build
   linked the build host's `libssl.so.3`, and it did not start on Fedora 45,

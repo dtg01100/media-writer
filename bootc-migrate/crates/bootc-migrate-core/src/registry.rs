@@ -918,6 +918,14 @@ impl RegistryEndpoint {
     }
 
     fn fetch_manifest(&self, reference: &str) -> Result<serde_json::Value> {
+        let body = self.fetch_manifest_bytes(reference)?;
+        serde_json::from_slice(&body).context("failed to parse manifest JSON")
+    }
+
+    /// The manifest exactly as the registry served it. A digest reference is
+    /// checked against its digest; a tag reference is returned unchecked, so
+    /// the caller hashes it to learn the digest.
+    fn fetch_manifest_bytes(&self, reference: &str) -> Result<Vec<u8>> {
         let url = format!("{}/v2/{}/manifests/{}", self.base_url, self.repo, reference);
         let mut args: Vec<String> = vec![
             "-sSL".into(),
@@ -948,7 +956,41 @@ impl RegistryEndpoint {
             verify_sha256(reference, &sha256_hex(&out.stdout))
                 .with_context(|| format!("manifest {reference} failed integrity check"))?;
         }
-        serde_json::from_slice(&out.stdout).context("failed to parse manifest JSON")
+        Ok(out.stdout)
+    }
+
+    /// Fetch one small blob into memory and verify it against `digest`.
+    /// `max_bytes` bounds what a hostile registry can make us buffer.
+    fn fetch_blob_bytes(&self, digest: &str, max_bytes: u64) -> Result<Vec<u8>> {
+        sha256_digest_hex(digest)?;
+        let url = format!("{}/v2/{}/blobs/{}", self.base_url, self.repo, digest);
+        let mut args: Vec<String> = vec![
+            "-sSL".into(),
+            "--fail".into(),
+            "--max-filesize".into(),
+            max_bytes.to_string(),
+        ];
+        if let Some(token) = &self.bearer {
+            args.push("-H".into());
+            args.push(format!("Authorization: Bearer {}", token));
+        }
+        args.push("--url".into());
+        args.push(url);
+        let out = registry_curl(self.base_url.starts_with("http://"))
+            .args(&args)
+            .output()
+            .context("failed to invoke curl for blob fetch")?;
+        if !out.status.success() {
+            return Err(anyhow!(
+                "curl blob fetch failed for {digest}: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        if out.stdout.len() as u64 > max_bytes {
+            return Err(anyhow!("blob {digest} is larger than {max_bytes} bytes"));
+        }
+        verify_sha256(digest, &sha256_hex(&out.stdout))?;
+        Ok(out.stdout)
     }
 
     fn is_manifest_index(&self, m: &serde_json::Value) -> bool {
@@ -1027,6 +1069,33 @@ impl RegistryEndpoint {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow!("manifest index entry has no digest"))?;
         self.fetch_manifest(digest)
+    }
+}
+
+/// One image repository on its registry, opened for the signature check in
+/// [`crate::image_signature`]: raw manifests and small blobs, each checked
+/// against its digest where the reference is a digest.
+pub(crate) struct ImageRegistry {
+    endpoint: RegistryEndpoint,
+}
+
+impl ImageRegistry {
+    /// Reach the registry of `image_ref` (`host/repo:tag` or
+    /// `host/repo@digest`) and get a pull token for its repository.
+    pub(crate) fn open(image_ref: &str) -> Result<Self> {
+        Ok(Self {
+            endpoint: RegistryEndpoint::resolve(image_ref)?,
+        })
+    }
+}
+
+impl crate::image_signature::SignatureSource for ImageRegistry {
+    fn manifest(&self, reference: &str) -> Result<Vec<u8>> {
+        self.endpoint.fetch_manifest_bytes(reference)
+    }
+
+    fn blob(&self, digest: &str, max_bytes: u64) -> Result<Vec<u8>> {
+        self.endpoint.fetch_blob_bytes(digest, max_bytes)
     }
 }
 

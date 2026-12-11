@@ -52,6 +52,7 @@ pub mod firstboot_verify;
 pub mod flatpak_preinstall;
 pub mod hardware;
 pub mod host_overview;
+pub mod image_signature;
 pub mod mergetc;
 pub mod migration;
 pub mod motd;

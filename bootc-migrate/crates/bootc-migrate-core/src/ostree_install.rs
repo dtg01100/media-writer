@@ -1586,6 +1586,9 @@ impl InstallConfig<'_> {
             return Ok(());
         }
 
+        // #399: check the target's signature before anything is pulled.
+        let verified = crate::image_signature::verify_target_image(self.target_image)?;
+
         let sleep_reason = format!("bootc {} re-base in progress", self.source.route_name());
         let _sleep_guard = crate::migration::SleepGuard::new(&sleep_reason);
 
@@ -1613,6 +1616,11 @@ impl InstallConfig<'_> {
             self.source == InstallSource::Package && root_store_has_images();
         println!("[pull] streaming `podman pull` progress below…");
         pull_target(self.target_image)?;
+        if let Some(verified) = &verified {
+            let image = self.target_image.trim_start_matches("docker://");
+            let pulled = crate::migration::pull::podman_manifest_digest(image);
+            verified.check_installed("the target image podman pulled", pulled.as_deref())?;
+        }
 
         // ---- Source boot snapshot ----
         let snapshot_kind = if self.source == InstallSource::Package {

@@ -1,6 +1,6 @@
 module wootc
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/godbus/dbus/v5 v5.2.4
