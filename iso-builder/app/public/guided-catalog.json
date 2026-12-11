@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "kind": "guided-image-catalog",
   "catalogId": "stock",
-  "generatedAt": "2026-12-10T05:49:01Z",
-  "snapshotDigest": "sha256:0e116720a50557487e3f7de06c4ea0dfa3a9630f742a4f4a57d3a10fcd3ec5b5",
+  "generatedAt": "2026-12-11T05:48:39Z",
+  "snapshotDigest": "sha256:9745171f60ace198cda7f54fed9ccc2394e7e902ee473a8c104725224e7ace8a",
   "leaves": [
     {
       "id": "albacore:base-hwe:linux/amd64",
@@ -5142,6 +5142,31 @@
         ],
         "desktop": [
           "gnome"
+        ],
+        "hardware": [
+          "generic"
+        ],
+        "platform": [
+          "linux/amd64"
+        ],
+        "edition": [
+          "standard"
+        ]
+      },
+      "notices": []
+    },
+    {
+      "id": "wolffish:niri:linux/amd64",
+      "source": {
+        "kind": "target",
+        "targetKey": "wolffish:niri:linux/amd64"
+      },
+      "facets": {
+        "base": [
+          "wolffish"
+        ],
+        "desktop": [
+          "niri"
         ],
         "hardware": [
           "generic"
