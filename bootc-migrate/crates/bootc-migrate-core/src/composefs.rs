@@ -206,6 +206,11 @@ pub(crate) fn compute_fsverity_sha512(path: &Path) -> Result<Sha512HashValue> {
 fn verify_object_contents(path: &Path, expected: &Sha512HashValue) -> Result<()> {
     let mut file = File::open(path)
         .with_context(|| format!("opening {} for integrity verification", path.display()))?;
+    // Drop the cached pages first, so the read below comes from the disk and
+    // the kernel verifies it. Pages left from writing the object are trusted
+    // without a check, which made this pass prove nothing about what was
+    // on the disk (#167).
+    let _ = rustix::fs::fadvise(&file, 0, None, rustix::fs::Advice::DontNeed);
     match measure_verity_opt::<Sha512HashValue>(&file)
         .with_context(|| format!("measuring {}", path.display()))?
     {
@@ -251,6 +256,11 @@ fn verify_object_contents(path: &Path, expected: &Sha512HashValue) -> Result<()>
 pub(crate) fn verify_object_store_contents(store_path: &Path) -> Result<usize> {
     let objects_path = store_path.join("objects");
     let mut checked = 0usize;
+    // Write back every dirty page first: the kernel drops only clean ones
+    // from the cache (verify_object_contents).
+    if let Ok(dir) = File::open(store_path) {
+        let _ = rustix::fs::syncfs(&dir);
+    }
 
     let entries = match fs::read_dir(&objects_path) {
         Ok(entries) => entries,

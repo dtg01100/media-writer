@@ -73,6 +73,21 @@ pub fn phase3_create_image(
     store
         .verify_store_integrity(target_image)
         .context("composefs store integrity verification failed")?;
+    // The read-back above can pass while the kernel reports fs-verity
+    // failures that a retried read hid (crate::kmsg). Any such report means
+    // the store's filesystem cannot be trusted; stop before Phase 4.
+    let failures = crate::kmsg::verity_failures_since_baseline()
+        .context("reading the kernel log for fs-verity failures")?;
+    if !failures.is_empty() {
+        bail!(
+            "the kernel reported {} fs-verity failure(s) while the composefs store was \
+             built and read, for example: {}. The store's filesystem returned data that \
+             does not match its fs-verity hashes. Nothing on the boot path has changed. \
+             Report this with the output of `journalctl -k`.",
+            failures.len(),
+            failures[0]
+        );
+    }
     println!("Verified: composefs store integrity and target readability.");
 
     Ok((verity, sealed_config))

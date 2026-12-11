@@ -24,6 +24,18 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
+### Fixed (composefs store on btrfs, #167)
+- On btrfs without LUKS the kernel also reported fs-verity failures
+  ("FILE CORRUPTED") while the migration built and read the composefs store,
+  in every E2E run that reached Phase 3. The read-back check passed anyway,
+  because a retried read hid each failure and pages cached from the writes
+  were never read from the disk. Every btrfs root now gets the ext4 loopback
+  store, as XFS and btrfs on LUKS already did. The free-space check no
+  longer counts on reflinks into that store.
+- The Phase 3 check now drops each object's cached pages before it reads
+  the object, and it fails when the kernel logged any fs-verity failure
+  since the migration started. Both happen before the boot path changes.
+
 ### Fixed (Secure Boot, #167 C2)
 - With Secure Boot on, a migration to Dakota left a system that the firmware
   could not start through the new boot entry: the migration installed the
