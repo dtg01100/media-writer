@@ -69,12 +69,16 @@ jobs:
           # windows-release.yml.
           SHIM_NVR="shim-x64-16.1-7.x86_64"
           SHIM_RPM="https://kojipkgs.fedoraproject.org/packages/shim/16.1/7/x86_64/${SHIM_NVR}.rpm"
+          SHIM_SHA256="0a119f3488e5da27ca55c1864ee8e131afa5ecf27689385ba09b805eb00dd608"
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/$SHIM_NVR.rpm" "$SHIM_RPM"
+          echo "$SHIM_SHA256  $RUNNER_TEMP/$SHIM_NVR.rpm" | sha256sum -c -
           CID=$(podman create quay.io/fedora/fedora:44 \
-            bash -c "dnf install -y -q '$SHIM_RPM' grub2-efi-x64 2>/dev/null && \
+            bash -c "dnf install -y -q '/tmp/$SHIM_NVR.rpm' grub2-efi-x64 2>/dev/null && \
               for f in shimx64.efi mmx64.efi; do \
                 cp /usr/lib/efi/shim/*/EFI/fedora/\$f /tmp/ 2>/dev/null || \
                 cp /boot/efi/EFI/fedora/\$f /tmp/; done && \
               cp /boot/efi/EFI/fedora/grubx64.efi /tmp/ && echo DONE")
+          podman cp "$RUNNER_TEMP/$SHIM_NVR.rpm" "$CID:/tmp/$SHIM_NVR.rpm"
           podman start -a "$CID"
           podman cp "$CID:/tmp/shimx64.efi" release-assets/shimx64.efi
           podman cp "$CID:/tmp/grubx64.efi" release-assets/grubx64.efi
