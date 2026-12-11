@@ -642,8 +642,8 @@ on every run.
 
 The migration stages a unit that runs one time on the first boot. It fixes
 these known problems: carried home files with the wrong owner or time, a
-duplicated machine-id, broken Flatpak installations, SELinux labels, and
-containers that keep SELinux labels on a target without SELinux.
+duplicated machine-id, broken Flatpak installations, and SELinux labels. It
+also clears SELinux labels that containers keep on a target without SELinux.
 Other findings stay as they are; the repair log reports them. To stop the
 repair, run `sudo bootc-migrate repair --disable` before the reboot. See
 [docs/first-boot-repair.md](docs/first-boot-repair.md).
