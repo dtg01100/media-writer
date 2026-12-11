@@ -88,8 +88,9 @@ document and then writes the web copy, the native copy, the fallback in
 `app.js` and the guided catalog. `just test` runs the `--check` form.
 
 The workflow `.github/workflows/iso-builder-catalog-refresh.yml` does this
-every day, and you can also start it by hand. It runs the generator on tunaOS
-`main` with the current snapshot as `--prior`, then runs the import and
+only when you start it by hand. Its nightly schedule is off because this fork
+ships Bluefin Dakota, not TunaOS (media-writer#462). It runs the generator on
+tunaOS `main` with the current snapshot as `--prior`, then runs the import and
 refreshes the helper's embedded copy. If the snapshot entries change, it opens
 or updates a pull request from the branch `iso-builder/catalog-refresh`. The
 generator reads only public data, so the workflow needs no secrets.
