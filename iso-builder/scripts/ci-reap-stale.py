@@ -24,9 +24,10 @@ Never touched, whatever their age:
     deliberately retained diagnostic ISOs, kept for 1-90 days by the person
     who dispatched the run, and deleting the run would delete them too.
 
-Scope: with REAP_WORKFLOW_PREFIX set, only runs whose workflow file path starts
-with it, and only artifacts of those runs, are considered at all. The repository
-is shared with other trees' workflows, whose runs are theirs to keep.
+Scope: with REAP_WORKFLOW_PREFIX set (comma-separated for several), only runs
+whose workflow file path starts with one of them, and only artifacts of those
+runs, are considered at all. The repository is shared with other trees'
+workflows, whose runs are theirs to keep.
 
 Environment:
   GITHUB_REPOSITORY / REPO   owner/name (required)
@@ -38,8 +39,9 @@ Environment:
   REAP_KEEP_ARTIFACT_PREFIXES  comma-separated, default `iso-`
   REAP_MAX_PAGES             listing page cap (100 items/page), default 30
   DRY_RUN=1                  print the plan, change nothing
-  REAP_WORKFLOW_PREFIX       workflow path prefix this reaper owns, e.g.
-                             `.github/workflows/iso-builder-` (default: all)
+  REAP_WORKFLOW_PREFIX       comma-separated workflow path prefixes this reaper
+                             owns, e.g. `.github/workflows/iso-builder-`
+                             (default: all)
 """
 import json
 import os
@@ -105,10 +107,12 @@ def _key(run):
 
 
 def in_scope(runs, artifacts, prefix):
-    """Runs whose workflow path starts with `prefix`, and the artifacts of those runs."""
-    if not prefix:
+    """Runs whose workflow path starts with one of the comma-separated `prefix`es,
+    and the artifacts of those runs."""
+    prefixes = tuple(p.strip() for p in (prefix or '').split(',') if p.strip())
+    if not prefixes:
         return runs, artifacts
-    runs = [r for r in runs if (r.get('path') or '').startswith(prefix)]
+    runs = [r for r in runs if (r.get('path') or '').startswith(prefixes)]
     ids = {r['id'] for r in runs}
     return runs, [a for a in artifacts if (a.get('workflow_run') or {}).get('id') in ids]
 

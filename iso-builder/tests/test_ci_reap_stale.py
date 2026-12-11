@@ -244,6 +244,17 @@ def test_workflow_prefix_scopes_runs_and_their_artifacts(gh):
     assert h.deleted_runs() == {mine_old['id'], theirs_old['id']}
 
 
+def test_workflow_prefix_takes_a_comma_separated_list(gh):
+    mine_stuck = run('queued', hours=9)
+    pr_stuck = run('queued', wf=3, hours=9, path='.github/workflows/pr.yml')
+    theirs_stuck = run('queued', wf=2, hours=9, path='.github/workflows/windows-ci.yml')
+    pr_head = run(wf=3, minutes=1, path='.github/workflows/pr.yml')
+    runs = [mine_stuck, pr_stuck, pr_head, theirs_stuck, newest_guard()]
+    h = gh.reap(runs, [], REAP_WORKFLOW_PREFIX='.github/workflows/iso-builder-, .github/workflows/pr.yml')
+    assert h.proc.returncode == 0, h.proc.stderr
+    assert h.cancelled() == {mine_stuck['id'], pr_stuck['id']}
+
+
 def test_lists_every_page(gh):
     runs = [run(days=30, branch='bulk') for _ in range(250)]
     h = gh.reap(runs)
@@ -306,5 +317,5 @@ def test_reaper_workflow_is_scheduled_dry_by_default_and_least_privilege():
     # scheduled runs are live; only a dispatch can ask for a dry run
     assert "github.event_name == 'workflow_dispatch' && inputs.dry_run" in step['env']['DRY_RUN']
     assert step['env']['DRY_RUN'].endswith("'0' }}")
-    # the repository is shared: only this tree's workflow runs are reaped
-    assert step['env']['REAP_WORKFLOW_PREFIX'] == '.github/workflows/iso-builder-'
+    # the repository is shared: only this tree's workflow runs and the shared pr.yml entry are reaped
+    assert step['env']['REAP_WORKFLOW_PREFIX'] == '.github/workflows/iso-builder-,.github/workflows/pr.yml'
