@@ -41,6 +41,7 @@ pub mod composefs;
 pub mod composefs_karg;
 #[cfg(feature = "composefs-native")]
 pub mod composefs_native;
+pub mod container_labels;
 pub mod cross_base;
 pub mod cross_family;
 pub mod de_controller;

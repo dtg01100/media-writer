@@ -24,6 +24,17 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
+### Fixed (containers after the migration, #167 D6)
+- On a target with SELinux disabled, such as Dakota, the first-boot repair
+  clears the SELinux labels that podman containers kept from an SELinux
+  source such as Bluefin. Before, every carried container and distrobox
+  failed to start ("failed to mount shm tmpfs: invalid argument"). The new
+  repair class is `container-labels`. It changes podman's `db.sql`, and
+  containers/storage's `containers.json` and `layers.json`, for the system
+  storage and each user's storage. A BoltDB podman database is reported, not changed.
+  The repair refuses symbolic links at every level of a storage path, so a
+  user cannot make root change a file outside their own storage.
+
 ### Security (signature check of the target image, #399)
 - Before a route stages a Project Bluefin target image, the tool resolves
   the tag to the platform manifest digest and checks the keyless cosign
