@@ -31,7 +31,7 @@ has the newest set from `main`.
 
 For step-by-step browser instructions and current limits, see the [browser quickstart](docs/browser-quickstart.md).
 
-1. **Pick a desktop:** the bare URL is one screen: desktop cards, a "Based on" menu and one button. A tunaos.org link (`?image=tuna-os/<variant>:<flavor>`) opens the same screen on that image.
+1. **Pick a desktop:** the bare URL is one screen: desktop cards, a "Based on" menu and one button. A link with `?image=projectbluefin/<image>:stable` (for example `projectbluefin/dakota:stable`) opens the same screen on that image.
 2. **One click:** the button builds the ISO in your browser when the image has a qualification receipt. Your browser must also be able to build it. If not, the button offers Bluefin Media Writer, or the steps to build it on your computer.
 3. **Write the USB stick:** use Fedora Media Writer, balenaEtcher, or Bluefin Media Writer. The page offers Bluefin Media Writer under the button. It also gives an "Open in Media Writer" link and the image's `build-request.json`.
 
@@ -82,6 +82,7 @@ sequenceDiagram
 | Path | Description |
 |------|-------------|
 | `app/public/` | Static web application assets. `tbox.wasm` is tacklebox compiled for `GOOS=js GOARCH=wasm`. |
+| `catalog/dakota.toml` | Bluefin Dakota target list for `scripts/generate-catalog-snapshot.py`. |
 | `app/wrangler.jsonc` | Cloudflare Workers static-assets deployment configuration. No custom domain yet: `projectbluefin.io` is the Bluefin website, and a route is added once an owned host is chosen (#186). |
 | `worker/` | `cors-shim.js` — Cloudflare Worker shim (`relay.tunaos.org`) proxying GHCR + Flathub/package search APIs. |
 | `e2e/` | Playwright test suite driving the real WASM engine against live container registries. |
@@ -167,8 +168,8 @@ The builder writes a receipt only when these conditions are true:
 - The plain leg shows no passphrase prompt and the LUKS leg shows one.
 - The booted digest equals the source digest and the image digest.
 - The imgref is the target's published image, its catalog `publication.ref`.
-  That is `ghcr.io/tuna-os/<variant>:<flavor>` unless the variant sets a
-  publish name or tag suffix (`flounder-sid:gnome` is `flounder:gnome-sid`).
+  For the Dakota catalog that is `ghcr.io/projectbluefin/<variant>:stable`
+  (`publish_tag` in `catalog/dakota.toml`).
 - The run is not diagnostic, ran both modes, and ran on `main`.
 
 A branch dispatch still runs both legs but writes no receipt.
@@ -187,6 +188,37 @@ gh attestation verify receipt.json --repo projectbluefin/media-writer \
 
 Receipts produced before the move into `projectbluefin/media-writer` verify with
 `--repo tuna-os/iso-builder --signer-workflow tuna-os/iso-builder/.github/workflows/ci.yml`.
+
+### Bluefin Dakota catalog
+
+The catalog for the ISO builder lists these four images of Bluefin Dakota from
+`catalog/dakota.toml` and no other distributions:
+
+- `ghcr.io/projectbluefin/dakota:stable`
+- `ghcr.io/projectbluefin/dakota-nvidia:stable`
+- `ghcr.io/projectbluefin/dakota-gaming:stable`
+- `ghcr.io/projectbluefin/dakota-nvidia-gaming:stable`
+
+None of the Dakota targets have a qualification receipt yet, so the generator
+marks each target as `unqualified`. See
+[`docs/QUALIFICATION.md`](docs/QUALIFICATION.md) for the qualification rules.
+
+To refresh the catalog snapshot from live GHCR manifests and update all copies
+(`app/public/catalog-snapshot.json`, `native/catalog-snapshot.json`, the
+fallback in `app/public/app.js`, and the guided catalog):
+
+```sh
+just catalog-refresh
+```
+
+Or run the generator and sync script directly from `iso-builder/`:
+
+```sh
+python3 scripts/generate-catalog-snapshot.py --prior app/public/catalog-snapshot.json --output /tmp/catalog-snapshot.json
+python3 scripts/sync-catalog-snapshot.py /tmp/catalog-snapshot.json
+python3 scripts/sync-catalog-snapshot.py --check
+python3 scripts/verify-catalog.py
+```
 
 ### Brand assets and primary configuration
 

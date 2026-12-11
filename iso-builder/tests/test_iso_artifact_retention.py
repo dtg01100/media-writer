@@ -254,7 +254,7 @@ def plan(env):
 
 
 def valid():
-    return dict(RETAIN_ISO_ARTIFACT='true', RUN_FULL='true', ONLY='skipjack-gnome', BENCHMARK='false',
+    return dict(RETAIN_ISO_ARTIFACT='true', RUN_FULL='true', ONLY='dakota-gnome', BENCHMARK='false',
                 KEEP_ISO='false', RETAIN_ISO_ARTIFACT_DAYS='7', RETAIN_CANDIDATE='false',
                 STRICT_INSTALL_MODE='plain', DIAGNOSTIC_UNQUALIFIED='false', STRICT_ROUNDTRIP_TEST='false',
                 PAIR='false')
@@ -263,7 +263,7 @@ def valid():
 def test_plan_accepts_any_single_named_cell_without_r2():
     r = plan(valid())
     assert r.returncode == 0, r.stderr
-    assert 'count=1' in r.stdout and '"slug": "skipjack-gnome"' in r.stdout
+    assert 'count=1' in r.stdout and '"slug": "dakota-gnome"' in r.stdout
 
 
 def test_plan_step_writes_matrix_outputs(tmp_path):
@@ -276,10 +276,10 @@ def test_plan_step_writes_matrix_outputs(tmp_path):
     assert r.returncode == 0, r.stderr
     lines = out.read_text().splitlines()
     assert 'count=1' in lines
-    assert any(line.startswith('editions=') and '"slug": "skipjack-gnome"' in line for line in lines)
+    assert any(line.startswith('editions=') and '"slug": "dakota-gnome"' in line for line in lines)
 
 
-@pytest.mark.parametrize('key,value', [('ONLY', ''), ('ONLY', 'skipjack-gnome,bonito-kde'), ('RUN_FULL', 'false'),
+@pytest.mark.parametrize('key,value', [('ONLY', ''), ('ONLY', 'dakota-gnome,dakota-nvidia-gnome'), ('RUN_FULL', 'false'),
                                        ('BENCHMARK', 'true'), ('KEEP_ISO', 'true'), ('RETAIN_ISO_ARTIFACT_DAYS', '0'),
                                        ('RETAIN_ISO_ARTIFACT_DAYS', '91'), ('RETAIN_ISO_ARTIFACT_DAYS', 'x')])
 def test_plan_rejects_unbounded_scope(key, value):
@@ -294,11 +294,11 @@ def test_strict_roundtrip_plan_accepts_bounded_observed_or_diagnostic_cell(mode,
     env.update(STRICT_ROUNDTRIP_TEST='true', STRICT_INSTALL_MODE=mode, DIAGNOSTIC_UNQUALIFIED=diagnostic)
     r = plan(env)
     assert r.returncode == 0, r.stderr
-    assert 'count=1' in r.stdout and '"slug": "skipjack-gnome"' in r.stdout
+    assert 'count=1' in r.stdout and '"slug": "dakota-gnome"' in r.stdout
 
 
 @pytest.mark.parametrize('key,value', [
-    ('ONLY', 'bonito-kde'), ('ONLY', 'skipjack-gnome,bonito-kde'),
+    ('ONLY', 'dakota-nvidia-gnome'), ('ONLY', 'dakota-gnome,dakota-nvidia-gnome'),
     ('RUN_FULL', 'false'), ('BENCHMARK', 'true'), ('PAIR', 'true'),
     ('KEEP_ISO', 'true'), ('STRICT_INSTALL_MODE', 'plain,luks'), ('STRICT_INSTALL_MODE', ''),
     ('RETAIN_ISO_ARTIFACT', 'false'), ('RETAIN_CANDIDATE', 'true'),
@@ -327,7 +327,7 @@ def test_strict_choice_does_not_change_normal_full_route(mode):
     assert plan(env).returncode == 0
 
 
-@pytest.mark.parametrize('only', ['skipjack-gnome', 'bonito-kde', 'grouper-gnome', 'yellowfin-gnome', 'albacore-gnome'])
+@pytest.mark.parametrize('only', ['dakota-gnome', 'dakota-nvidia-gnome', 'dakota-gaming-gnome', 'dakota-nv-gaming'])
 def test_strict_both_plan_accepts_one_named_qualify_amd64_cell(only):
     env = valid()
     env.update(STRICT_ROUNDTRIP_TEST='true', STRICT_INSTALL_MODE='both', DIAGNOSTIC_UNQUALIFIED='false', ONLY=only)
@@ -337,15 +337,15 @@ def test_strict_both_plan_accepts_one_named_qualify_amd64_cell(only):
 
 
 @pytest.mark.parametrize('key,value', [
-    # Reference cells never qualify; one cell only.
-    ('ONLY', 'bluefin-dakota'),
-    ('ONLY', 'aurora-stable'), ('ONLY', 'bonito-kde,skipjack-gnome'), ('ONLY', ''),
+    # Unknown or multiple cells never qualify; one cell only.
+    ('ONLY', 'unknown-cell'),
+    ('ONLY', 'dakota-gnome,dakota-nvidia-gnome'), ('ONLY', ''),
     ('DIAGNOSTIC_UNQUALIFIED', 'true'), ('RUN_FULL', 'false'), ('BENCHMARK', 'true'), ('PAIR', 'true'),
     ('KEEP_ISO', 'true'), ('RETAIN_ISO_ARTIFACT', 'false'), ('RETAIN_CANDIDATE', 'true'),
 ])
 def test_strict_both_plan_rejects_unbounded_unqualifiable_or_diagnostic(key, value):
     env = valid()
-    env.update(STRICT_ROUNDTRIP_TEST='true', STRICT_INSTALL_MODE='both', DIAGNOSTIC_UNQUALIFIED='false', ONLY='bonito-kde')
+    env.update(STRICT_ROUNDTRIP_TEST='true', STRICT_INSTALL_MODE='both', DIAGNOSTIC_UNQUALIFIED='false', ONLY='dakota-nvidia-gnome')
     env[key] = value
     assert plan(env).returncode != 0
 

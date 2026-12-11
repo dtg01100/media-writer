@@ -26,15 +26,16 @@ async function screenshot(page, name) {
 
 test('quiet defaults, explicit check, reversible desktop choices', async ({ page }) => {
   await setup(page);
-  await expect(page.locator('#image')).toHaveValue('yellowfin:gnome');
+  await expect(page.locator('#image')).toHaveValue('dakota:gnome');
   await expect(page.locator('.edition[data-de=gnome]')).toHaveAttribute('aria-pressed', 'true');
   for (const id of ['label', 'pkgsearch', 'reporef', 'initrdurl', 'shimurl', 'fpsearch']) {
     await expect(page.locator(`#${id}`)).toBeHidden();
   }
   await expect(page.getByRole('button', { name: 'Check image & continue' })).toBeVisible();
   await expect(page.locator('#buildcard')).toBeHidden();
-  await page.locator('.edition[data-de=kde]').click();
-  await expect(page.locator('#image')).toHaveValue('yellowfin:kde');
+  await page.locator('#base-options > summary').click();
+  await page.locator('#variant').selectOption('dakota-nvidia');
+  await expect(page.locator('#image')).toHaveValue('dakota-nvidia:gnome');
   await expect(page.locator('#buildcard')).toBeHidden();
   await page.locator('.edition[data-de=gnome]').focus();
   await page.keyboard.press('Enter');

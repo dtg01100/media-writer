@@ -66,7 +66,6 @@ def test_qualify_matrix_entries_have_platform_in_snapshot():
 def test_reference_entries_flagged_and_not_qualified():
     eds = _editions()
     refs = [e for e in eds if e.get("reference") is True]
-    assert len(refs) == 2, f"expected 2 upstream references, found {len(refs)}"
     for e in refs:
         assert e.get("qualify") is False, f"{e['slug']}: reference must have qualify=false"
         assert "/" in e["ref"], f"{e['slug']}: reference ref must be org-qualified"

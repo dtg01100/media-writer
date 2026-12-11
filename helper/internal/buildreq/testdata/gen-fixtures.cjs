@@ -28,6 +28,7 @@ const code = [
   slice('const STRICT_OBSERVED_BOTH_IMAGE', 'function loadCatalogSnapshot('),
   slice('function parseImage(', '// ── Image picker'),
   slice('const NATIVE_V3_VARIANTS', 'let operationSeq'),
+  slice('function resolveImageForForm(', 'function buildRequestFromForm('),
   slice('function buildRequestFromForm(', 'function rebuildCurrentOperation('),
   'globalThis.__build = () => buildRequestFromForm().request;',
 ].join('\n');

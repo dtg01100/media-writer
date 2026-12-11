@@ -33,16 +33,16 @@ if os.environ.get("STRICT_ROUNDTRIP_TEST") == "true":
         raise SystemExit("strict_roundtrip_test requires plain or both with diagnostic_unqualified=false, or luks with diagnostic_unqualified=true")
     expected = {"RUN_FULL": "true", "BENCHMARK": "false", "KEEP_ISO": "false",
                 "RETAIN_ISO_ARTIFACT": "true", "RETAIN_CANDIDATE": "false"}
-    # plain and diagnostic luks stay bounded to Skipjack GNOME; both (the
+    # plain and diagnostic luks stay bounded to Dakota GNOME; both (the
     # qualification-receipt route) names one target, checked below.
     if mode != "both":
-        expected["ONLY"] = "skipjack-gnome"
+        expected["ONLY"] = "dakota-gnome"
     if any(os.environ.get(k) != v for k, v in expected.items()):
-        raise SystemExit("strict_roundtrip_test requires run_full=true, retain_iso_artifact=true, benchmark=false, keep_iso=false, retain_candidate=false, and only=skipjack-gnome unless strict_install_mode=both")
+        raise SystemExit("strict_roundtrip_test requires run_full=true, retain_iso_artifact=true, benchmark=false, keep_iso=false, retain_candidate=false, and only=dakota-gnome unless strict_install_mode=both")
 if os.environ.get("RETAIN_CANDIDATE") == "true":
-    expected = {"ONLY": "yellowfin-gnome", "RUN_FULL": "true", "BENCHMARK": "false", "KEEP_ISO": "false"}
+    expected = {"ONLY": "dakota-gnome", "RUN_FULL": "true", "BENCHMARK": "false", "KEEP_ISO": "false"}
     if any(os.environ.get(k) != v for k, v in expected.items()):
-        raise SystemExit("candidate retention requires run_full=true, only=yellowfin-gnome, benchmark=false, keep_iso=false")
+        raise SystemExit("candidate retention requires run_full=true, only=dakota-gnome, benchmark=false, keep_iso=false")
 eds = json.load(open("e2e/editions.json"))
 only = [s.strip() for s in os.environ.get("ONLY", "").split(",") if s.strip()]
 if only:

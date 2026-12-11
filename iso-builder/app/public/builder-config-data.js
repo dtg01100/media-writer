@@ -101,7 +101,7 @@ globalThis.TBOX_BUILDER_CONFIG = {
   ],
   "default_selection": {
     "kind": "leaf",
-    "leaf_id": "bonito:gnome:linux/amd64"
+    "leaf_id": "dakota:gnome:linux/amd64"
   },
   "desktops": [
     {
@@ -191,49 +191,24 @@ globalThis.TBOX_BUILDER_CONFIG = {
         "label": "Base",
         "values": [
           {
-            "description": "Code name: Bonito",
-            "id": "bonito",
-            "label": "Fedora 44"
+            "description": "Bluefin Dakota (Fedora, composefs)",
+            "id": "dakota",
+            "label": "Bluefin Dakota"
           },
           {
-            "description": "Code name: Yellowfin",
-            "id": "yellowfin",
-            "label": "AlmaLinux Kitten 10"
+            "description": "Bluefin Dakota unified image (NVIDIA and non-NVIDIA hardware)",
+            "id": "dakota-nvidia",
+            "label": "Bluefin Dakota NVIDIA"
           },
           {
-            "description": "Code name: Sailfin",
-            "id": "sailfin",
-            "label": "openSUSE Tumbleweed"
+            "description": "Bluefin Dakota with gaming packages",
+            "id": "dakota-gaming",
+            "label": "Bluefin Dakota Gaming"
           },
           {
-            "description": "Code name: Flounder",
-            "id": "flounder",
-            "label": "Debian 13 (Trixie)"
-          },
-          {
-            "description": "Code name: Grouper",
-            "id": "grouper",
-            "label": "Ubuntu 26.04"
-          },
-          {
-            "description": "Code name: Marlin",
-            "id": "marlin",
-            "label": "Arch Linux"
-          },
-          {
-            "description": "Code name: Skipjack",
-            "id": "skipjack",
-            "label": "CentOS Stream 10"
-          },
-          {
-            "description": "Code name: Albacore",
-            "id": "albacore",
-            "label": "AlmaLinux 10"
-          },
-          {
-            "description": "Code name: Guppy",
-            "id": "guppy",
-            "label": "Gentoo (source-based)"
+            "description": "Bluefin Dakota with NVIDIA drivers and gaming packages",
+            "id": "dakota-nvidia-gaming",
+            "label": "Bluefin Dakota NVIDIA Gaming"
           }
         ]
       },

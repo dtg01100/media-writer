@@ -20,8 +20,8 @@
     const amd64 = (p) => p === "linux/amd64" || p === "x86_64";
     if (keys.length && keys.every((k) => k === "image" || k === "platform") && q.getAll("image").length === 1 &&
         q.getAll("platform").length <= 1 && (!q.has("platform") || amd64(q.get("platform")))) {
-      const m = /^(?:(?:ghcr\.io\/)?tuna-os\/)?([a-z0-9-]+):([a-z0-9-]+)$/.exec(q.get("image").trim());
-      if (m) globalThis.TBOX_QUICK_IMAGE = { variant: m[1], flavor: m[2] };
+      const m = /^(?:(?:ghcr\.io\/)?(projectbluefin|tuna-os)\/)?([a-z0-9-]+):([a-z0-9-]+)$/.exec(q.get("image").trim());
+      if (m) globalThis.TBOX_QUICK_IMAGE = { org: m[1] || "", variant: m[2], flavor: m[3], raw: q.get("image").trim() };
     }
     if (!location.search || globalThis.TBOX_QUICK_IMAGE) document.documentElement.classList.add("quick");
   })();

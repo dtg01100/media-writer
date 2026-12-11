@@ -30,8 +30,8 @@ test.describe("engine OOM guard", () => {
 
   test("reports out of memory when the heap parks at the ceiling and offers target-preserving local fallback", async ({ page }) => {
     await page.locator("#base-options > summary").click();
-    await page.locator("#variant").selectOption("bonito");
-    await page.locator('#editions .edition[data-de="kde"]').click();
+    await page.locator("#variant").selectOption("dakota-nvidia");
+    await page.locator('#editions .edition[data-de="gnome"]').click();
     await page.locator("#introspect").click();
     await expect(page.locator("#build")).toBeEnabled();
     const selectedRequest = await page.evaluate(() => window.tboxGetBuildRequest());
@@ -54,10 +54,10 @@ test.describe("engine OOM guard", () => {
     expect(fallbackReq).toEqual(selectedRequest);
     expect(fallbackReq.schemaVersion).toBe(1);
     expect(fallbackReq.kind).toBe("build-request");
-    expect(fallbackReq.image).toBe("ghcr.io/tuna-os/bonito:kde");
+    expect(fallbackReq.image).toBe("ghcr.io/projectbluefin/dakota-nvidia:stable");
     expect(fallbackReq.target).toEqual({
-      variant: "bonito",
-      flavor: "kde",
+      variant: "dakota-nvidia",
+      flavor: "gnome",
       platform: "linux/amd64",
       cpuBaseline: "x86-64",
       hardwareScope: "generic",
@@ -97,9 +97,9 @@ test.describe("engine OOM guard", () => {
     expect(opState.fallbackReq).toEqual(selectedRequest);
     expect(opState.fallbackReq.schemaVersion).toBe(1);
     expect(opState.fallbackReq.kind).toBe("build-request");
-    expect(opState.fallbackReq.image).toBe("ghcr.io/tuna-os/yellowfin:gnome");
+    expect(opState.fallbackReq.image).toBe("ghcr.io/projectbluefin/dakota:stable");
     expect(opState.fallbackReq.target).toEqual({
-      variant: "yellowfin",
+      variant: "dakota",
       flavor: "gnome",
       platform: "linux/amd64",
       cpuBaseline: "x86-64",

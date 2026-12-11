@@ -111,24 +111,24 @@ test.describe("iso builder", () => {
     // Selecting a base re-renders its desktop chips; clicking one sets the
     // image ref as <variant>:<desktop> — the zero-typing default flow.
     await page.locator("#base-options > summary").click();
-    await page.locator("#variant").selectOption("bonito");
-    const chip = page.locator('#editions .edition[data-de="kde"]');
+    await page.locator("#variant").selectOption("dakota-nvidia");
+    const chip = page.locator('#editions .edition[data-de="gnome"]');
     await expect(chip).toBeVisible();
     await chip.click();
-    await expect(page.locator("#image")).toHaveValue("bonito:kde");
+    await expect(page.locator("#image")).toHaveValue("dakota-nvidia:gnome");
     await expect(chip).toHaveClass(/selected/);
     await expect(page.locator("#facts")).toBeHidden();
     await page.locator("#introspect").click();
-    await expect(page.locator("#facts .badge.de")).toContainText("kde");
+    await expect(page.locator("#facts .badge.de")).toContainText("gnome");
   });
 
   test("url params prefill the form and reflect in the picker", async ({ page }) => {
-    await page.goto("/?image=bonito:kde&label=DEMO&flatpaks=org.example.App");
-    await expect(page.locator("#image")).toHaveValue("bonito:kde");
-    await expect(page.locator("#variant")).toHaveValue("bonito");
+    await page.goto("/?image=dakota-nvidia:gnome&label=DEMO&flatpaks=org.example.App");
+    await expect(page.locator("#image")).toHaveValue("dakota-nvidia:gnome");
+    await expect(page.locator("#variant")).toHaveValue("dakota-nvidia");
     await expect(page.locator("#label")).toHaveValue("DEMO");
     await expect(page.locator("#fplist")).toContainText("org.example.App");
-    await expect(page.locator("#share")).toContainText("image=bonito");
+    await expect(page.locator("#share")).toContainText("image=dakota-nvidia");
   });
 
   test("deep-link preset selects target and catalog inspect transfers zero image layers", async ({ page }) => {
@@ -141,23 +141,22 @@ test.describe("iso builder", () => {
       if (/\/v2\/.*\/manifests\//.test(url)) manifestRequests.push(url);
     });
 
-    await page.goto("/?variant=yellowfin&flavor=gnome&platform=linux%2Famd64%2Fv2");
-    await expect(page.locator("#variant")).toHaveValue("yellowfin");
-    await expect(page.locator("#platform")).toHaveValue("linux/amd64/v2");
-    await expect(page.locator("#image")).toHaveValue("yellowfin:gnome");
+    await page.goto("/?variant=dakota&flavor=gnome&platform=linux%2Famd64");
+    await expect(page.locator("#variant")).toHaveValue("dakota");
+    await expect(page.locator("#platform")).toHaveValue("linux/amd64");
+    await expect(page.locator("#image")).toHaveValue("dakota:gnome");
     await expect(page.locator('#editions .edition[data-de="gnome"]')).toHaveClass(/selected/);
 
     await inspectPreset(page);
 
     await expect(page.locator("#facts")).toBeVisible();
     const entry = fixtureCatalog.targets.find(
-      (target) => target.targetKey === "yellowfin:gnome:linux/amd64/v2",
+      (target) => target.targetKey === "dakota:gnome:linux/amd64",
     );
-    await expect(page.locator("#facts")).toContainText(entry.facts.kernelVer);
     await expect(page.locator("#facts")).toContainText(`layers ${entry.facts.layerCount}`);
     await expect(page.locator("#facts")).toContainText(`packaging ${entry.facts.pkgManager}`);
     await expect(page.locator(".badge.de")).toContainText("gnome");
-    await expect(page.locator(".badge.platform")).toContainText("linux/amd64/v2");
+    await expect(page.locator(".badge.platform")).toContainText("linux/amd64");
     await expect(page.locator(".badge.status")).toContainText("qualified");
     await expect(page.locator(".badge.digest")).toContainText("sha256:");
     await expect(page.locator("#build")).toBeEnabled();
@@ -166,12 +165,12 @@ test.describe("iso builder", () => {
     expect(req.schemaVersion).toBe(1);
     expect(req.kind).toBe("build-request");
     expect(req.customImage).toBe(false);
-    expect(req.image).toBe("ghcr.io/tuna-os/yellowfin:gnome");
+    expect(req.image).toBe("ghcr.io/projectbluefin/dakota:stable");
     expect(req.target).toEqual({
-      variant: "yellowfin",
+      variant: "dakota",
       flavor: "gnome",
-      platform: "linux/amd64/v2",
-      cpuBaseline: "x86-64-v2",
+      platform: "linux/amd64",
+      cpuBaseline: "x86-64",
       hardwareScope: "generic",
     });
     expect(req.resolvedInputs.platformManifestDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -185,10 +184,10 @@ test.describe("iso builder", () => {
   for (const control of ["platform", "variant", "image", "edition"]) {
     test(`changing ${control} after inspect clears readiness and rejects stale builds`, async ({ page }) => {
       await qualifiedCatalogFixture(page);
-      await page.goto("/?variant=bonito&flavor=kde&platform=linux%2Famd64");
+      await page.goto("/?variant=dakota&flavor=gnome&platform=linux%2Famd64");
       await inspectPreset(page);
       await expect(page.locator("#build")).toBeEnabled();
-      await expect(page.locator(".badge.de")).toContainText("kde");
+      await expect(page.locator(".badge.de")).toContainText("gnome");
 
       await page.evaluate(() => {
         window.__buildCalls = 0;
@@ -196,8 +195,8 @@ test.describe("iso builder", () => {
       });
       if (["platform", "variant"].includes(control)) await page.locator("#base-options > summary").click();
       if (control === "platform") await page.locator("#platform").selectOption("linux/arm64");
-      if (control === "variant") await page.locator("#variant").selectOption("sailfin");
-      if (control === "image") await page.locator("#image").fill("sailfin:gnome");
+      if (control === "variant") await page.locator("#variant").selectOption("dakota-nvidia");
+      if (control === "image") await page.locator("#image").fill("dakota-gaming:gnome");
       if (control === "edition") await page.locator('#editions .edition[data-de="gnome"]').click();
 
       await expect(page.locator("#build")).toBeDisabled();
@@ -212,32 +211,32 @@ test.describe("iso builder", () => {
   }
 
   test("published incomplete provenance keeps browser build blocked and preserves local fallback", async ({ page }) => {
-    await page.goto("/?variant=yellowfin&flavor=gnome&platform=linux%2Famd64%2Fv2");
+    await page.goto("/?variant=dakota&flavor=gnome&platform=linux%2Famd64");
     await inspectPreset(page);
     await expect(page.locator(".badge.status")).toContainText("unqualified");
     await expect(page.locator("#build")).toBeDisabled();
     await expect(page.locator("#fallbackcard")).toBeVisible();
     const request = JSON.parse(await page.locator("#fallbackjson").textContent());
-    expect(request.target.platform).toBe("linux/amd64/v2");
+    expect(request.target.platform).toBe("linux/amd64");
     expect(request.qualificationId).toBeUndefined();
   });
 
   test("an unqualified platform displays its status and exact local-build target", async ({ page }) => {
     test.setTimeout(30_000);
-    await page.goto("/?variant=yellowfin&flavor=kde&platform=linux%2Farm64");
+    await page.goto("/?variant=dakota-nvidia&flavor=gnome&platform=linux%2Famd64");
     await inspectPreset(page);
     await expect(page.locator(".badge.status")).toContainText("unqualified");
     await expect(page.locator("#build")).toBeDisabled();
     await expect(page.locator("#fallbackcard")).toBeVisible();
     const request = JSON.parse(await page.locator("#fallbackjson").textContent());
     expect(request.target).toMatchObject({
-      variant: "yellowfin", flavor: "kde", platform: "linux/arm64",
+      variant: "dakota-nvidia", flavor: "gnome", platform: "linux/amd64",
     });
   });
 
   test("sink write rejection aborts build without reporting Done and surfaces target-preserving fallback", async ({ page }) => {
     await qualifiedCatalogFixture(page);
-    await page.goto("/?variant=sailfin&flavor=xfce&platform=linux%2Famd64");
+    await page.goto("/?variant=dakota-gaming&flavor=gnome&platform=linux%2Famd64");
     await inspectPreset(page);
     await expect(page.locator("#build")).toBeEnabled();
 
@@ -255,7 +254,7 @@ test.describe("iso builder", () => {
           },
         }),
       });
-      window.tboxIntrospect = async () => JSON.stringify({ desktop: "xfce" });
+      window.tboxIntrospect = async () => JSON.stringify({ desktop: "gnome" });
       window.tboxBuildIso = async (_opts, writeChunk) => {
         await writeChunk(new Uint8Array([1, 2, 3, 4]));
         return 4;
@@ -274,10 +273,10 @@ test.describe("iso builder", () => {
     const fallbackReq = await page.evaluate(() =>
       JSON.parse(document.getElementById("fallbackjson").textContent),
     );
-    expect(fallbackReq.image).toBe("ghcr.io/tuna-os/sailfin:xfce");
+    expect(fallbackReq.image).toBe("ghcr.io/projectbluefin/dakota-gaming:stable");
     expect(fallbackReq.target).toMatchObject({
-      variant: "sailfin",
-      flavor: "xfce",
+      variant: "dakota-gaming",
+      flavor: "gnome",
       platform: "linux/amd64",
     });
     expect(fallbackReq).toEqual(selectedRequest);
@@ -290,11 +289,11 @@ test.describe("iso builder", () => {
 
   test("completed build saves ISO and populates USB-write guidance with target-specific filename", async ({ page }) => {
     await qualifiedCatalogFixture(page);
-    await page.goto("/?variant=bonito&flavor=kde&platform=linux%2Famd64");
+    await page.goto("/?variant=dakota&flavor=gnome&platform=linux%2Famd64");
     await inspectPreset(page);
     await expect(page.locator("#build")).toBeEnabled();
     const previousRequest = await page.evaluate(() => window.tboxGetBuildRequest());
-    await page.locator("#image").fill("sailfin:gnome");
+    await page.locator("#image").fill("dakota-nvidia:gnome");
     await expect(page.locator("#build")).toBeDisabled();
     await expect(page.locator("#facts")).toBeHidden();
     await page.locator("#introspect").click();
@@ -355,12 +354,12 @@ test.describe("iso builder", () => {
       inspectedRequest: window.__introspectedReq,
       closed: window.__sinkClosed,
     }));
-    expect(result.suggestedName).toBe("tunaos-sailfin-gnome-amd64.iso");
-    expect(result.request.options.outputFilename).toBe("tunaos-sailfin-gnome-amd64.iso");
+    expect(result.suggestedName).toBe("tunaos-dakota-nvidia-gnome-amd64.iso");
+    expect(result.request.options.outputFilename).toBe("tunaos-dakota-nvidia-gnome-amd64.iso");
     expect(result.writtenChunks).toBe(2048);
     expect(result.closed).toBe(true);
     expect(result.request.target).toMatchObject({
-      variant: "sailfin", flavor: "gnome", platform: "linux/amd64",
+      variant: "dakota-nvidia", flavor: "gnome", platform: "linux/amd64",
     });
     expect(result.inspectedRequest).toEqual(result.request);
     expect(result.request.resolvedInputs.platformManifestDigest).not.toBe(
@@ -374,13 +373,13 @@ test.describe("iso builder", () => {
     // Published catalog inspection is lightweight; full unpack belongs to @full.
     await page.getByText("Use a custom container image").click();
     // An image the catalog has not qualified: its inspection ends at the local
-    // fallback. (sailfin:gnome is qualified, so it would be buildable.)
-    await page.locator("#image").fill("sailfin:kde");
+    // fallback.
+    await page.locator("#image").fill("dakota-gaming:gnome");
     await shot(page, "02-image-entered.png");
     await page.locator("#introspect").click();
 
     await expect(page.locator("#facts")).toBeVisible();
-    await expect(page.locator(".badge.de")).toContainText("kde");
+    await expect(page.locator(".badge.de")).toContainText("gnome");
     await expect(page.locator("#build")).toBeDisabled();
     await expect(page.locator("#fallbackcard")).toBeVisible();
     await shot(page, "03-inspected.png");

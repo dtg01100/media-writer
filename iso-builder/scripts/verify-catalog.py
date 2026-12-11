@@ -62,8 +62,7 @@ GO_IMAGE_FIELD = re.compile(r'Image:\s*"ghcr\.io/([^"]+)"')
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 VALID_STATUSES = {"qualified", "local-only", "unqualified", "unsupported"}
 OFFERED_VARIANTS = {
-    "yellowfin", "bonito", "sailfin", "flounder", "grouper",
-    "marlin", "skipjack", "albacore", "guppy",
+    "dakota", "dakota-nvidia", "dakota-gaming", "dakota-nvidia-gaming",
 }
 DESKTOP_IDS = {"gnome", "kde", "cosmic", "niri", "xfce"}
 
@@ -276,10 +275,22 @@ def picker_refs() -> list[tuple[str, str]]:
         else:
             variants = {v["id"] for v in config["variants"]}
         desktops = {d["id"] for d in config["desktops"]}
-        refs = snapshot_refs(CATALOG_SNAPSHOT)
-        return [(ref, "builder-config.json + catalog-snapshot.json") for ref, _ in refs
-                if ref.rsplit("/", 1)[-1].split(":", 1)[0] in variants
-                and ref.rsplit(":", 1)[-1] in desktops]
+        doc = validate_snapshot(CATALOG_SNAPSHOT)
+        seen: set[str] = set()
+        out: list[tuple[str, str]] = []
+        for entry in doc["targets"]:
+            target = entry.get("target") or {}
+            vid = target.get("variant")
+            fid = target.get("flavor")
+            if vid not in variants or fid not in desktops:
+                continue
+            if not entry.get("scheduled") and not (entry.get("availability") or {}).get("available"):
+                continue
+            ref = str((entry.get("publication") or {}).get("ref", "")).removeprefix("ghcr.io/")
+            if ref and ref not in seen:
+                seen.add(ref)
+                out.append((ref, "builder-config.json + catalog-snapshot.json"))
+        return out
     block = VARIANTS_BLOCK.search(src)
     if not block:
         sys.exit(

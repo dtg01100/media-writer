@@ -12,13 +12,14 @@ test('the picker opens on the questions with no recommendation and browsing pres
  await expect(page.locator('#guided-start')).toHaveCount(0);
  await expect(page.locator('#guided-picker')).not.toContainText(/recommend|starting point/i);
  await expect(page.locator('.guided-question')).toHaveCount(1);
- await page.getByRole('radio',{name:/KDE/}).check();
  await page.locator('.guided-paths button').nth(1).click();
- await expect(page.locator('.guided-chips')).toContainText('KDE');
+ await page.getByRole('radio',{name:/^Bluefin Dakota NVIDIA(?! Gaming)/}).check();
+ await page.locator('.guided-paths button').nth(0).click();
+ await expect(page.locator('.guided-chips')).toContainText('Bluefin Dakota NVIDIA');
 });
 test('review is reversible and does not start an engine',async({page})=>{
  await qualifiedCatalogFixture(page);
- await page.goto('/?variant=sailfin&flavor=xfce&platform=linux%2Famd64');
+ await page.goto('/?variant=dakota&flavor=gnome&platform=linux%2Famd64');
  await page.locator('#introspect').click();
  await expect(page.locator('#build')).toBeEnabled();
  const before=await page.locator('#image').inputValue();

@@ -78,26 +78,44 @@ strict legs on one retained ISO. It then emits a
 the README). The receipt binds the ISO bytes, the producer run and artifact,
 the harness revision and both harness results.
 
-## Catalog from tunaOS
+## Bluefin Dakota catalog
 
-tunaOS makes the catalog snapshot with `scripts/generate-catalog-snapshot.py`.
-That script reads `tunaos.toml`, the published image indexes and the receipts
-in `iso-qualification/receipts/`. Import its output with
+This repository keeps its own target list in `catalog/dakota.toml`. That file
+lists these four images of Bluefin Dakota:
+
+- `ghcr.io/projectbluefin/dakota:stable`
+- `ghcr.io/projectbluefin/dakota-nvidia:stable`
+- `ghcr.io/projectbluefin/dakota-gaming:stable`
+- `ghcr.io/projectbluefin/dakota-nvidia-gaming:stable`
+
+`scripts/generate-catalog-snapshot.py` reads `catalog/dakota.toml` and the
+published OCI manifests from GHCR, and writes a `CatalogSnapshot v1` file. It
+does not need a `tuna-os/tunaOS` checkout or `skopeo`. Import its output with
 `python3 scripts/sync-catalog-snapshot.py <file>`. The import validates the
 document and then writes the web copy, the native copy, the fallback in
-`app.js` and the guided catalog. `just test` runs the `--check` form.
+`app/public/app.js`, and the guided catalog. `just test` runs the `--check`
+form, and `scripts/verify-catalog.py` checks every listed image against GHCR.
 
-The workflow `.github/workflows/iso-builder-catalog-refresh.yml` does this
-only when you start it by hand. Its nightly schedule is off because this fork
-ships Bluefin Dakota, not TunaOS (media-writer#462). It runs the generator on
-tunaOS `main` with the current snapshot as `--prior`, then runs the import and
-refreshes the helper's embedded copy. If the snapshot entries change, it opens
-or updates a pull request from the branch `iso-builder/catalog-refresh`. The
-generator reads only public data, so the workflow needs no secrets.
+To refresh the Dakota catalog from live GHCR manifests, run:
 
-GitHub does not start CI for a pull request that `GITHUB_TOKEN` opens. Close
-and reopen that pull request to run CI before you merge it. The repository
-setting "Allow GitHub Actions to create and approve pull requests" must be on.
+```sh
+just catalog-refresh
+```
+
+Or run the two steps directly:
+
+```sh
+python3 scripts/generate-catalog-snapshot.py --prior app/public/catalog-snapshot.json --output /tmp/catalog-snapshot.json
+python3 scripts/sync-catalog-snapshot.py /tmp/catalog-snapshot.json
+python3 scripts/sync-catalog-snapshot.py --check
+```
+
+Pass `--offline --prior app/public/catalog-snapshot.json` to regenerate the
+document from the previous snapshot without network access.
+
+None of the Dakota targets have a committed qualification receipt yet, so the
+generator lists each target with status `unqualified` and reason
+`no-qualification-receipt`.
 
 A target is `qualified` only if a committed receipt names its variant and
 flavor. The receipt image digest must also be the current digest of the

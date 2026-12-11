@@ -6,7 +6,7 @@ test('fresh and unknown experiences default to deployment default',async({page})
  await expect(page.locator('#apps-card')).toBeHidden();
 });
 test('switching starts a clean preview setup and drops all prior URL overrides',async({page})=>{
- await page.goto('/?image=yellowfin:gnome&flatpaks=org.mozilla.firefox&label=OLD');
+ await page.goto('/?image=projectbluefin/dakota:stable&flatpaks=org.mozilla.firefox&label=OLD');
  await page.locator('#experience').selectOption('bluefin');await expect(page).toHaveURL(/\?experience=bluefin$/);await expect(page).toHaveTitle('Bluefin ISO Builder');
  await expect(page.locator('#label')).toHaveValue('BLUEFIN_DEMO');await expect(page.locator('#image')).toHaveValue('');await expect(page.locator('#fplist')).toBeEmpty();await expect(page.locator('#introspect')).toBeDisabled();await expect(page.locator('#buildcard')).toBeHidden();
  await page.locator('#experience').selectOption('bazzite');await expect(page).toHaveTitle('Bazzite ISO Builder');await expect(page.locator('.guided-question')).toContainText('device');

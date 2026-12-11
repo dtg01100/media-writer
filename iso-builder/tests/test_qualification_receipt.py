@@ -38,8 +38,8 @@ SOURCE = digest("source")
 SHA = "c" * 40
 RUN_ID = "4242"
 ATTEMPT = "2"
-SLUG = "bonito-kde"
-IMAGE = "ghcr.io/tuna-os/bonito:kde"
+SLUG = "dakota-gnome"
+IMAGE = "ghcr.io/projectbluefin/dakota:stable"
 NOW = "2026-11-05T12:00:00Z"
 
 
@@ -59,9 +59,9 @@ def binding():
         "schema": "BrowserIsoSameByteGuestTest/v1", "qualification": "not-assessed", "installMode": "both",
         "producer": {"repository": "projectbluefin/media-writer", "runId": RUN_ID, "runAttempt": ATTEMPT, "sha": SHA,
                      "artifactName": f"iso-{SLUG}-run{RUN_ID}-a{ATTEMPT}", "artifactId": 777},
-        "target": {"image": "tuna-os/bonito:kde", "slug": SLUG, "platform": "linux/amd64", "cpuBaseline": "x86-64"},
+        "target": {"image": "projectbluefin/dakota:gnome", "slug": SLUG, "platform": "linux/amd64", "cpuBaseline": "x86-64"},
         "iso": {"sha256": digest("iso"), "sizeBytes": 5_000_000_000},
-        "identities": {"source": SOURCE, "sourceRef": "ghcr.io/tuna-os/bonito:kde", "overlay": digest("overlay"),
+        "identities": {"source": SOURCE, "sourceRef": IMAGE, "overlay": digest("overlay"),
                        "overlayBaseAnnotationMatched": True, "installer": digest("installer"),
                        "engine": digest("engine")},
     }
@@ -104,7 +104,7 @@ def test_builds_the_contract_receipt_from_both_legs(tmp_path):
         "schema": "BrowserIsoQualificationReceipt/v1",
         "qualification": "browser-qualified",
         "qualifiedAt": NOW,
-        "target": {"variant": "bonito", "flavor": "kde", "platform": "linux/amd64", "image": IMAGE,
+        "target": {"variant": "dakota", "flavor": "gnome", "platform": "linux/amd64", "image": IMAGE,
                    "imageDigest": SOURCE},
         "iso": {"sha256": digest("iso"), "sizeBytes": 5_000_000_000},
         "producer": {"repository": "projectbluefin/media-writer", "workflow": ".github/workflows/iso-builder-ci.yml",
@@ -254,7 +254,7 @@ def test_refuses_single_mode_runs(tmp_path, mode):
     (("producer", "artifactName"), "iso-bonito-kde-run4242-a1", "artifact"),
     (("producer", "artifactId"), "777", "artifactId"),
     (("target", "platform"), "linux/amd64/v2", "platform"),
-    (("target", "image"), "projectbluefin/dakota:stable", "tuna-os"),
+    (("target", "image"), "ublue-os/aurora:stable", "tuna-os"),
     (("target", "slug"), "skipjack-gnome", "slug"),
     (("iso", "sizeBytes"), 0, "sizeBytes"),
     (("iso", "sha256"), "sha256:abc", "iso.sha256"),
@@ -331,16 +331,16 @@ def test_validate_receipt_refuses_a_target_image_other_than_the_published_one(tm
 
 # e2e/editions.json gives some refs a shorter slug than <variant>-<flavor>, to
 # keep the strict harness socket path under 107 bytes.
-SHORT_SLUG = "bonito-rawhide-hwe"
-SHORT_IMAGE = "ghcr.io/tuna-os/bonito:gnome-hwe-rawhide"
-SHORT_CATALOG = {"targets": [{"targetKey": "bonito-rawhide:gnome-hwe:linux/amd64",
+SHORT_SLUG = "dakota-nv-gaming"
+SHORT_IMAGE = "ghcr.io/projectbluefin/dakota-nvidia-gaming:stable"
+SHORT_CATALOG = {"targets": [{"targetKey": "dakota-nvidia-gaming:gnome:linux/amd64",
                               "publication": {"ref": SHORT_IMAGE}}]}
 
 
 def short_slug_build(tmp_path, slug=SHORT_SLUG):
     bind = binding()
     bind["producer"]["artifactName"] = f"iso-{slug}-run{RUN_ID}-a{ATTEMPT}"
-    bind["target"].update(image="tuna-os/bonito-rawhide:gnome-hwe", slug=slug)
+    bind["target"].update(image="projectbluefin/dakota-nvidia-gaming:gnome", slug=slug)
     plain, luks = ({**fragment(m), "target_imgref": SHORT_IMAGE} for m in ("plain", "luks"))
     return receipt_mod.build_receipt(
         harness_output=harness_dir(tmp_path, plain, luks), binding=bind, workflow_text=CI_YML.read_text(),
@@ -349,7 +349,7 @@ def short_slug_build(tmp_path, slug=SHORT_SLUG):
 
 
 def test_the_short_slug_editions_json_declares_builds_and_validates(tmp_path):
-    assert SHORT_SLUG in receipt_mod.edition_slugs("bonito-rawhide", "gnome-hwe")
+    assert SHORT_SLUG in receipt_mod.edition_slugs("dakota-nvidia-gaming", "gnome")
     receipt = short_slug_build(tmp_path)
     assert receipt["producer"]["isoArtifactName"] == f"iso-{SHORT_SLUG}-run4242-a2"
     receipt_mod.validate_receipt(receipt, SHORT_CATALOG)
@@ -357,19 +357,21 @@ def test_the_short_slug_editions_json_declares_builds_and_validates(tmp_path):
 
 def test_a_short_slug_declared_for_another_ref_is_refused(tmp_path):
     with pytest.raises(receipt_mod.ReceiptError, match="slug"):
-        short_slug_build(tmp_path, slug="bonito-rawhide-gnome")
+        short_slug_build(tmp_path, slug="dakota-gnome")
 
 
 def test_validate_receipt_refuses_an_artifact_name_with_an_undeclared_slug(tmp_path):
     receipt = short_slug_build(tmp_path)
-    receipt["producer"]["isoArtifactName"] = "iso-bonito-rawhide-kde-run4242-a2"
+    receipt["producer"]["isoArtifactName"] = "iso-dakota-gaming-gnome-run4242-a2"
     with pytest.raises(receipt_mod.ReceiptError, match="isoArtifactName"):
         receipt_mod.validate_receipt(receipt, SHORT_CATALOG)
 
 
 def test_the_committed_catalog_names_each_published_image():
-    assert receipt_mod.published_image("bonito", "kde") == IMAGE
-    assert receipt_mod.published_image("flounder-sid", "gnome") == "ghcr.io/tuna-os/flounder:gnome-sid"
+    assert receipt_mod.published_image("dakota", "gnome") == IMAGE
+    assert receipt_mod.published_image("dakota-nvidia", "gnome") == "ghcr.io/projectbluefin/dakota-nvidia:stable"
+    assert receipt_mod.published_image("dakota-gaming", "gnome") == "ghcr.io/projectbluefin/dakota-gaming:stable"
+    assert receipt_mod.published_image("dakota-nvidia-gaming", "gnome") == SHORT_IMAGE
 
 
 def run_cli(tmp_path, env, mode="both", diagnostic="false"):

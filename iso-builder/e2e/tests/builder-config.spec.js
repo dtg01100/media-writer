@@ -14,7 +14,7 @@ test('stock runtime projection has no drift and choices intersect catalog',()=>{
   child.execFileSync(process.execPath,[path.join(root,'scripts/generate-builder-config.cjs'),'--check']);
   const config=validate(copy(stock));
   expect(Object.isFrozen(config.desktops[0])).toBe(true);
-  expect(variants(config,snapshot).find(v=>v.id==='yellowfin').des).toContain('gnome');
+  expect(variants(config,snapshot).find(v=>v.id==='dakota').des).toContain('gnome');
   const reduced=copy(snapshot); reduced.targets=[];
   expect(variants(config,reduced)).toEqual([]);
 });
@@ -35,16 +35,16 @@ for(const [name,edit] of [
 
 test('alternate catalog brand/default uses only configured choices',async({page})=>{
  const config=copy(stock); config.brand={name:'Example Workshop',homepage_url:'https://example.org',documentation_url:'https://example.org/docs'};
- config.presentation.headline='Build your workshop image';config.variants=config.variants.filter(v=>v.id==='bonito');
- config.desktops=config.desktops.filter(d=>d.id==='kde');config.curated_app_sets=[];config.ddi_channels=[];
- config.default_selection={kind:'catalog',variant:'bonito',flavor:'kde',platform:'linux/amd64'};
+ config.presentation.headline='Build your workshop image';config.variants=config.variants.filter(v=>v.id==='dakota-nvidia');
+ config.desktops=config.desktops.filter(d=>d.id==='gnome');config.curated_app_sets=[];config.ddi_channels=[];
+ config.default_selection={kind:'catalog',variant:'dakota-nvidia',flavor:'gnome',platform:'linux/amd64'};
  config.output={volume_label:'WORKSHOP',filename_prefix:'workshop'};
  validate(config);
  await page.route('**/builder-config-data.js',r=>r.fulfill({contentType:'text/javascript',body:dataScript(config)}));
  await page.goto('/?customize=1');
  await expect(page).toHaveTitle('Example Workshop ISO Builder');
  await expect(page.locator('#editions .edition')).toHaveCount(1);
- await expect(page.locator('#image')).toHaveValue('bonito:kde');
+ await expect(page.locator('#image')).toHaveValue('dakota-nvidia:gnome');
  await expect(page.locator('#label')).toHaveValue('WORKSHOP');
  await expect(page.locator('.site-header img')).toHaveCount(0);
  await expect(page.locator('.site-header .brand')).toHaveText('Example Workshop');
@@ -88,7 +88,7 @@ test('invalid runtime config shows error and does not initialize a stock builder
 
 test('catalog updates remove unoffered configured choices and clear the selected image',async({page})=>{
  await page.goto('/?customize=1');
- await expect(page.locator('#image')).toHaveValue('yellowfin:gnome');
+ await expect(page.locator('#image')).toHaveValue('dakota:gnome');
  await page.evaluate(()=>{const snapshot=structuredClone(window.tboxGetCatalogSnapshot());snapshot.targets=[];window.tboxSetCatalogSnapshot(snapshot);});
  await expect(page.locator('#editions .edition')).toHaveCount(0);
  await expect(page.locator('#image')).toHaveValue('');
@@ -104,7 +104,7 @@ test('catalog updates remove unoffered configured choices and clear the selected
  });
 
  test('fetched catalog cannot leave a removed default offered as a custom image',async({page})=>{
- const reduced=copy(snapshot);reduced.targets=reduced.targets.filter(e=>!(e.target?.variant==='yellowfin'&&e.target?.flavor==='gnome'));
+ const reduced=copy(snapshot);reduced.targets=reduced.targets.filter(e=>!(e.target?.variant==='dakota'&&e.target?.flavor==='gnome'));
  await page.route('**/catalog-snapshot.json',r=>r.fulfill({json:reduced}));await page.goto('/?customize=1');
  await expect(page.locator('#image')).toHaveValue('');
  await expect(page.locator('#editions .edition[data-de="gnome"]')).toHaveCount(0);
@@ -113,7 +113,7 @@ test('catalog updates remove unoffered configured choices and clear the selected
 
  test('inspection waits for catalog and rejects a removed selection before engine load',async({page})=>{
  let release;const gate=new Promise(resolve=>{release=resolve;});
- const reduced=copy(snapshot);reduced.targets=reduced.targets.filter(e=>!(e.target?.variant==='yellowfin'&&e.target?.flavor==='gnome'));
+ const reduced=copy(snapshot);reduced.targets=reduced.targets.filter(e=>!(e.target?.variant==='dakota'&&e.target?.flavor==='gnome'));
  await page.route('**/catalog-snapshot.json',async r=>{await gate;await r.fulfill({json:reduced});});
  let engineRequests=0;await page.route('**/tbox.wasm',r=>{engineRequests++;return r.abort();});
  await page.goto('/?customize=1',{waitUntil:'domcontentloaded'});
@@ -129,19 +129,19 @@ test('catalog updates remove unoffered configured choices and clear the selected
 
  test('explicit unqualified platform retains its catalog identity after refresh',async({page})=>{
  test.setTimeout(30_000);
- await page.goto('/?variant=yellowfin&flavor=kde&platform=linux%2Farm64');
+ await page.goto('/?variant=dakota-nvidia&flavor=gnome&platform=linux%2Famd64');
  await page.evaluate(()=>loadCatalogSnapshot());
- await expect(page.locator('#image')).toHaveValue('yellowfin:kde');
+ await expect(page.locator('#image')).toHaveValue('dakota-nvidia:gnome');
  await expect(page.locator('#introspect')).toBeEnabled();
  const request=await page.evaluate(()=>window.tboxGetBuildRequest());
  expect(request.customImage).toBe(false);
- expect(request.target).toMatchObject({variant:'yellowfin',flavor:'kde',platform:'linux/arm64'});
+ expect(request.target).toMatchObject({variant:'dakota-nvidia',flavor:'gnome',platform:'linux/amd64'});
  expect(request.qualificationId).toBeUndefined();
  });
 
  test('automatic default still clears when its fetched catalog record is no longer admitted',async({page})=>{
  const reduced=copy(snapshot);
- for(const e of reduced.targets)if(e.target?.variant==='yellowfin'&&e.target?.flavor==='gnome'&&e.target?.platform==='linux/amd64'){e.scheduled=false;e.availability={available:false};}
+ for(const e of reduced.targets)if(e.target?.variant==='dakota'&&e.target?.flavor==='gnome'&&e.target?.platform==='linux/amd64'){e.scheduled=false;e.availability={available:false};}
  await page.route('**/catalog-snapshot.json',r=>r.fulfill({json:reduced}));await page.goto('/?customize=1');
  await expect(page.locator('#image')).toHaveValue('');await expect(page.locator('#introspect')).toBeDisabled();
  });

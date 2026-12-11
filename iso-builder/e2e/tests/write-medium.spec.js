@@ -211,7 +211,7 @@ test.describe("installer medium full builder", () => {
     const doc = catalogWithPin();
     // A desktop cell: base flavors never attach a catalog entry, and the
     // guided quick view only offers single-desktop standard generic cells.
-    const entry = doc.targets.find((e) => e.targetKey === "flounder:kde:linux/amd64")
+    const entry = doc.targets.find((e) => e.targetKey === "dakota:gnome:linux/amd64")
       || doc.targets.find((e) => e.availability.available && !e.target.flavor.startsWith("base"));
     await page.route("**/wasm_exec.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
     await page.route("**/tbox.wasm", (route) => route.abort());

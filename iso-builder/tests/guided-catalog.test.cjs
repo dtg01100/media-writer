@@ -20,20 +20,25 @@ const flavorMetadata = {
 };
 const offered = { flavorMetadata, isOffered: () => true };
 
+function makeTarget(variant, flavor, platform) {
+  const entry = copy(realSnapshot.targets[0]);
+  entry.target = { variant, flavor, platform, cpuBaseline: platform === 'linux/arm64' ? 'armv8-a' : platform === 'linux/amd64/v2' ? 'x86-64-v2' : 'x86-64', hardwareScope: 'generic' };
+  entry.targetKey = `${variant}:${flavor}:${platform}`;
+  entry.publication = { repository: `ghcr.io/tuna-os/${variant}`, tag: flavor, ref: `ghcr.io/tuna-os/${variant}:${flavor}` };
+  entry.availability = { available: true, ociPlatform: { os: 'linux', architecture: platform === 'linux/arm64' ? 'arm64' : 'amd64', variant: platform === 'linux/amd64/v2' ? 'v2' : null } };
+  return entry;
+}
+
 function targetData() {
-  const keys = [
-    'yellowfin:gnome:linux/amd64/v2',
-    'yellowfin:kde:linux/amd64/v2',
-    'yellowfin:gnome-hwe:linux/amd64/v2',
-    'yellowfin:kde-nvidia:linux/amd64',
-    'yellowfin:kde:linux/arm64',
-    'albacore:gnome:linux/amd64/v2',
+  const specs = [
+    ['yellowfin', 'gnome', 'linux/amd64/v2'],
+    ['yellowfin', 'kde', 'linux/amd64/v2'],
+    ['yellowfin', 'gnome-hwe', 'linux/amd64/v2'],
+    ['yellowfin', 'kde-nvidia', 'linux/amd64'],
+    ['yellowfin', 'kde', 'linux/arm64'],
+    ['albacore', 'gnome', 'linux/amd64/v2'],
   ];
-  const targets = keys.map(key => {
-    const entry = realSnapshot.targets.find(target => target.targetKey === key);
-    assert.ok(entry, `real target fixture exists: ${key}`);
-    return copy(entry);
-  });
+  const targets = specs.map(([variant, flavor, platform]) => makeTarget(variant, flavor, platform));
   // Admission tests need one scheduled target the registry did not publish.
   targets.find(entry => entry.targetKey === 'yellowfin:gnome-hwe:linux/amd64/v2').availability.available = false;
   const snapshot = { ...copy(realSnapshot), targets };
@@ -688,4 +693,101 @@ test('all model states and returned option metadata are immutable', () => {
   assert.ok(Object.isFrozen(G.facetOptions(model, state, 'family')[0]));
   assert.throws(() => { state.filters.family = 'classic'; }, TypeError);
   assert.throws(() => { model.leaves[0].source.ref = 'ghcr.io/evil/image:stable'; }, TypeError);
+});
+
+test('guided picker openQuestion returns false when facet is resolved and opens architecture when multi-arch', () => {
+  const makeNode = (tag) => {
+    const attrs = new Map();
+    const classes = new Set();
+    const node = {
+      tagName: tag.toUpperCase(),
+      id: '',
+      className: '',
+      textContent: '',
+      children: [],
+      focused: false,
+      dataset: {},
+      classList: {
+        add: (...names) => names.forEach(n => classes.add(n)),
+        toggle: (n, on) => (on ? classes.add(n) : classes.delete(n)),
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k),
+      addEventListener: () => {},
+      focus: () => { node.focused = true; },
+      append: (...items) => {
+        for (const item of items) {
+          if (typeof item === 'string') node.children.push({ tagName: '#TEXT', textContent: item, children: [] });
+          else node.children.push(item);
+        }
+      },
+      insertBefore: (item) => { node.children.unshift(item); },
+      replaceChildren: (...items) => { node.children = []; node.append(...items); },
+      get childElementCount() { return node.children.filter(c => c.tagName !== '#TEXT').length; },
+      querySelector(selector) {
+        const visit = (el) => {
+          for (const child of el.children || []) {
+            if (selector.startsWith('#') && child.id === selector.slice(1)) return child;
+            if (selector.startsWith('.') && (child.className || '').split(/\s+/).includes(selector.slice(1))) return child;
+            if (child.tagName === selector.toUpperCase()) return child;
+            const found = visit(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        return visit(node);
+      },
+      querySelectorAll: () => [],
+    };
+    return node;
+  };
+  const collectText = (el) => (el.textContent || '') + (el.children || []).map(collectText).join('\n');
+  const ctx = {
+    URL,
+    document: {
+      createElement: makeNode,
+      createTextNode: (t) => ({ tagName: '#TEXT', textContent: t, children: [] }),
+    },
+  };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../app/public/guided-catalog.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../app/public/guided-catalog-data.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../app/public/guided-picker.js'), 'utf8'), ctx);
+  const inRealm = (value) => vm.runInNewContext(`(${JSON.stringify(value)})`, ctx);
+
+  const stockConfig = inRealm(require('../app/public/builder-config.json'));
+  const stockModel = ctx.TboxGuidedCatalog.createModel(ctx.TBOX_GUIDED_CATALOG, inRealm(realSnapshot), stockConfig, {
+    flavorMetadata: ctx.TBOX_FLAVOR_METADATA,
+    isOffered: entry => Boolean(entry.scheduled || entry.availability?.available),
+  });
+  const stockContainer = makeNode('div');
+  const stockPicker = ctx.TboxGuidedPicker.mount(stockContainer, { model: stockModel });
+  assert.match(collectText(stockContainer.querySelector('.guided-resolved')), /Computer architecture: x86-64/);
+  assert.equal(stockPicker.openQuestion('platform'), false);
+  assert.equal(stockContainer.querySelector('legend').textContent, 'Base');
+
+  const multiSnapshot = copy(realSnapshot);
+  const armTarget = copy(multiSnapshot.targets.find(t => t.targetKey === 'dakota:gnome:linux/amd64'));
+  armTarget.targetKey = 'dakota:gnome:linux/arm64';
+  armTarget.target.platform = 'linux/arm64';
+  armTarget.target.cpuBaseline = 'arm64';
+  armTarget.availability.ociPlatform = { os: 'linux', architecture: 'arm64', variant: null };
+  multiSnapshot.targets.push(armTarget);
+
+  const multiGuided = copy(ctx.TBOX_GUIDED_CATALOG);
+  const armLeaf = copy(multiGuided.leaves.find(l => l.id === 'dakota:gnome:linux/amd64'));
+  armLeaf.id = 'dakota:gnome:linux/arm64';
+  armLeaf.source.targetKey = 'dakota:gnome:linux/arm64';
+  armLeaf.facets.platform = ['linux/arm64'];
+  multiGuided.leaves.push(armLeaf);
+
+  const multiModel = ctx.TboxGuidedCatalog.createModel(inRealm(multiGuided), inRealm(multiSnapshot), stockConfig, {
+    flavorMetadata: ctx.TBOX_FLAVOR_METADATA,
+    isOffered: entry => Boolean(entry.scheduled || entry.availability?.available),
+  });
+  const multiContainer = makeNode('div');
+  const multiPicker = ctx.TboxGuidedPicker.mount(multiContainer, { model: multiModel });
+  assert.equal(multiPicker.openQuestion('platform'), true);
+  assert.equal(multiContainer.querySelector('#guided-question').focused, true);
+  assert.match(multiContainer.querySelector('legend').textContent, /architecture/i);
 });

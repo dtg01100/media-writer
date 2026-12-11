@@ -20,9 +20,9 @@
   },
   "default_selection": {
     "kind": "catalog",
-    "variant": "yellowfin",
+    "variant": "dakota",
     "flavor": "gnome",
-    "platform": "linux/amd64/v2"
+    "platform": "linux/amd64"
   },
   "desktops": [
     {
@@ -76,40 +76,20 @@
   ],
   "variants": [
     {
-      "id": "yellowfin",
-      "name": "AlmaLinux Kitten 10 (flagship)"
+      "id": "dakota",
+      "name": "Bluefin Dakota"
     },
     {
-      "id": "bonito",
-      "name": "Fedora 44"
+      "id": "dakota-nvidia",
+      "name": "Bluefin Dakota NVIDIA"
     },
     {
-      "id": "sailfin",
-      "name": "openSUSE Tumbleweed"
+      "id": "dakota-gaming",
+      "name": "Bluefin Dakota Gaming"
     },
     {
-      "id": "flounder",
-      "name": "Debian 13 Trixie"
-    },
-    {
-      "id": "grouper",
-      "name": "Ubuntu 26.04"
-    },
-    {
-      "id": "marlin",
-      "name": "Arch Linux"
-    },
-    {
-      "id": "skipjack",
-      "name": "CentOS Stream 10"
-    },
-    {
-      "id": "albacore",
-      "name": "AlmaLinux 10"
-    },
-    {
-      "id": "guppy",
-      "name": "Gentoo (source-based)"
+      "id": "dakota-nvidia-gaming",
+      "name": "Bluefin Dakota NVIDIA Gaming"
     }
   ],
   "curated_app_sets": [

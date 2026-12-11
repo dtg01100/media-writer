@@ -1,13 +1,13 @@
-// The gate specs need a target the catalog refuses. The committed snapshot
-// qualifies skipjack:gnome linux/amd64 once its receipt is committed, so these
-// tests serve the same snapshot with that one entry returned to the state it
-// had before qualification. UI state-machine tests only; real admission of the
-// qualified entry is tested without this route (verify-catalog.py, app tests).
+// The gate specs need a target the catalog refuses. Serve the committed
+// snapshot with the Dakota GNOME linux/amd64 target guaranteed unqualified
+// (status: unqualified, reason: no-qualification-receipt). UI state-machine
+// tests only; real admission is tested without this route (verify-catalog.py,
+// app tests).
 const catalog = require('../../app/public/catalog-snapshot.json');
 
-const UNQUALIFIED_KEY = 'skipjack:gnome:linux/amd64';
+const UNQUALIFIED_KEY = 'dakota:gnome:linux/amd64';
 
-async function unqualifiedSkipjackCatalog(page) {
+async function unqualifiedDakotaCatalog(page) {
   const doc = structuredClone(catalog);
   const entry = doc.targets.find((target) => target.targetKey === UNQUALIFIED_KEY);
   entry.qualification = {
@@ -18,4 +18,4 @@ async function unqualifiedSkipjackCatalog(page) {
   return doc;
 }
 
-module.exports = { unqualifiedSkipjackCatalog };
+module.exports = { unqualifiedDakotaCatalog, unqualifiedSkipjackCatalog: unqualifiedDakotaCatalog };

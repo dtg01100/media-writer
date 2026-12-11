@@ -37,10 +37,10 @@ function installDiagnosticGrant(grant) {
   });
 }
 
-// The retained plain route stays bounded to Skipjack GNOME. STRICT_INSTALL_MODE
+// The retained plain route stays bounded to Dakota GNOME. STRICT_INSTALL_MODE
 // =both (plain then LUKS on one retained ISO, the qualification-receipt route)
-// may name any single TunaOS linux/amd64 cell; ONLY must be exactly its slug.
-const STRICT_BOTH_IMAGE = /^tuna-os\/([a-z0-9]+(?:-[a-z0-9]+)*):([a-z0-9]+(?:[.-][a-z0-9]+)*)$/;
+// may name any single catalog linux/amd64 cell; ONLY must be exactly its slug.
+const STRICT_BOTH_IMAGE = /^projectbluefin\/(dakota(?:-[a-z0-9]+)*):([a-z0-9]+(?:[.-][a-z0-9]+)*)$/;
 
 // A cell's slug is <variant>-<flavor>, unless e2e/editions.json gives its ref a
 // shorter one. bonito-rawhide:gnome-hwe is bonito-rawhide-hwe there, because
@@ -63,12 +63,13 @@ function strictObservedGrantFromEnv(env, { image, platform }, editions) {
   const mode = env.STRICT_INSTALL_MODE;
   const both = mode === "both" && STRICT_BOTH_IMAGE.exec(image || "");
   const target = mode === "plain"
-    ? env.ONLY === "skipjack-gnome" && image === "tuna-os/skipjack:gnome"
+    ? env.ONLY === "dakota-gnome" && (image === "projectbluefin/dakota:stable" || image === "projectbluefin/dakota:gnome")
     : Boolean(both) && (env.ONLY === `${both[1]}-${both[2]}` ||
-        editionSlugsFor(`${both[1]}:${both[2]}`, editions).includes(env.ONLY));
+        editionSlugsFor(`${both[1]}:${both[2]}`, editions).includes(env.ONLY) ||
+        (both[2] === "stable" && (env.ONLY === `${both[1]}-gnome` || editionSlugsFor(`${both[1]}:gnome`, editions).includes(env.ONLY))));
   if (Object.entries(required).some(([key, value]) => env[key] !== value) || !target ||
       env.DIAGNOSTIC_ALLOW_UNQUALIFIED || platform !== "linux/amd64") {
-    throw new Error("TBOX_E2E_STRICT_OBSERVED requires the retained Skipjack GNOME plain strict roundtrip, or a both-mode strict roundtrip of the one named TunaOS linux/amd64 cell, with no diagnostic grant or publishing");
+    throw new Error("TBOX_E2E_STRICT_OBSERVED requires the retained Dakota GNOME plain strict roundtrip, or a both-mode strict roundtrip of the one named catalog linux/amd64 cell, with no diagnostic grant or publishing");
   }
   return Object.freeze({ kind: "strict-observed", image, platform,
     installMode: mode, route: "retained-iso-roundtrip" });
@@ -176,7 +177,10 @@ async function resolveLiveOverlayPins({ variant, flavor, platform, fetchImpl = f
 
 function catalogEntryFor(catalog, image, platform) {
   const short = image.replace(/^.*\//, "");
-  return catalog.targets.find((t) => (platform ? t.targetKey === `${short}:${platform}` : t.targetKey && t.targetKey.startsWith(`${short}:`))) || null;
+  const fq = image.startsWith("ghcr.io/") ? image : `ghcr.io/${image}`;
+  return catalog.targets.find((t) => (platform
+    ? t.targetKey === `${short}:${platform}` || (t.publication?.ref === fq && t.target?.platform === platform)
+    : (t.targetKey && t.targetKey.startsWith(`${short}:`)) || t.publication?.ref === fq)) || null;
 }
 
 // The image the page is driven with: the catalog entry's publication.ref, which

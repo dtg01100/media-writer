@@ -56,15 +56,10 @@ type variantMeta struct {
 // facet in app/public/builder-config.json: catalog_variants_test.go compares
 // the two pickers.
 var pickerVariantOrder = []variantMeta{
-	{id: "bonito", name: "Fedora 44"},
-	{id: "yellowfin", name: "AlmaLinux Kitten 10"},
-	{id: "sailfin", name: "openSUSE Tumbleweed"},
-	{id: "flounder", name: "Debian 13 (Trixie)"},
-	{id: "grouper", name: "Ubuntu 26.04"},
-	{id: "marlin", name: "Arch Linux"},
-	{id: "skipjack", name: "CentOS Stream 10"},
-	{id: "albacore", name: "AlmaLinux 10"},
-	{id: "guppy", name: "Gentoo (source-based)"},
+	{id: "dakota", name: "Bluefin Dakota"},
+	{id: "dakota-nvidia", name: "Bluefin Dakota NVIDIA"},
+	{id: "dakota-gaming", name: "Bluefin Dakota Gaming"},
+	{id: "dakota-nvidia-gaming", name: "Bluefin Dakota NVIDIA Gaming"},
 }
 
 // variant is one base OS in the image matrix, derived from the shared
@@ -181,13 +176,16 @@ func buildCuratedImages() []curatedImage {
 			if name == "" {
 				name = de
 			}
-			arches, plats, qualStatus := snapshotTargetMetadata(embeddedSnapshot, v.id, de)
+			pubRef, arches, plats, qualStatus := snapshotTargetMetadata(embeddedSnapshot, v.id, de)
+			if pubRef == "" {
+				pubRef = fmt.Sprintf("ghcr.io/projectbluefin/%s:stable", v.id)
+			}
 			out = append(out, curatedImage{
 				Name:                v.name + " — " + name,
-				Image:               fmt.Sprintf("ghcr.io/tuna-os/%s:%s", v.id, de),
-				Org:                 "TunaOS",
-				Description:         "Part of the TunaOS project's own curated fish-themed image set.",
-				LogoAsset:           "tunaos.png", // Noto Emoji fish; see app/public/brand-marks-NOTICE.txt
+				Image:               pubRef,
+				Org:                 "Project Bluefin",
+				Description:         "Bluefin Dakota image from the Project Bluefin catalog.",
+				LogoAsset:           "projectbluefin.png",
 				Base:                v.id,
 				Desktop:             de,
 				Architectures:       arches,
@@ -200,7 +198,7 @@ func buildCuratedImages() []curatedImage {
 	return out
 }
 
-func snapshotTargetMetadata(doc *catalogSnapshotDoc, variantID, desktopID string) (arches, platforms []string, qualStatus string) {
+func snapshotTargetMetadata(doc *catalogSnapshotDoc, variantID, desktopID string) (pubRef string, arches, platforms []string, qualStatus string) {
 	qualStatus = "unqualified"
 	if doc != nil {
 		for _, entry := range doc.Targets {
@@ -209,6 +207,9 @@ func snapshotTargetMetadata(doc *catalogSnapshotDoc, variantID, desktopID string
 			}
 			if !entry.Scheduled && !entry.Availability.Available {
 				continue
+			}
+			if pubRef == "" && entry.Publication.Ref != "" {
+				pubRef = entry.Publication.Ref
 			}
 			plat := entry.Target.Platform
 			if plat != "" && !slices.Contains(platforms, plat) {
@@ -226,123 +227,15 @@ func snapshotTargetMetadata(doc *catalogSnapshotDoc, variantID, desktopID string
 		}
 	}
 	if len(arches) == 0 {
-		arches = []string{"amd64", "arm64"}
+		arches = []string{"amd64"}
 	}
-	return arches, platforms, qualStatus
+	return pubRef, arches, platforms, qualStatus
 }
 
-// buildExternalCatalog returns a curated (not exhaustive) set of real
-// bootc/ublue-style images from three other projects, at the user's
-// request. Every image ref and tag here was checked live against each
-// project's actual GHCR package listing before being added — this app
-// already has one real incident (tuna-os/iso-builder's own early commit
-// history) of a hand-typed catalog turning out to be entirely invented
-// image refs that were never checked against a source of truth. Verified
-// at the time of writing:
-//   - ghcr.io/projectbluefin/bluefin:stable — Project Bluefin's own
-//     dedicated org (projectbluefin.io), confirmed via its package
-//     listing; "stable" is a real, currently-published tag there. No
-//     "dx" tag exists on this org's bluefin package — the DX variant is
-//     only published under ublue-os, not mirrored here yet.
-//   - ghcr.io/ublue-os/{bluefin-dx,aurora,aurora-dx,bazzite}:latest —
-//     confirmed present in ublue-os's package listing. Aurora and
-//     Bazzite don't have their own dedicated orgs the way Bluefin does,
-//     so they're curated from the broader Universal Blue community org.
-//   - ghcr.io/zirconium-dev/{zirconium,zirconium-hawaii}:latest —
-//     confirmed present in zirconium-dev's package listing; a Niri-based
-//     bootc image family.
-//
-// Logos are each project's real GitHub org avatar (fetched once,
-// downscaled, vendored under assets/) — used for identification the same
-// way a package manager shows an app's real icon, not a redrawn/stylized
-// substitute.
+// buildExternalCatalog returns no third-party images: this fork installs
+// Bluefin Dakota (ghcr.io/projectbluefin/dakota*) only.
 func buildExternalCatalog() []curatedImage {
-	return []curatedImage{
-		{
-			Name:                "Bluefin (GNOME)",
-			Image:               "ghcr.io/projectbluefin/bluefin:stable",
-			Org:                 "Project Bluefin",
-			Description:         "The next-generation Linux workstation, from the project's own dedicated org (projectbluefin.io).",
-			LogoAsset:           "projectbluefin.png",
-			Base:                "fedora",
-			Desktop:             "gnome",
-			Architectures:       []string{"amd64", "arm64"},
-			QualificationStatus: "unqualified",
-			External:            true,
-		},
-		{
-			Name:                "Bluefin DX (GNOME, developer-focused)",
-			Image:               "ghcr.io/ublue-os/bluefin-dx:latest",
-			Org:                 "Universal Blue",
-			Description:         "Bluefin's developer-focused variant — container toolboxes, dev tooling preinstalled.",
-			LogoAsset:           "ublue-os.png",
-			Base:                "fedora",
-			Desktop:             "gnome",
-			Architectures:       []string{"amd64", "arm64"},
-			QualificationStatus: "unqualified",
-			External:            true,
-		},
-		{
-			Name:                "Aurora (KDE Plasma)",
-			Image:               "ghcr.io/ublue-os/aurora:latest",
-			Org:                 "Universal Blue",
-			Description:         "Universal Blue's KDE Plasma desktop image — Bluefin's KDE sibling.",
-			LogoAsset:           "ublue-os.png",
-			Base:                "fedora",
-			Desktop:             "kde",
-			Architectures:       []string{"amd64", "arm64"},
-			QualificationStatus: "unqualified",
-			External:            true,
-		},
-		{
-			Name:                "Aurora DX (KDE Plasma, developer-focused)",
-			Image:               "ghcr.io/ublue-os/aurora-dx:latest",
-			Org:                 "Universal Blue",
-			Description:         "Aurora's developer-focused variant — container toolboxes, dev tooling preinstalled.",
-			LogoAsset:           "ublue-os.png",
-			Base:                "fedora",
-			Desktop:             "kde",
-			Architectures:       []string{"amd64", "arm64"},
-			QualificationStatus: "unqualified",
-			External:            true,
-		},
-		{
-			Name:                "Bazzite (gaming-focused)",
-			Image:               "ghcr.io/ublue-os/bazzite:latest",
-			Org:                 "Universal Blue",
-			Description:         "Universal Blue's gaming-focused image — SteamOS-like, built for handhelds and living-room PCs.",
-			LogoAsset:           "ublue-os.png",
-			Base:                "fedora",
-			Desktop:             "unknown",
-			Architectures:       []string{"amd64", "arm64"},
-			QualificationStatus: "unqualified",
-			External:            true,
-		},
-		{
-			Name:                "Zirconium (Niri)",
-			Image:               "ghcr.io/zirconium-dev/zirconium:latest",
-			Org:                 "Zirconium",
-			Description:         "An opinionated Niri (scrollable-tiling Wayland compositor) bootc image.",
-			LogoAsset:           "zirconium-dev.png",
-			Base:                "freedesktop-sdk",
-			Desktop:             "niri",
-			Architectures:       []string{"amd64", "arm64"},
-			QualificationStatus: "unqualified",
-			External:            true,
-		},
-		{
-			Name:                "Zirconium Hawaii (Niri, Freedesktop-SDK based)",
-			Image:               "ghcr.io/zirconium-dev/zirconium-hawaii:latest",
-			Org:                 "Zirconium",
-			Description:         "Zirconium's Niri image built on top of Freedesktop-SDK instead of a traditional distro base.",
-			LogoAsset:           "zirconium-dev.png",
-			Base:                "freedesktop-sdk",
-			Desktop:             "niri",
-			Architectures:       []string{"amd64", "arm64"},
-			QualificationStatus: "unqualified",
-			External:            true,
-		},
-	}
+	return nil
 }
 
 // catalogLogoCache avoids re-decoding the same embedded PNG on every list

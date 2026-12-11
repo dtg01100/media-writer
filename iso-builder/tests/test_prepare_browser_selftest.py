@@ -772,9 +772,9 @@ def test_a_boot_image_is_never_the_only_payload(tmp_path, real_receipt_payloads)
 
 
 def test_edition_slugs_adds_only_the_slug_declared_for_that_exact_ref():
-    assert helper.edition_slugs("bonito-rawhide", "gnome-hwe") == {
-        "bonito-rawhide-gnome-hwe", "bonito-rawhide-hwe"}
-    assert helper.edition_slugs("bonito-rawhide", "gnome") == {"bonito-rawhide-gnome"}
+    assert helper.edition_slugs("dakota-nvidia-gaming", "gnome") == {
+        "dakota-nvidia-gaming-gnome", "dakota-nv-gaming"}
+    assert helper.edition_slugs("dakota", "gnome") == {"dakota-gnome"}
 
 
 def test_admits_the_short_slug_editions_json_declares_for_the_target(tmp_path, monkeypatch):

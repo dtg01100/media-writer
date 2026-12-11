@@ -128,9 +128,14 @@ SNAPSHOT = json.loads((ROOT / 'app/public/catalog-snapshot.json').read_text())
 
 
 def receipt_entry(platform='linux/amd64'):
-    """The projection tunaOS writes for a committed BrowserIsoQualificationReceipt/v1."""
-    entry = next(copy.deepcopy(e) for e in SNAPSHOT['targets']
-                 if e['availability']['available'] and e['target']['platform'] == platform)
+    """The projection a generator writes for a committed BrowserIsoQualificationReceipt/v1."""
+    entry = next(copy.deepcopy(e) for e in SNAPSHOT['targets'] if e['availability']['available'])
+    if entry['target']['platform'] != platform:
+        entry['target']['platform'] = platform
+        entry['targetKey'] = f"{entry['target']['variant']}:{entry['target']['flavor']}:{platform}"
+        if platform == 'linux/arm64':
+            entry['target']['cpuBaseline'] = 'armv8-a'
+            entry['availability']['ociPlatform'] = {'os': 'linux', 'architecture': 'arm64', 'variant': None}
     digest = 'sha256:' + '4' * 64
     ri = entry['resolvedInputs']
     basis = ri['platformManifestDigest'] if platform == 'linux/amd64' else 'sha256:' + '5' * 64
@@ -210,13 +215,13 @@ def _write_snapshot(tmp_path, targets):
 
 
 def test_arm64_entry_must_cite_the_receipt_of_its_published_amd64_target(tmp_path):
-    by_key = {e['targetKey']: e for e in SNAPSHOT['targets']}
-    variant, flavor = next((t['variant'], t['flavor']) for t in (e['target'] for e in SNAPSHOT['targets'])
-                           if t['platform'] == 'linux/arm64'
-                           and f"{t['variant']}:{t['flavor']}:linux/amd64" in by_key
-                           and by_key[f"{t['variant']}:{t['flavor']}:linux/amd64"]['availability']['available'])
-    amd64 = copy.deepcopy(by_key[f'{variant}:{flavor}:linux/amd64'])
-    arm64 = copy.deepcopy(by_key[f'{variant}:{flavor}:linux/arm64'])
+    amd64 = next(copy.deepcopy(e) for e in SNAPSHOT['targets']
+                 if e['availability']['available'] and e['target']['platform'] == 'linux/amd64')
+    arm64 = copy.deepcopy(amd64)
+    arm64['target']['platform'] = 'linux/arm64'
+    arm64['target']['cpuBaseline'] = 'armv8-a'
+    arm64['targetKey'] = f"{amd64['target']['variant']}:{amd64['target']['flavor']}:linux/arm64"
+    arm64['availability']['ociPlatform'] = {'os': 'linux', 'architecture': 'arm64', 'variant': None}
     arm64['qualification'] = receipt_entry('linux/arm64')['qualification']
     arm64['qualification']['receiptImageDigest'] = amd64['resolvedInputs']['platformManifestDigest']
     assert vc.validate_snapshot(_write_snapshot(tmp_path, [amd64, arm64]))

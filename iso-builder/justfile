@@ -57,11 +57,22 @@ check: test test-node
 clone-report:
     python3 scripts/clone-report.py
 
-# Import a CatalogSnapshot made by tunaOS scripts/generate-catalog-snapshot.py
+# Import a CatalogSnapshot made by scripts/generate-catalog-snapshot.py
 # into the web, native and app.js copies, and regenerate the guided catalog.
-# Import a tunaOS-generated catalog snapshot.
+# Import a generated catalog snapshot.
 catalog-sync snapshot:
     python3 scripts/sync-catalog-snapshot.py "{{ snapshot }}"
+
+# Regenerate the Bluefin Dakota catalog snapshot from catalog/dakota.toml and
+# live GHCR manifests, then import it into all copies and check for drift.
+catalog-refresh:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp)"
+    trap 'rm -f "$tmp"' EXIT
+    python3 scripts/generate-catalog-snapshot.py --prior app/public/catalog-snapshot.json --output "$tmp"
+    python3 scripts/sync-catalog-snapshot.py "$tmp"
+    python3 scripts/sync-catalog-snapshot.py --check
 
 # ── wasm job ───────────────────────────────────────────────────────────────
 

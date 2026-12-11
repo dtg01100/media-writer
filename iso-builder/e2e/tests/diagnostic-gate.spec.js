@@ -10,12 +10,12 @@ const { diagnosticRecord } = require("./build-measurements");
 const {
   diagnosticGrantFromEnv, installDiagnosticGrant, strictObservedGrantFromEnv, installStrictObservedGrant, resolveLiveDigests, resolveLiveOverlayPins, catalogEntryFor, pageImageFor, refreshDiagnosticSnapshot, parseGateRefusal, gateRefusalMessage, gateRefusalSummary,
 } = require("./diagnostic-gate");
-const { unqualifiedSkipjackCatalog } = require("./unqualified-catalog-fixture");
+const { unqualifiedDakotaCatalog } = require("./unqualified-catalog-fixture");
 
 const ROOT = path.resolve(__dirname, "../..");
-const IMAGE = "tuna-os/skipjack:gnome";
+const IMAGE = "projectbluefin/dakota:stable";
 const PLATFORM = "linux/amd64";
-const PRESET = "/?variant=skipjack&flavor=gnome&platform=linux%2Famd64";
+const PRESET = "/?variant=dakota&flavor=gnome&platform=linux%2Famd64";
 
 async function inspectPreset(page) {
   await page.getByText("Use a custom container image").click();
@@ -26,7 +26,7 @@ const grant = (over = {}) => ({ kind: "diagnostic-unqualified", image: IMAGE, pl
 async function withGrant(page, g) { await page.addInitScript(installDiagnosticGrant, g); }
 
 test.describe("catalog gate with the diagnostic grant", () => {
-  test.beforeEach(async ({ page }) => { await unqualifiedSkipjackCatalog(page); });
+  test.beforeEach(async ({ page }) => { await unqualifiedDakotaCatalog(page); });
 
   test("without a grant the gate still refuses an unqualified target", async ({ page }) => {
     await page.goto(PRESET);
@@ -55,7 +55,7 @@ test.describe("catalog gate with the diagnostic grant", () => {
   });
 
   for (const [name, g] of [
-    ["another image", grant({ image: "tuna-os/yellowfin:gnome" })],
+    ["another image", grant({ image: "projectbluefin/dakota-nvidia:stable" })],
     ["the same image on another platform", grant({ platform: "linux/arm64" })],
     ["a different kind", grant({ kind: "qualified" })],
     ["an empty image", grant({ image: "" })],
@@ -72,10 +72,10 @@ test.describe("catalog gate with the diagnostic grant", () => {
 
   test("URL parameters, storage and look-alike globals cannot unlock the gate", async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem("__TBOX_DIAGNOSTIC_UNQUALIFIED__", JSON.stringify({ kind: "diagnostic-unqualified", image: "tuna-os/skipjack:gnome" }));
+      localStorage.setItem("__TBOX_DIAGNOSTIC_UNQUALIFIED__", JSON.stringify({ kind: "diagnostic-unqualified", image: "projectbluefin/dakota:stable" }));
       sessionStorage.setItem("DIAGNOSTIC_ALLOW_UNQUALIFIED", "1");
       globalThis.DIAGNOSTIC_ALLOW_UNQUALIFIED = "1";
-      globalThis.DIAGNOSTIC_TARGET = "tuna-os/skipjack:gnome";
+      globalThis.DIAGNOSTIC_TARGET = "projectbluefin/dakota:stable";
       globalThis.__TBOX_E2E__ = true;
     });
     await page.goto(`${PRESET}&diagnosticUnqualified=1&DIAGNOSTIC_ALLOW_UNQUALIFIED=1&DIAGNOSTIC_TARGET=${encodeURIComponent(IMAGE)}`);
@@ -127,7 +127,7 @@ test.describe("spec-side grant resolution", () => {
 
   for (const [name, env] of [
     ["an unnamed target", { DIAGNOSTIC_ALLOW_UNQUALIFIED: "1" }],
-    ["a different named target", { DIAGNOSTIC_ALLOW_UNQUALIFIED: "1", DIAGNOSTIC_TARGET: "tuna-os/yellowfin:gnome" }],
+    ["a different named target", { DIAGNOSTIC_ALLOW_UNQUALIFIED: "1", DIAGNOSTIC_TARGET: "projectbluefin/dakota-nvidia:stable" }],
     ["a truthy non-1 value", { DIAGNOSTIC_ALLOW_UNQUALIFIED: "true", DIAGNOSTIC_TARGET: IMAGE }],
     ["a non-@full run", { DIAGNOSTIC_ALLOW_UNQUALIFIED: "1", DIAGNOSTIC_TARGET: IMAGE, TBOX_E2E_FULL: "" }],
   ]) {
@@ -138,13 +138,13 @@ test.describe("spec-side grant resolution", () => {
 });
 
 test.describe("bounded strict-observed admission", () => {
-  test.beforeEach(async ({ page }) => { await unqualifiedSkipjackCatalog(page); });
+  test.beforeEach(async ({ page }) => { await unqualifiedDakotaCatalog(page); });
 
   const env = {
     TBOX_E2E_STRICT_OBSERVED: "1", TBOX_E2E_FULL: "1",
     STRICT_ROUNDTRIP_TEST: "true", STRICT_INSTALL_MODE: "plain",
     DIAGNOSTIC_UNQUALIFIED: "false", RETAIN_ISO_ARTIFACT: "true",
-    ONLY: "skipjack-gnome", BENCHMARK: "false", KEEP_ISO: "false",
+    ONLY: "dakota-gnome", BENCHMARK: "false", KEEP_ISO: "false",
     RETAIN_CANDIDATE: "false", PAIR: "false",
   };
   const want = { image: IMAGE, platform: PLATFORM };
@@ -157,24 +157,24 @@ test.describe("bounded strict-observed admission", () => {
     for (const key of Object.keys(env)) {
       expect(() => strictObservedGrantFromEnv({ ...env, [key]: "wrong" }, want), key).toThrow(/TBOX_E2E_STRICT_OBSERVED/);
     }
-    for (const other of [{ image: "tuna-os/yellowfin:gnome", platform: PLATFORM }, { image: IMAGE, platform: "linux/amd64/v2" }]) {
-      expect(() => strictObservedGrantFromEnv(env, other)).toThrow(/retained Skipjack GNOME/);
+    for (const other of [{ image: "projectbluefin/dakota-nvidia:stable", platform: PLATFORM }, { image: IMAGE, platform: "linux/amd64/v2" }]) {
+      expect(() => strictObservedGrantFromEnv(env, other)).toThrow(/retained Dakota GNOME/);
     }
     expect(() => strictObservedGrantFromEnv({ ...env, DIAGNOSTIC_ALLOW_UNQUALIFIED: "1" }, want)).toThrow(/no diagnostic/);
   });
 
-  test("both mode admits only the one named TunaOS linux/amd64 cell", () => {
+  test("both mode admits only the one named catalog linux/amd64 cell", () => {
     const both = { ...env, STRICT_INSTALL_MODE: "both" };
     expect(strictObservedGrantFromEnv(both, want)).toEqual({ kind: "strict-observed", ...want,
       installMode: "both", route: "retained-iso-roundtrip" });
-    const bonito = { image: "tuna-os/bonito:kde", platform: PLATFORM };
-    expect(strictObservedGrantFromEnv({ ...both, ONLY: "bonito-kde" }, bonito)).toEqual({
-      kind: "strict-observed", ...bonito, installMode: "both", route: "retained-iso-roundtrip" });
+    const nvidia = { image: "projectbluefin/dakota-nvidia:stable", platform: PLATFORM };
+    expect(strictObservedGrantFromEnv({ ...both, ONLY: "dakota-nvidia-gnome" }, nvidia)).toEqual({
+      kind: "strict-observed", ...nvidia, installMode: "both", route: "retained-iso-roundtrip" });
     for (const [over, target] of [
-      [{ ONLY: "skipjack-gnome" }, bonito],
-      [{ ONLY: "bonito-kde,skipjack-gnome" }, bonito],
-      [{ ONLY: "yellowfin-gnome" }, { image: "tuna-os/yellowfin:gnome", platform: "linux/amd64/v2" }],
-      [{ ONLY: "bluefin-dakota" }, { image: "projectbluefin/dakota:stable", platform: PLATFORM }],
+      [{ ONLY: "dakota-gnome" }, nvidia],
+      [{ ONLY: "dakota-nvidia-gnome,dakota-gnome" }, nvidia],
+      [{ ONLY: "dakota-gnome" }, { image: IMAGE, platform: "linux/amd64/v2" }],
+      [{ ONLY: "aurora-stable" }, { image: "ublue-os/aurora:stable", platform: PLATFORM }],
       [{ DIAGNOSTIC_UNQUALIFIED: "true" }, want],
       [{ DIAGNOSTIC_ALLOW_UNQUALIFIED: "1" }, want],
       [{ STRICT_INSTALL_MODE: "luks" }, want],
@@ -185,24 +185,24 @@ test.describe("bounded strict-observed admission", () => {
 
   test("both mode admits the shorter slug editions.json declares for that ref only", () => {
     const both = { ...env, STRICT_INSTALL_MODE: "both" };
-    const hwe = { image: "tuna-os/bonito-rawhide:gnome-hwe", platform: PLATFORM };
+    const nvGaming = { image: "projectbluefin/dakota-nvidia-gaming:gnome", platform: PLATFORM };
     const editions = [
-      { ref: "bonito-rawhide:gnome-hwe", slug: "bonito-rawhide-hwe" },
-      { ref: "bonito:kde", slug: "bonito-kde" },
+      { ref: "dakota-nvidia-gaming:gnome", slug: "dakota-nv-gaming" },
+      { ref: "dakota-nvidia:gnome", slug: "dakota-nvidia-gnome" },
     ];
-    expect(strictObservedGrantFromEnv({ ...both, ONLY: "bonito-rawhide-hwe" }, hwe, editions)).toEqual({
-      kind: "strict-observed", ...hwe, installMode: "both", route: "retained-iso-roundtrip" });
-    expect(strictObservedGrantFromEnv({ ...both, ONLY: "bonito-rawhide-gnome-hwe" }, hwe, editions).image).toBe(hwe.image);
+    expect(strictObservedGrantFromEnv({ ...both, ONLY: "dakota-nv-gaming" }, nvGaming, editions)).toEqual({
+      kind: "strict-observed", ...nvGaming, installMode: "both", route: "retained-iso-roundtrip" });
+    expect(strictObservedGrantFromEnv({ ...both, ONLY: "dakota-nvidia-gaming-gnome" }, nvGaming, editions).image).toBe(nvGaming.image);
     // The repo's own list declares it, so the default lookup admits it too.
-    expect(strictObservedGrantFromEnv({ ...both, ONLY: "bonito-rawhide-hwe" }, hwe).image).toBe(hwe.image);
+    expect(strictObservedGrantFromEnv({ ...both, ONLY: "dakota-nv-gaming" }, nvGaming).image).toBe(nvGaming.image);
     for (const [only, target] of [
-      ["bonito-kde", hwe],
-      ["bonito-rawhide-hwe", { image: "tuna-os/bonito:kde", platform: PLATFORM }],
-      ["bonito-rawhide-hwe", { image: "tuna-os/bonito-rawhide:gnome", platform: PLATFORM }],
+      ["dakota-nvidia-gnome", nvGaming],
+      ["dakota-nv-gaming", { image: "projectbluefin/dakota-nvidia:gnome", platform: PLATFORM }],
+      ["dakota-nv-gaming", { image: "projectbluefin/dakota:gnome", platform: PLATFORM }],
     ]) {
       expect(() => strictObservedGrantFromEnv({ ...both, ONLY: only }, target, editions), only).toThrow(/TBOX_E2E_STRICT_OBSERVED/);
     }
-    expect(() => strictObservedGrantFromEnv({ ...env, ONLY: "bonito-rawhide-hwe" }, hwe, editions)).toThrow(/TBOX_E2E_STRICT_OBSERVED/);
+    expect(() => strictObservedGrantFromEnv({ ...env, ONLY: "dakota-nv-gaming" }, nvGaming, editions)).toThrow(/TBOX_E2E_STRICT_OBSERVED/);
   });
 
   test("real app admits a both-mode observation as not-assessed", async ({ page }) => {
@@ -244,11 +244,11 @@ test.describe("bounded strict-observed admission", () => {
   });
 
   for (const [name, change] of [
-    ["another image", { image: "tuna-os/yellowfin:gnome" }],
+    ["another image", { image: "projectbluefin/dakota-nvidia:stable" }],
     ["another platform", { platform: "linux/amd64/v2" }],
     ["another mode", { installMode: "luks" }],
     ["both mode on another platform", { installMode: "both", platform: "linux/amd64/v2" }],
-    ["both mode for a non-TunaOS image", { installMode: "both", image: "projectbluefin/dakota:stable" }],
+    ["both mode for an unallowed org image", { installMode: "both", image: "ublue-os/aurora:stable" }],
     ["another route", { route: "normal" }],
     ["another kind", { kind: "qualified" }],
   ]) {
@@ -283,7 +283,7 @@ test.describe("bounded strict-observed admission", () => {
 
   test("strict observation cannot make an unavailable target executable", async ({ page }) => {
     const catalog = structuredClone(require("../../app/public/catalog-snapshot.json"));
-    catalog.targets.find((entry) => entry.targetKey === "skipjack:gnome:linux/amd64").availability.available = false;
+    catalog.targets.find((entry) => entry.targetKey === "dakota:gnome:linux/amd64").availability.available = false;
     await page.route("**/catalog-snapshot.json", (route) => route.fulfill({ json: catalog }));
     await page.addInitScript(installStrictObservedGrant, observedGrant());
     await page.goto(PRESET);
@@ -377,8 +377,8 @@ test.describe("diagnostic pin refresh", () => {
   });
 
   test("replaces only the named target's pins and never touches qualification", () => {
-    const entry = catalogEntryFor(CATALOG, "tuna-os/skipjack:gnome", "linux/amd64");
-    expect(entry.targetKey).toBe("skipjack:gnome:linux/amd64");
+    const entry = catalogEntryFor(CATALOG, "projectbluefin/dakota:stable", "linux/amd64");
+    expect(entry.targetKey).toBe("dakota:gnome:linux/amd64");
     const live = { indexDigest: h("1"), platformManifestDigest: h("a"), configDigest: h("c") };
     const overlay = { liveOverlayDigest: h("f"), liveOverlayBaseDigest: h("a") };
     const { doc, record } = refreshDiagnosticSnapshot(CATALOG, entry.targetKey, live, overlay);
@@ -399,17 +399,19 @@ test.describe("diagnostic pin refresh", () => {
   test("an overlay-pinned target refuses an image-only or stale-overlay refresh", () => {
     // iso-builder run 42894083700: the image moved 80f53cbc -> 5edcb582, only
     // the image pins were refreshed, and the engine refused the pair.
-    const entry = catalogEntryFor(CATALOG, "tuna-os/skipjack:gnome", "linux/amd64");
-    expect(entry.resolvedInputs.liveOverlayBaseDigest).toBe(entry.resolvedInputs.platformManifestDigest);
+    const pinnedCatalog = structuredClone(CATALOG);
+    const entry = catalogEntryFor(pinnedCatalog, "projectbluefin/dakota:stable", "linux/amd64");
+    entry.resolvedInputs.liveOverlayDigest = h("0");
+    entry.resolvedInputs.liveOverlayBaseDigest = entry.resolvedInputs.platformManifestDigest;
     const live = { indexDigest: h("1"), platformManifestDigest: h("a"), configDigest: h("c") };
-    expect(() => refreshDiagnosticSnapshot(CATALOG, entry.targetKey, live))
+    expect(() => refreshDiagnosticSnapshot(pinnedCatalog, entry.targetKey, live))
       .toThrow(/pins a live overlay bound to .*needs the overlay pins refreshed too/);
-    expect(() => refreshDiagnosticSnapshot(CATALOG, entry.targetKey, live,
+    expect(() => refreshDiagnosticSnapshot(pinnedCatalog, entry.targetKey, live,
       { liveOverlayDigest: h("f"), liveOverlayBaseDigest: entry.resolvedInputs.platformManifestDigest }))
       .toThrow(/overlay is stale/);
     // An unmoved image needs no overlay refresh.
     const same = { ...live, platformManifestDigest: entry.resolvedInputs.platformManifestDigest };
-    expect(() => refreshDiagnosticSnapshot(CATALOG, entry.targetKey, same)).not.toThrow();
+    expect(() => refreshDiagnosticSnapshot(pinnedCatalog, entry.targetKey, same)).not.toThrow();
   });
 
   test("a refreshed pin reaches the build request while the target stays gated by the app", async ({ page }) => {
@@ -429,23 +431,22 @@ test.describe("diagnostic pin refresh", () => {
   });
 
   test("the page builds the published image of the edition's target", () => {
-    expect(pageImageFor(CATALOG, "tuna-os/skipjack:gnome", "linux/amd64")).toBe("tuna-os/skipjack:gnome");
-    expect(pageImageFor(CATALOG, "tuna-os/skipjack:gnome")).toBe("tuna-os/skipjack:gnome");
-    // flounder-sid publishes as flounder:<flavor>-sid (publish_name + tag_suffix).
-    expect(pageImageFor(CATALOG, "tuna-os/flounder-sid:gnome", "linux/amd64")).toBe("tuna-os/flounder:gnome-sid");
-    expect(pageImageFor(CATALOG, "tuna-os/nope:gnome", "linux/amd64")).toBe("tuna-os/nope:gnome");
+    expect(pageImageFor(CATALOG, "dakota:gnome", "linux/amd64")).toBe("projectbluefin/dakota:stable");
+    expect(pageImageFor(CATALOG, "dakota:gnome")).toBe("projectbluefin/dakota:stable");
+    expect(pageImageFor(CATALOG, "dakota-nvidia:gnome", "linux/amd64")).toBe("projectbluefin/dakota-nvidia:stable");
+    expect(pageImageFor(CATALOG, "projectbluefin/nope:gnome", "linux/amd64")).toBe("projectbluefin/nope:gnome");
   });
 
   test("a renamed target's published image reaches the request with the target's identity", async ({ page }) => {
-    const image = pageImageFor(CATALOG, "tuna-os/flounder-sid:gnome", PLATFORM);
+    const image = pageImageFor(CATALOG, "dakota-nvidia:gnome", PLATFORM);
     await page.addInitScript(installStrictObservedGrant, {
       kind: "strict-observed", image, platform: PLATFORM, installMode: "both", route: "retained-iso-roundtrip" });
-    await page.goto(`/?image=${encodeURIComponent(image)}`);
+    await page.goto(`/?image=${encodeURIComponent(image)}&customize=1`);
     await page.locator("#introspect").click();
     await expect(page.locator(".badge.status")).toContainText("not-assessed");
     const request = await page.evaluate(() => globalThis.tboxGetBuildRequest());
-    expect(request.image).toBe("ghcr.io/tuna-os/flounder:gnome-sid");
-    expect(request.target).toMatchObject({ variant: "flounder-sid", flavor: "gnome", platform: PLATFORM });
+    expect(request.image).toBe("ghcr.io/projectbluefin/dakota-nvidia:stable");
+    expect(request.target).toMatchObject({ variant: "dakota-nvidia", flavor: "gnome", platform: PLATFORM });
     expect(request.qualificationId).toBeUndefined();
   });
 });
@@ -528,12 +529,10 @@ test.describe("production code and CI wiring", () => {
     const snapshot = JSON.parse(fs.readFileSync(path.join(ROOT, "app/public/catalog-snapshot.json"), "utf8"));
     const cell = snapshot.targets.find((t) =>
       t.availability.available && t.availability.ociPlatform.architecture === "amd64" &&
-      t.qualification.status === "unqualified" && t.qualification.reason === "no-qualification-receipt" &&
-      // Not a renamed target: its identity must equal its published ref.
-      t.targetKey === `${t.publication.ref.replace(/^ghcr\.io\/tuna-os\//, "")}:linux/amd64`);
+      t.qualification.status === "unqualified" && t.qualification.reason === "no-qualification-receipt");
     expect(cell, "catalog has no amd64 cell refused with no-qualification-receipt").toBeTruthy();
     const refused = cell.publication.ref.replace(/^ghcr\.io\//, "");
-    const slug = refused.replace(/^tuna-os\//, "").replace(":", "-");
+    const slug = `${cell.target.variant}-${cell.target.flavor}`;
     const env = { ...process.env, TBOX_E2E_FULL: "1", TBOX_E2E_IMAGE: refused, TBOX_E2E_PLATFORM: PLATFORM };
     for (const k of ["DIAGNOSTIC_ALLOW_UNQUALIFIED", "DIAGNOSTIC_TARGET"]) delete env[k];
     const summary = path.join(require("os").tmpdir(), `gate-summary-${process.pid}.md`);

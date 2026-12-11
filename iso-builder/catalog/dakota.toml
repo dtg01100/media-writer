@@ -1,0 +1,62 @@
+# Bluefin Dakota ISO builder target matrix (TOML 1.0).
+#
+# Regenerate the catalog snapshot from this file and import it into all copies:
+#   python3 scripts/generate-catalog-snapshot.py --output /tmp/catalog-snapshot.json
+#   python3 scripts/sync-catalog-snapshot.py /tmp/catalog-snapshot.json
+#
+# Uses the same [build] and [variants.<id>] / [[variants.<id>.flavors]] layout
+# as tunaos.toml. Only Bluefin Dakota (ghcr.io/projectbluefin/dakota*) images
+# belong in this repository.
+
+schema_version = 1
+
+[build]
+global_platforms = ["linux/amd64"]
+
+[publish]
+registry = "ghcr.io"
+organization = "projectbluefin"
+
+[variants.dakota]
+description = "Bluefin Dakota (Fedora, composefs)"
+platforms = ["linux/amd64"]
+pkg_manager = "dnf"
+repo_family = "fedora"
+
+[[variants.dakota.flavors]]
+id = "gnome"
+build_image = true
+publish_tag = "stable"
+
+[variants.dakota-nvidia]
+description = "Bluefin Dakota unified image (NVIDIA and non-NVIDIA hardware)"
+platforms = ["linux/amd64"]
+pkg_manager = "dnf"
+repo_family = "fedora"
+
+[[variants.dakota-nvidia.flavors]]
+id = "gnome"
+build_image = true
+publish_tag = "stable"
+
+[variants.dakota-gaming]
+description = "Bluefin Dakota with gaming packages"
+platforms = ["linux/amd64"]
+pkg_manager = "dnf"
+repo_family = "fedora"
+
+[[variants.dakota-gaming.flavors]]
+id = "gnome"
+build_image = true
+publish_tag = "stable"
+
+[variants.dakota-nvidia-gaming]
+description = "Bluefin Dakota with NVIDIA drivers and gaming packages"
+platforms = ["linux/amd64"]
+pkg_manager = "dnf"
+repo_family = "fedora"
+
+[[variants.dakota-nvidia-gaming.flavors]]
+id = "gnome"
+build_image = true
+publish_tag = "stable"

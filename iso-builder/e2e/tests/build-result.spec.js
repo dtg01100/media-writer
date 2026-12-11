@@ -83,7 +83,7 @@ async function readyPage(page, { autodl = false } = {}) {
   await page.route("**/tbox.wasm", route => route.abort());
   await page.route("https://**/*", route => route.abort());
   await qualifiedCatalogFixture(page);
-  await page.goto(`/?variant=sailfin&flavor=xfce&platform=linux%2Famd64${autodl ? "&autodl=1" : ""}`);
+  await page.goto(`/?variant=dakota&flavor=gnome&platform=linux%2Famd64${autodl ? "&autodl=1" : ""}`);
   await page.getByText("Use a custom container image").click();
   await page.locator("#introspect").click();
   await expect(page.locator("#build")).toBeEnabled();
@@ -208,7 +208,7 @@ test.describe("browser result lifecycle", () => {
         await page.locator("#platform").selectOption("linux/arm64");
       }
       else await page.locator(`#${id}`).evaluate((el, id) => {
-        el.value = id === "image" ? "bonito:kde" : "changed";
+        el.value = id === "image" ? "dakota-nvidia:gnome" : "changed";
         el.dispatchEvent(new Event("input", { bubbles: true }));
       }, id);
       expect(await page.evaluate(() => window.tboxCurrentOperation.buildResult)).toBeNull();

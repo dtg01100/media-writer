@@ -257,9 +257,11 @@
   }
 
   // The catalog target a link names: its target id, or the image it is
-  // published as (flounder-sid:gnome publishes as flounder:gnome-sid).
-  const names = (leaf, image) => (leaf.entry.target.variant === image.variant && leaf.entry.target.flavor === image.flavor) ||
-    leaf.entry.publication?.ref === `ghcr.io/tuna-os/${image.variant}:${image.flavor}`;
+  // published as (for example projectbluefin/dakota:stable).
+  const names = (leaf, image) =>
+    (leaf.entry.target.variant === image.variant && leaf.entry.target.flavor === image.flavor) ||
+    leaf.entry.publication?.ref === `ghcr.io/${image.org || 'projectbluefin'}/${image.variant}:${image.flavor}` ||
+    Boolean(image.raw && leaf.entry.publication?.ref === (image.raw.startsWith('ghcr.io/') ? image.raw : `ghcr.io/${image.raw}`));
 
   function render() {
     // Once the full builder is showing, its own selection is the user's.
@@ -632,7 +634,10 @@
   function pageLink() {
     const leaf = selectedLeaf();
     const url = new URL(location.pathname, location.origin);
-    if (leaf) url.searchParams.set('image', `tuna-os/${leaf.entry.target.variant}:${leaf.entry.target.flavor}`);
+    if (leaf) {
+      const ref = (leaf.entry.publication?.ref || `${leaf.entry.target.variant}:${leaf.entry.target.flavor}`).replace(/^ghcr\.io\//, '');
+      url.searchParams.set('image', ref);
+    }
     return url.href;
   }
 

@@ -255,41 +255,29 @@ vm.runInContext(code + "\n;globalThis.__variants = VARIANTS; globalThis.__findCa
 }
 
 func TestCuratedAndExternalCatalogQualificationLabels(t *testing.T) {
-	tuna := buildCuratedImages()
-	if len(tuna) == 0 {
-		t.Fatal("buildCuratedImages returned zero entries")
+	dakota := buildCuratedImages()
+	if len(dakota) != 4 {
+		t.Fatalf("buildCuratedImages returned %d entries, want 4 Dakota images", len(dakota))
 	}
-	for _, img := range tuna {
+	for _, img := range dakota {
 		if img.External {
-			t.Errorf("TunaOS curated image %q marked External=true", img.Image)
+			t.Errorf("Dakota curated image %q marked External=true", img.Image)
 		}
-		if img.Org != "TunaOS" {
-			t.Errorf("TunaOS curated image %q has Org=%q, want TunaOS", img.Image, img.Org)
+		if img.Org != "Project Bluefin" {
+			t.Errorf("Dakota curated image %q has Org=%q, want Project Bluefin", img.Image, img.Org)
 		}
-		if !strings.HasPrefix(img.Image, "ghcr.io/tuna-os/") {
-			t.Errorf("TunaOS curated image %q does not use ghcr.io/tuna-os/", img.Image)
+		if !strings.HasPrefix(img.Image, "ghcr.io/projectbluefin/dakota") {
+			t.Errorf("Dakota curated image %q does not use ghcr.io/projectbluefin/dakota*", img.Image)
 		}
 		if !slices.Contains([]string{"qualified", "local-only", "unqualified", "unsupported"}, img.QualificationStatus) {
-			t.Errorf("TunaOS curated image %q has invalid qualification status %q", img.Image, img.QualificationStatus)
+			t.Errorf("Dakota curated image %q has invalid qualification status %q", img.Image, img.QualificationStatus)
 		}
 	}
 
 	ext := buildExternalCatalog()
-	if len(ext) == 0 {
-		t.Fatal("buildExternalCatalog returned zero entries")
+	if len(ext) != 0 {
+		t.Fatalf("buildExternalCatalog returned %d entries, want 0 (Dakota only)", len(ext))
 	}
-	for _, img := range ext {
-		if !img.External {
-			t.Errorf("external reference image %q must have External=true", img.Image)
-		}
-		if img.QualificationStatus != "unqualified" {
-			t.Errorf("external reference image %q has QualificationStatus=%q, want unqualified", img.Image, img.QualificationStatus)
-		}
-		if strings.HasPrefix(img.Image, "ghcr.io/tuna-os/") {
-			t.Errorf("external reference image %q unexpectedly points to ghcr.io/tuna-os/", img.Image)
-		}
-	}
-
 }
 
 // Every catalog row names an embedded logo. A renamed or deleted asset must

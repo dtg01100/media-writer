@@ -13,14 +13,23 @@ const bluefin = require('./fixtures/guided-bluefin.json');
 const generator = path.resolve(__dirname, '../scripts/generate-guided-catalog.cjs');
 const copy = value => JSON.parse(JSON.stringify(value));
 
+function makeTarget(variant, flavor, platform) {
+  const entry = copy(realSnapshot.targets[0]);
+  entry.target = { variant, flavor, platform, cpuBaseline: platform === 'linux/arm64' ? 'armv8-a' : platform === 'linux/amd64/v2' ? 'x86-64-v2' : 'x86-64', hardwareScope: 'generic' };
+  entry.targetKey = `${variant}:${flavor}:${platform}`;
+  entry.publication = { repository: `ghcr.io/tuna-os/${variant}`, tag: flavor, ref: `ghcr.io/tuna-os/${variant}:${flavor}` };
+  entry.availability = { available: true, ociPlatform: { os: 'linux', architecture: platform === 'linux/arm64' ? 'arm64' : 'amd64', variant: platform === 'linux/amd64/v2' ? 'v2' : null } };
+  return entry;
+}
+
 function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'guided-generator-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
-  const targets = ['yellowfin:gnome-hwe:linux/amd64/v2', 'yellowfin:kde-nvidia:linux/amd64', 'yellowfin:gnome:linux/amd64/v2'].map(key => {
-    const entry = realSnapshot.targets.find(target => target.targetKey === key);
-    assert.ok(entry, `snapshot fixture exists: ${key}`);
-    return copy(entry);
-  });
+  const targets = [
+    makeTarget('yellowfin', 'gnome-hwe', 'linux/amd64/v2'),
+    makeTarget('yellowfin', 'kde-nvidia', 'linux/amd64'),
+    makeTarget('yellowfin', 'gnome', 'linux/amd64/v2'),
+  ];
   const snapshot = { ...copy(realSnapshot), targets };
   const metadata = {
     schema_version: 1, kind: 'builder-flavor-metadata',
@@ -224,9 +233,7 @@ test('generator reports only explicitly unavailable unmapped targets in determin
   const f = fixture(t);
   // Unavailable records of a flavor the pinned metadata does not know.
   const unmapped = ['linux/arm64', 'linux/amd64'].map(platform => {
-    const entry = copy(realSnapshot.targets.find(target => target.targetKey === 'marlin:gnome:linux/amd64'));
-    entry.target = { ...entry.target, flavor: 'roost', platform };
-    entry.targetKey = `marlin:roost:${platform}`;
+    const entry = makeTarget('marlin', 'roost', platform);
     entry.availability.available = false;
     return entry;
   });

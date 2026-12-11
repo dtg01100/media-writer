@@ -16,18 +16,18 @@ def plan(env):
 
 
 def valid():
-    return dict(RETAIN_CANDIDATE='true', RUN_FULL='true', ONLY='yellowfin-gnome', BENCHMARK='false', KEEP_ISO='false')
+    return dict(RETAIN_CANDIDATE='true', RUN_FULL='true', ONLY='dakota-gnome', BENCHMARK='false', KEEP_ISO='false')
 
 
 def test_only_approved_single_cell():
     result = plan(valid())
     assert result.returncode == 0, result.stderr
     assert 'count=1' in result.stdout
-    assert '"slug": "yellowfin-gnome"' in result.stdout
+    assert '"slug": "dakota-gnome"' in result.stdout
 
 
-@pytest.mark.parametrize('key,value', [('ONLY', ''), ('ONLY', 'bonito-kde'), ('ONLY', 'yellowfin-gnome,bonito-kde'),
-    ('ONLY', ' yellowfin-gnome '), ('RUN_FULL', 'false'), ('BENCHMARK', 'true'), ('KEEP_ISO', 'true')])
+@pytest.mark.parametrize('key,value', [('ONLY', ''), ('ONLY', 'dakota-nvidia-gnome'), ('ONLY', 'dakota-gnome,dakota-nvidia-gnome'),
+    ('ONLY', ' dakota-gnome '), ('RUN_FULL', 'false'), ('BENCHMARK', 'true'), ('KEEP_ISO', 'true')])
 def test_scope_fails_plan_before_any_build(key, value):
     env = valid()
     env[key] = value

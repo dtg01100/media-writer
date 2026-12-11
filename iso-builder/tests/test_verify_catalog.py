@@ -88,12 +88,16 @@ def test_validate_snapshot_and_snapshot_refs_parse_catalog_snapshot(vc):
     doc = vc.validate_snapshot()
     assert doc["schemaVersion"] == 1
     assert doc["kind"] == "catalog-snapshot"
-    assert len(doc["targets"]) > 0
+    assert len(doc["targets"]) == 4
 
     refs = vc.snapshot_refs()
-    assert ("tuna-os/yellowfin:gnome", "catalog-snapshot.json") in refs
-    assert ("tuna-os/flounder:kde", "catalog-snapshot.json") in refs
-    assert ("tuna-os/flounder:niri", "catalog-snapshot.json") not in refs
+    assert refs == [
+        ("projectbluefin/dakota-gaming:stable", "catalog-snapshot.json"),
+        ("projectbluefin/dakota-nvidia-gaming:stable", "catalog-snapshot.json"),
+        ("projectbluefin/dakota-nvidia:stable", "catalog-snapshot.json"),
+        ("projectbluefin/dakota:stable", "catalog-snapshot.json"),
+    ]
+    assert all(ref.startswith("projectbluefin/dakota") for ref, _ in refs)
 
 
 def test_picker_refs_agrees_with_catalog_snapshot(vc):

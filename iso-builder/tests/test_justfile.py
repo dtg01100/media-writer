@@ -274,7 +274,7 @@ def test_pair_needs_six_samples(tmp_path):
 # --- scripts/plan-full-matrix.py: pair=true --------------------------------------------------
 
 def plan(**env):
-    base = dict(RUN_FULL='true', ONLY='yellowfin-gnome', BENCHMARK='false', KEEP_ISO='false', RETAIN_CANDIDATE='false',
+    base = dict(RUN_FULL='true', ONLY='dakota-gnome', BENCHMARK='false', KEEP_ISO='false', RETAIN_CANDIDATE='false',
                 RETAIN_ISO_ARTIFACT='false', STRICT_ROUNDTRIP_TEST='false', DIAGNOSTIC_UNQUALIFIED='false', PAIR='true')
     return subprocess.run([sys.executable, 'scripts/plan-full-matrix.py'], cwd=ROOT,
                           env={**os.environ, **base, **env}, text=True, capture_output=True)
@@ -283,7 +283,7 @@ def plan(**env):
 def test_plan_accepts_pair_mode():
     r = plan()
     assert r.returncode == 0, r.stderr
-    assert 'count=1' in r.stdout and '"slug": "yellowfin-gnome"' in r.stdout
+    assert 'count=1' in r.stdout and '"slug": "dakota-gnome"' in r.stdout
     assert plan(ONLY='').returncode == 0
 
 

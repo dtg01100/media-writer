@@ -20,7 +20,7 @@
   },
   "default_selection": {
     "kind": "leaf",
-    "leaf_id": "yellowfin:gnome:linux/amd64"
+    "leaf_id": "dakota:gnome:linux/amd64"
   },
   "desktops": [
     {
@@ -125,40 +125,20 @@
         "label": "Base",
         "values": [
           {
-            "id": "yellowfin",
-            "label": "AlmaLinux Kitten 10 (flagship)"
+            "id": "dakota",
+            "label": "Bluefin Dakota"
           },
           {
-            "id": "bonito",
-            "label": "Fedora 44"
+            "id": "dakota-nvidia",
+            "label": "Bluefin Dakota NVIDIA"
           },
           {
-            "id": "sailfin",
-            "label": "openSUSE Tumbleweed"
+            "id": "dakota-gaming",
+            "label": "Bluefin Dakota Gaming"
           },
           {
-            "id": "flounder",
-            "label": "Debian 13 Trixie"
-          },
-          {
-            "id": "grouper",
-            "label": "Ubuntu 26.04"
-          },
-          {
-            "id": "marlin",
-            "label": "Arch Linux"
-          },
-          {
-            "id": "skipjack",
-            "label": "CentOS Stream 10"
-          },
-          {
-            "id": "albacore",
-            "label": "AlmaLinux 10"
-          },
-          {
-            "id": "guppy",
-            "label": "Gentoo (source-based)"
+            "id": "dakota-nvidia-gaming",
+            "label": "Bluefin Dakota NVIDIA Gaming"
           }
         ]
       },

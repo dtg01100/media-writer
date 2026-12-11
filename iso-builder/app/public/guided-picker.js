@@ -138,8 +138,11 @@
         acknowledgements.clear();publish();render('guided-question');
       },
       openQuestion(facet){
-        if(busy)return;
-        choosing=true;step=Math.max(0,questions().indexOf(facet));render('guided-question');
+        if(busy)return false;
+        const index=questions().indexOf(facet);
+        if(index<0)return false;
+        choosing=true;step=index;render('guided-question');
+        return true;
       },
       select(id){choosing=true;transition(api.selectLeaf(model,state,id),'guided-selection-summary');},
       suspend(){suspended=true;render();},

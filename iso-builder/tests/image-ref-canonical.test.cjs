@@ -44,3 +44,82 @@ for (const [a,b,want] of [
 ]) test(`sameImageRef ${JSON.stringify(a)} ${JSON.stringify(b)}`,()=>{
   assert.equal(sameImageRef(a,b),want);
 });
+
+function formMatchHarness() {
+  const catalogSnapshot = require('../app/public/catalog-snapshot.json');
+  const slice = (startMarker, endMarker) => {
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker, start);
+    assert.ok(start >= 0 && end > start, `missing ${startMarker}..${endMarker}`);
+    return source.slice(start, end);
+  };
+  const state = { image: 'dakota:gnome', platform: 'linux/amd64', shim: 'https://relay.tunaos.org' };
+  const ctx = {
+    SHIM: state.shim,
+    catalogSnapshot,
+    normalizePlatformForVariant: (_v, p) => p || 'linux/amd64',
+    currentPlatform: () => state.platform,
+    $: (id) => (id === 'image' ? { value: state.image } : null),
+  };
+  vm.createContext(ctx);
+  vm.runInContext([
+    slice('function parseImage(', '// ── Image picker'),
+    slice('function findCatalogEntry(', 'function deepFreeze('),
+    slice('function resolveImageForForm(', 'function buildRequestFromForm('),
+    slice('function operationMatchesForm(', 'function invalidateOperation('),
+  ].join('\n'), ctx);
+  return { ctx, state };
+}
+
+test('operationMatchesForm accepts short catalog refs whose publication differs from variant:flavor', () => {
+  const { ctx, state } = formMatchHarness();
+  const resolved = ctx.resolveImageForForm('dakota:gnome');
+  assert.equal(resolved.installImage, 'ghcr.io/projectbluefin/dakota:stable');
+  assert.equal(resolved.image, 'projectbluefin/dakota:stable');
+  assert.equal(resolved.catalogEntry?.targetKey, 'dakota:gnome:linux/amd64');
+
+  const op = {
+    platform: 'linux/amd64',
+    request: {
+      image: resolved.installImage,
+      registry: resolved.registry,
+      target: { variant: 'dakota', flavor: 'gnome', platform: 'linux/amd64' },
+    },
+  };
+  assert.equal(ctx.operationMatchesForm(op), true);
+
+  state.image = 'dakota-nvidia:gnome';
+  assert.equal(ctx.operationMatchesForm(op), false);
+
+  state.image = 'dakota:gnome';
+  state.platform = 'linux/arm64';
+  assert.equal(ctx.operationMatchesForm(op), false);
+
+  state.platform = 'linux/amd64';
+  ctx.SHIM = 'https://custom-relay.invalid';
+  assert.equal(ctx.operationMatchesForm(op), false);
+});
+
+test('operationMatchesForm accepts published refs and rejects edits for renamed Dakota targets', () => {
+  const { ctx, state } = formMatchHarness();
+  state.image = 'projectbluefin/dakota-nvidia:stable';
+  const resolved = ctx.resolveImageForForm(state.image);
+  assert.equal(resolved.installImage, 'ghcr.io/projectbluefin/dakota-nvidia:stable');
+  assert.equal(resolved.catalogEntry?.targetKey, 'dakota-nvidia:gnome:linux/amd64');
+
+  const op = {
+    platform: 'linux/amd64',
+    request: {
+      image: resolved.installImage,
+      registry: resolved.registry,
+      target: { variant: 'dakota-nvidia', flavor: 'gnome', platform: 'linux/amd64' },
+    },
+  };
+  assert.equal(ctx.operationMatchesForm(op), true);
+
+  state.image = 'ghcr.io/projectbluefin/dakota-nvidia:stable';
+  assert.equal(ctx.operationMatchesForm(op), true);
+
+  state.image = 'projectbluefin/dakota-gaming:stable';
+  assert.equal(ctx.operationMatchesForm(op), false);
+});

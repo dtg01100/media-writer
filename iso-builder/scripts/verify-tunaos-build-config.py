@@ -82,8 +82,7 @@ TIMEOUT = 20
 # so those are deliberately not compared.
 DESKTOP_IDS = {"gnome", "kde", "cosmic", "niri", "xfce"}
 OFFERED_VARIANT_IDS = {
-    "yellowfin", "bonito", "sailfin", "flounder", "grouper",
-    "marlin", "skipjack", "albacore", "guppy",
+    "dakota", "dakota-nvidia", "dakota-gaming", "dakota-nvidia-gaming",
 }
 
 VARIANT_RE = re.compile(r'\{"([^"]+)",\s*"[^"]*",\s*\[\]string\{([^}]*)\}\}')

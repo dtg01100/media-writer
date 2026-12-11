@@ -13,7 +13,7 @@ test('guided stock default has no manual reference field and preserves exact tar
  await expect(page.locator('#guided-selection-summary')).toContainText('GNOME');
  await expect(page.locator('#guided-picker')).not.toContainText(/recommend|starting point/i);
  await expect(page.locator('#image')).toBeHidden();
- await expect(page.locator('#image')).toHaveValue('ghcr.io/tuna-os/yellowfin:gnome');
+ await expect(page.locator('#image')).toHaveValue('ghcr.io/projectbluefin/dakota:stable');
  await expect(page.locator('#guided-picker')).not.toContainText('Browser build verified');
  const request=await page.evaluate(()=>window.tboxGetBuildRequest());
  expect(request.target.flavor).toBe('gnome');
@@ -22,10 +22,11 @@ test('guided stock default has no manual reference field and preserves exact tar
 test('base-first and desktop-first use one state and keyboard choices',async({page})=>{
  await guided(page);
  const paths=page.locator('.guided-paths button');await expect(paths).toHaveCount(2);
- await page.getByRole('radio',{name:/KDE/}).check();
- await expect(page.locator('.guided-chips')).toContainText('KDE');
  await paths.nth(1).click();
- await expect(page.locator('.guided-chips')).toContainText('KDE');
+ await page.getByRole('radio',{name:/^Bluefin Dakota NVIDIA(?! Gaming)/}).check();
+ await expect(page.locator('.guided-chips')).toContainText('Bluefin Dakota NVIDIA');
+ await paths.nth(0).click();
+ await expect(page.locator('.guided-chips')).toContainText('Bluefin Dakota NVIDIA');
  const radio=page.locator('.guided-question input:not(:disabled)').first();await radio.focus();await page.keyboard.press('Space');
  await expect(radio).toBeChecked();
 });
@@ -44,11 +45,11 @@ test('guided desktop and expanded320px layouts capture actual frontend',async({p
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:path.join(dir,'guided-stock-mobile-expanded.png'),fullPage:true});
 });
-test('same-ref platform change clears previous inspection and result identity',async({page})=>{
+test('selection change clears previous inspection and result identity',async({page})=>{
  await guided(page);
- await expect.poll(()=>page.evaluate(()=>guidedModel.leaves.find(l=>l.id==='yellowfin:gnome:linux/amd64/v2')?.selectable)).toBe(true);
+ await expect.poll(()=>page.evaluate(()=>guidedModel.leaves.find(l=>l.id==='dakota-nvidia:gnome:linux/amd64')?.selectable)).toBe(true);
  const before=await page.evaluate(()=>{currentOp.ready=true;currentOp.buildResult={test:'stale'};return currentOp.id;});
- await page.evaluate(()=>guidedPicker.select('yellowfin:gnome:linux/amd64/v2'));
- await expect(page.locator('#image')).toHaveValue('ghcr.io/tuna-os/yellowfin:gnome');await expect(page.locator('#platform')).toHaveValue('linux/amd64/v2');
+ await page.evaluate(()=>guidedPicker.select('dakota-nvidia:gnome:linux/amd64'));
+ await expect(page.locator('#image')).toHaveValue('ghcr.io/projectbluefin/dakota-nvidia:stable');await expect(page.locator('#platform')).toHaveValue('linux/amd64');
  const state=await page.evaluate(()=>({id:currentOp.id,ready:currentOp.ready,result:currentOp.buildResult}));expect(state.id).not.toBe(before);expect(state.ready).toBe(false);expect(state.result).toBeNull();
 });

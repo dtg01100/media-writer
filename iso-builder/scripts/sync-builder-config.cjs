@@ -10,11 +10,14 @@ const destination=path.join(root,'app/public/builder-config.json');
 const flavorsPath=path.join(root,'app/public/builder-flavors.json');
 const manifestPath=path.join(root,'app/public/builder-config-source.json');
 const digest=data=>crypto.createHash('sha256').update(data).digest('hex');
+const ALLOWED_SOURCES=new Set(['projectbluefin/media-writer','tuna-os/tunaOS']);
+const ALLOWED_PATHS=new Set(['iso-builder/app/public/builder-config.json','docs/iso-builder.config.json']);
+const ALLOWED_FLAVOR_PATHS=new Set(['iso-builder/app/public/builder-flavors.json','docs/iso-builder.flavors.json']);
 if(args.includes('--check')) {
  const manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
- if(manifest.repository!=='tuna-os/tunaOS'||manifest.path!=='docs/iso-builder.config.json'||!/^[a-f0-9]{40}$/.test(manifest.commit))throw Error('Invalid immutable source receipt');
+ if(!ALLOWED_SOURCES.has(manifest.repository)||!ALLOWED_PATHS.has(manifest.path)||!/^[a-f0-9]{40}$/.test(manifest.commit))throw Error('Invalid immutable source receipt');
  const bytes=fs.readFileSync(destination);const config=validate(JSON.parse(bytes));
- if(config.schema_version===2){if(manifest.flavors?.path!=='docs/iso-builder.flavors.json'||digest(fs.readFileSync(flavorsPath))!==manifest.flavors.sha256)throw Error('Primary flavor metadata differs from pinned source receipt');}
+ if(config.schema_version===2){if(!ALLOWED_FLAVOR_PATHS.has(manifest.flavors?.path)||digest(fs.readFileSync(flavorsPath))!==manifest.flavors.sha256)throw Error('Primary flavor metadata differs from pinned source receipt');}
  if(digest(bytes)!==manifest.sha256)throw Error('Stock builder config differs from its pinned primary export');
  const input=args.find(a=>!a.startsWith('--'));
  if(input&&!bytes.equals(fs.readFileSync(input)))throw Error('Stock builder config differs from supplied primary export');

@@ -1,10 +1,10 @@
 {
-  "repository": "tuna-os/tunaOS",
-  "commit": "6ff0b4e05ecbda98afb57136910422f5e8c09e4c",
-  "path": "docs/iso-builder.config.json",
-  "sha256": "ae1b4e3e406847fb94dd45d62de688913fb462688a04c124073050656dfe2d5c",
+  "repository": "projectbluefin/media-writer",
+  "commit": "ae90990dc4d695e6804c478575e30c0b86413e64",
+  "path": "iso-builder/app/public/builder-config.json",
+  "sha256": "65ea248da808aeb0b0d1a3b5f2fb507b7c107fadcb7e572a67d6aaab04cfae38",
   "flavors": {
-    "path": "docs/iso-builder.flavors.json",
+    "path": "iso-builder/app/public/builder-flavors.json",
     "sha256": "289f674374503a356c0d72c1f351cb75cf521f4fa3612557fa2a7ce1cdea373a"
   }
 }
