@@ -208,6 +208,11 @@ class TuiDriver:
             os.makedirs(snapshot_dir, exist_ok=True)
         # Monotonic time of the last pty output chunk (see synced_check).
         self.last_data = 0.0
+        # Cached normalized waitpid result, so the navigation failure path
+        # can report a child's exit status without reaping it twice.
+        self.exit_code = None
+        # The pty may close just before the child becomes waitable.
+        self.pty_eof = False
         # Whether the last synced_check() read a frame the TUI actually
         # repainted (False: it never answered the nudge — event loop
         # stalled — and the grid it read may be stale).
@@ -327,14 +332,19 @@ class TuiDriver:
         start = time.monotonic()
         self.force_repaint()
         deadline = start + timeout
+        eof = False
         while time.monotonic() < deadline:
-            self._drain(0.2)
+            if not self._drain(0.2):
+                eof = True
+                self.pty_eof = True
+                break
             if self.last_data > start and time.monotonic() - self.last_data >= 0.5:
                 self.last_sync_settled = True
                 return check()
         # Best effort at the deadline. last_sync_settled tells callers
-        # that steer by keypress whether the TUI repainted at all.
-        self.last_sync_settled = self.last_data > start
+        # that steer by keypress whether the TUI repainted at all. EOF is
+        # not a settled frame, even if the child wrote output before exiting.
+        self.last_sync_settled = not eof and self.last_data > start
         return check()
 
     def row_containing(self, *substrs):
@@ -445,15 +455,26 @@ class TuiDriver:
         # Give the 50ms event loop a beat so key order is never a question.
         self._drain(0.2)
 
+    def poll_exit(self):
+        """Return the child's normalized exit code if it has exited."""
+        if self.exit_code is not None:
+            return self.exit_code
+        pid, status = os.waitpid(self.pid, os.WNOHANG)
+        if pid != self.pid:
+            return None
+        if os.WIFEXITED(status):
+            self.exit_code = os.WEXITSTATUS(status)
+        else:
+            self.exit_code = 128 + os.WTERMSIG(status)
+        return self.exit_code
+
     def wait_exit(self, timeout: float) -> int:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            pid, status = os.waitpid(self.pid, os.WNOHANG)
-            if pid == self.pid:
+            rc = self.poll_exit()
+            if rc is not None:
                 self._drain(0.1)
-                if os.WIFEXITED(status):
-                    return os.WEXITSTATUS(status)
-                return 128 + os.WTERMSIG(status)
+                return rc
             self._drain(0.3)
         self.fail(f"TUI did not exit within {timeout:.0f}s")
         return 1  # unreachable
@@ -479,10 +500,11 @@ class TuiDriver:
             if trimmed:
                 print(trimmed, flush=True)
         print("----------------------", flush=True)
-        try:
-            os.kill(self.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        if self.exit_code is None:
+            try:
+                os.kill(self.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         sys.exit(1)
 
 
@@ -579,6 +601,12 @@ def goto_screen(driver: TuiDriver, target: int, attempts: int = 12,
     while True:
         cur = driver.synced_check(lambda: current_wizard_screen(driver))
         if not driver.last_sync_settled:
+            rc = driver.poll_exit()
+            if rc is None and driver.pty_eof:
+                # The pty can close just before the child is reapable.
+                rc = driver.wait_exit(5)
+            if rc is not None:
+                driver.fail(f"TUI exited with rc={rc} ({label})")
             stalls += 1
             if stalls > max_stalls:
                 driver.fail(f"TUI stopped repainting ({label})")

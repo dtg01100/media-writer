@@ -752,7 +752,7 @@ and push to `main` runs a round-robin slice of the gating cells (see the
 | composefs migration | bluefin:stable → dakota:stable | btrfs | 60G |
 | composefs migration | bluefin:lts → dakota:stable | ext4 | 60G |
 | composefs migration | bluefin:lts → dakota:stable | xfs+crypt | 60G |
-| composefs migration | bluefin:lts → dakota:stable | xfs+lvm+crypt | 60G |
+| composefs migration | bluefin:lts → dakota:stable | xfs+lvm+crypt | 65G |
 | ostree re-base | bluefin:stable → dakota:stable | btrfs | 40G |
 | GRUB2 → systemd-boot trial (`bootloader-trial`) | bluefin:lts → dakota:stable | xfs+crypt | 60G |
 | ostree re-base, GNOME→KDE (non-gating) | bluefin:stable → aurora:stable | btrfs | 40G |

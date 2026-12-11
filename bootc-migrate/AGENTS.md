@@ -76,7 +76,7 @@ The Bluefin sources are the `ghcr.io/ublue-os/bluefin*` images that users run (t
 | ext4 + composefs | bluefin:lts | dakota:stable | ext4 | 60G |
 | Other Bluefin images (5 cells, non-gating, tuna-os/media-writer#167 A2-A7) | bluefin:gts, :latest, bluefin-dx:stable, bluefin-nvidia-open:stable, bluefin-dx-nvidia-open:stable | dakota:stable (NVIDIA images: dakota-nvidia:stable) | btrfs | 60G |
 | LUKS + xfs | bluefin:lts | dakota:stable | xfs+crypt | 60G |
-| LVM-on-LUKS + /var | bluefin:lts | dakota:stable | xfs+lvm+crypt | 60G |
+| LVM-on-LUKS + /var | bluefin:lts | dakota:stable | xfs+lvm+crypt | 65G |
 | ostree re-base (`E2E_MODE=ostree-rebase`) | bluefin:stable | dakota:stable | btrfs | 40G |
 | GRUB2 → systemd-boot trial (`E2E_MODE=bootloader-trial`) | bluefin:lts | dakota:stable | xfs+crypt | 60G |
 | ostree re-base GNOME -> KDE (non-gating) | bluefin:stable | aurora:stable | btrfs | 40G |

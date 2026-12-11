@@ -140,10 +140,10 @@
   # dakota:stable's own NFS failures; see the top of this file.
   allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
   filesystem: xfs+lvm+crypt
-  # Was 40G — still ENOSPC'd during Phase-2 image pull twice (#42).
-  # The BIOS-boot + ESP + separate /boot partitions and the fixed
-  # 4G /var LV all come out of this before root sees any of it.
-  disk_size: 60G
+  # The fixed 20G /var LV leaves only 33.09G free on a 60G VM, below
+  # #440's 33.81G estimate for this source/target pair. Give root 5G more
+  # headroom while keeping the separate /var LV in the scenario.
+  disk_size: 65G
 # C2-C4, B7, E3 and E4 of tuna-os/media-writer#167: firmware, a full disk,
 # power loss and a second run, each in its own cell (tests/run-e2e.sh
 # documents the knobs). Non-gating until each has three green nightly runs

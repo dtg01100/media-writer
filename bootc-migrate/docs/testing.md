@@ -357,8 +357,9 @@ docs updated), update `canary-baseline.tsv` in the same PR that absorbs it.
 - Cancelled runs show as failed checks.
 - Disk sizing affects guest behavior. A lack of disk space creates false errors.
 - Mount errors on new-gen hosts are expected in phases 4 and 5 until PR #76 lands.
-- The LVM-on-LUKS cell uses tight disk space (60 GB). Check for disk space
-  exhaustion before you diagnose regressions.
+- The LVM-on-LUKS cell uses tight disk space (65 GB). Its fixed 20 GB `/var`
+  LV leaves less space for root than the other 60 GB cells. Check for disk
+  space exhaustion before you diagnose regressions.
 
 - **Retry taxonomy:** Retry a cell after a GHCR connection reset or ENOSPC
   during an image pull. Diagnose assertion failures and phase errors before a retry.
@@ -371,9 +372,10 @@ docs updated), update `canary-baseline.tsv` in the same PR that absorbs it.
   The cells explain their disk sizes in bootc-migrate-e2e-tests.yml.
 - **Mount errors on new-gen hosts:** Phases 4/5 use podman fallbacks until
   PR #76 lands. Do not treat those expected mount errors as the failure signal.
-- **The LVM-on-LUKS cell has the least free space.** Its disk is 60G. It
-  contains a BIOS-boot partition, an ESP, separate `/boot`, and a fixed 4G
-  `/var` LV before root. Check for ENOSPC first. Then investigate other regressions.
+- **The LVM-on-LUKS cell has the least free space.** The 65G disk has BIOS
+  boot, an ESP, and separate `/boot`. The scenario reserves 20G for its
+  `/var` LV. Root gets the remaining space. Check for ENOSPC first, then
+  investigate other regressions.
 
 ### Incident: `required-checks` did not gate on `e2e-gate`
 
