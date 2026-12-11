@@ -17,6 +17,10 @@
 # anything has written /var/lib/nfs/etab. projectbluefin/dakota#1876 disables
 # nfs-server.service and fixes both paths. Remove these entries when
 # dakota:stable contains it.
+#
+# geoclue.service: tests/e2e-health.sh does not count it when it timed out on
+# a Dakota image (the lock-order bug tuna-os/bootc-migrate#368); it prints a
+# WARNING line instead. Any other geoclue failure still fails the cell.
 - name: bluefin -> dakota (systemd-boot + composefs)
   base: ghcr.io/projectbluefin/bluefin:stable
   target: ghcr.io/projectbluefin/dakota:stable

@@ -154,7 +154,21 @@ describe_failed_unit() {
 allowed="$DEFAULT_ALLOWED_FAILED_UNITS ${E2E_ALLOWED_FAILED_UNITS:-}"
 failed_units=$(systemctl list-units --state=failed --no-legend --plain 2>/dev/null | awk '{print $1}')
 unexpected=0
+# Dakota's geoclue.service times out at boot in about 4 of 10 boots: a lock
+# order bug in the image (tuna-os/bootc-migrate#368), not the migration. It
+# made gating cells fail even after their retries. Only that unit, only on a
+# Dakota image, and only with the timeout result is not counted; the warning
+# keeps it visible. Any other geoclue failure still fails.
+target_id=$(. /etc/os-release 2>/dev/null; echo "${ID:-}")
 for unit in $failed_units; do
+    if [ "$unit" = geoclue.service ] \
+        && [ "$(systemctl show -p Result --value geoclue.service 2>/dev/null)" = timeout ]; then
+        case "$target_id" in
+            *dakota*)
+                echo "  WARNING: geoclue.service timed out: the known Dakota bug (tuna-os/bootc-migrate#368); not counted"
+                continue ;;
+        esac
+    fi
     permitted=0
     # set -f: the patterns are for case, not for pathname expansion.
     set -f

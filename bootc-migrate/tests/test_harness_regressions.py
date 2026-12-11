@@ -462,5 +462,149 @@ class KnownFlakeSignature(unittest.TestCase):
         self.assertIn(f"rm -f {checkpoint}", step)
 
 
+class DakotaGeoclueAllowance(unittest.TestCase):
+    """geoclue's timeout on Dakota is reported, not counted, and only that."""
+
+    HEALTH = (ROOT / "tests/e2e-health.sh").read_text()
+
+    def test_the_exception_is_narrow(self):
+        block = self.HEALTH[self.HEALTH.index("target_id=$(") : self.HEALTH.index("permitted=0")]
+        # Only geoclue, only a timeout, only a Dakota image, and it says so.
+        self.assertIn('[ "$unit" = geoclue.service ]', block)
+        self.assertIn("systemctl show -p Result --value geoclue.service", block)
+        self.assertIn("= timeout ]", block)
+        self.assertIn("*dakota*)", block)
+        self.assertIn("WARNING:", block)
+        self.assertIn("#368", block)
+        self.assertNotIn('DEFAULT_ALLOWED_FAILED_UNITS="geoclue', self.HEALTH)
+
+    def run_failed_units_check(self, os_release_text, unit_results):
+        """Run the real failed-units check block from e2e-health.sh with stubs."""
+        start = self.HEALTH.index('allowed="$DEFAULT_ALLOWED_FAILED_UNITS')
+        end = self.HEALTH.index('[ "$unexpected" = 0 ] && ok "no unexpected failed units"')
+        end = self.HEALTH.index("\n", end) + 1
+        loop = self.HEALTH[start:end]
+        with tempfile.TemporaryDirectory() as directory:
+            os_release = Path(directory) / "os-release"
+            if os_release_text is not None:
+                os_release.write_text(os_release_text)
+            script = loop.replace("/etc/os-release", str(os_release))
+            list_lines = "\n".join(
+                f"{unit} loaded failed failed" for unit in unit_results
+            )
+            result_cases = "\n".join(
+                f'            {unit}) echo "{res}" ;;'
+                for unit, res in unit_results.items()
+            )
+            preamble = f"""set -u
+fail=0
+bad() {{ echo "FAIL: $*"; fail=1; }}
+ok() {{ echo "OK: $*"; }}
+describe_failed_unit() {{ :; }}
+DEFAULT_ALLOWED_FAILED_UNITS=""
+E2E_ALLOWED_FAILED_UNITS=""
+systemctl() {{
+    case "$1" in
+        list-units)
+            cat <<'UNITS'
+{list_lines}
+UNITS
+            ;;
+        show)
+            case "$5" in
+{result_cases}
+            esac
+            ;;
+        status) : ;;
+    esac
+}}
+"""
+            proc = subprocess.run(
+                ["bash", "-c", preamble + script + 'exit "$fail"\n'],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return proc.returncode, proc.stdout
+
+    def test_failed_units_behavior_across_images_units_and_results(self):
+        cases = [
+            # (label, os-release content, {unit: Result}, expected_rc, expect_warning, expected_fail_units)
+            (
+                "dakota geoclue timeout is warned and not counted",
+                'ID="bluefin-dakota"\n',
+                {"geoclue.service": "timeout"},
+                0,
+                True,
+                [],
+            ),
+            (
+                "dakota geoclue core-dump still fails",
+                'ID="bluefin-dakota"\n',
+                {"geoclue.service": "core-dump"},
+                1,
+                False,
+                ["geoclue.service"],
+            ),
+            (
+                "dakota geoclue exit-code still fails",
+                'ID="bluefin-dakota"\n',
+                {"geoclue.service": "exit-code"},
+                1,
+                False,
+                ["geoclue.service"],
+            ),
+            (
+                "non-dakota bluefin geoclue timeout still fails",
+                'ID=bluefin\n',
+                {"geoclue.service": "timeout"},
+                1,
+                False,
+                ["geoclue.service"],
+            ),
+            (
+                "fedora geoclue timeout still fails",
+                'ID=fedora\n',
+                {"geoclue.service": "timeout"},
+                1,
+                False,
+                ["geoclue.service"],
+            ),
+            (
+                "missing os-release geoclue timeout still fails",
+                None,
+                {"geoclue.service": "timeout"},
+                1,
+                False,
+                ["geoclue.service"],
+            ),
+            (
+                "dakota other unit timeout still fails",
+                'ID="bluefin-dakota"\n',
+                {"power-profiles-daemon.service": "timeout"},
+                1,
+                False,
+                ["power-profiles-daemon.service"],
+            ),
+            (
+                "dakota geoclue timeout alongside another failed unit warns and still fails",
+                'ID="bluefin-dakota"\n',
+                {"geoclue.service": "timeout", "gdm.service": "exit-code"},
+                1,
+                True,
+                ["gdm.service"],
+            ),
+        ]
+        for label, os_release, unit_results, expected_rc, expect_warning, fail_units in cases:
+            with self.subTest(label):
+                rc, out = self.run_failed_units_check(os_release, unit_results)
+                self.assertEqual(rc, expected_rc, out)
+                self.assertEqual("WARNING:" in out, expect_warning, out)
+                for unit in fail_units:
+                    self.assertIn(f"FAIL: unit failed: {unit}", out)
+                if not fail_units:
+                    self.assertNotIn("FAIL:", out)
+
+
 if __name__ == "__main__":
     unittest.main()
