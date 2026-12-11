@@ -10,15 +10,32 @@ out=$(realpath -m -- "$out")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
+# git.kernel.org and GitHub occasionally drop connections from CI runners;
+# one failed fetch must not kill the whole deployer build (#436). Same
+# retry shape deploy.sh uses for skopeo.
+fetch_rev() {
+    local dir=$1 rev=$2 attempt
+    for attempt in 1 2 3; do
+        if git -C "$dir" fetch --depth=1 origin "$rev"; then
+            return 0
+        fi
+        if [[ $attempt -lt 3 ]]; then
+            echo "fetch of $rev failed (attempt ${attempt}/3); retrying" >&2
+            sleep $(( attempt * 10 ))
+        fi
+    done
+    echo "FATAL: could not fetch $rev after 3 attempts" >&2
+    return 1
+}
 git -C "$work" init -q
 git -C "$work" remote add origin https://git.kernel.org/pub/scm/linux/kernel/git/jejb/sbsigntools.git
-git -C "$work" fetch --depth=1 origin "$SOURCE_REV"
+fetch_rev "$work" "$SOURCE_REV"
 git -C "$work" checkout --detach FETCH_HEAD
 [[ $(git -C "$work" rev-parse HEAD) == "$SOURCE_REV" ]]
 [[ $(git -C "$work" ls-tree HEAD lib/ccan.git | awk '{print $3}') == "$CCAN_REV" ]]
 git -C "$work/lib/ccan.git" init -q
 git -C "$work/lib/ccan.git" remote add origin https://github.com/rustyrussell/ccan.git
-git -C "$work/lib/ccan.git" fetch --depth=1 origin "$CCAN_REV"
+fetch_rev "$work/lib/ccan.git" "$CCAN_REV"
 git -C "$work/lib/ccan.git" checkout --detach FETCH_HEAD
 [[ $(git -C "$work/lib/ccan.git" rev-parse HEAD) == "$CCAN_REV" ]]
 cd "$work"
