@@ -507,6 +507,7 @@ fn main() {
                 esp_detected: false,
                 sysroot_was_ro: false,
                 local_package_changes: Default::default(),
+                tpm2_unlocked_luks: Vec::new(),
             };
             (placeholder, false)
         }

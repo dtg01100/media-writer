@@ -356,6 +356,8 @@ pub struct SystemInfo {
     pub sysroot_was_ro: bool,
     /// rpm-ostree changes on top of the booted image (OSTree hosts only).
     pub local_package_changes: super::LocalPackageChanges,
+    /// LUKS devices below /sysroot with a TPM2 key slot (OSTree hosts only).
+    pub tpm2_unlocked_luks: Vec<String>,
 }
 
 impl SystemInfo {
@@ -534,6 +536,12 @@ impl SystemInfo {
             super::LocalPackageChanges::default()
         };
 
+        let tpm2_unlocked_luks = if booted_backend == Some(Backend::Ostree) {
+            super::tpm_unlock::gather()
+        } else {
+            Vec::new()
+        };
+
         Ok(SystemInfo {
             booted_backend,
             booted_image,
@@ -557,6 +565,7 @@ impl SystemInfo {
             grub_tools_available,
             sysroot_was_ro,
             local_package_changes,
+            tpm2_unlocked_luks,
         })
     }
 }

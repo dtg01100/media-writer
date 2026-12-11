@@ -6,6 +6,7 @@ pub mod readiness;
 pub mod secure_boot;
 pub mod snapshot;
 pub mod system_info;
+pub mod tpm_unlock;
 pub mod validate;
 
 pub use local_changes::LocalPackageChanges;
@@ -64,6 +65,9 @@ pub struct PreflightReport {
     /// rpm-ostree changes on top of the booted image. The target image does
     /// not have them, so the migration loses them (tuna-os/media-writer#167 D4).
     pub local_package_changes: LocalPackageChanges,
+    /// LUKS devices below /sysroot with a TPM2 key slot. The boot chain
+    /// change re-measures PCR 7, so they need the TPM enrolled again (#167 B4).
+    pub tpm2_unlocked_luks: Vec<String>,
 }
 
 /// Gather system state and validate it for the OSTree → ComposeFS direction.
@@ -112,6 +116,7 @@ mod tests {
             esp_detected: true,
             sysroot_was_ro: true,
             local_package_changes: Default::default(),
+            tpm2_unlocked_luks: Vec::new(),
         };
         assert!(report.esp_ready_for_systemd_boot);
         assert!(report.grub_tools_available);

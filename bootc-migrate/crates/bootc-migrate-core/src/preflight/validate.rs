@@ -104,6 +104,7 @@ pub fn ostree_to_composefs(sys: SystemInfo) -> PreflightReport {
         grub_tools_available: sys.grub_tools_available,
         sysroot_was_ro: sys.sysroot_was_ro,
         local_package_changes: sys.local_package_changes,
+        tpm2_unlocked_luks: sys.tpm2_unlocked_luks,
     }
 }
 
@@ -136,6 +137,7 @@ mod tests {
             grub_tools_available: true,
             sysroot_was_ro: false,
             local_package_changes: Default::default(),
+            tpm2_unlocked_luks: Vec::new(),
         }
     }
 

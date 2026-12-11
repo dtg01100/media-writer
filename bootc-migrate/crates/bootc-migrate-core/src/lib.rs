@@ -81,6 +81,7 @@ pub mod status;
 pub mod steam_flatpak;
 pub mod sysroot;
 pub mod tee_log;
+pub mod tpm_bridge;
 pub mod transaction;
 pub mod types;
 pub mod xattr;

@@ -174,7 +174,7 @@ pub fn run_migration(
         phase3_create_image(&store, target_image, &pulled_image.config_digest, dry_run)?;
 
     // ---- Phase 4: Stage deployment state ----
-    let _deploy_dir = phase4_stage_deploy(
+    let deploy_dir = phase4_stage_deploy(
         &verity,
         target_image,
         &pulled_image,
@@ -194,6 +194,27 @@ pub fn run_migration(
         bootloader,
         force,
     )?;
+
+    // #167 B4: keep TPM2 auto-unlock across the switch to systemd-boot.
+    // With `--bootloader grub2` the shim stays and PCR 7 does not change, so
+    // the bridge must not add a slot with no PCR binding.
+    if !dry_run
+        && use_systemd_boot
+        && crate::preflight::readiness::tpm2_slots_need_reenrolling(report)
+    {
+        match crate::tpm_bridge::bridge_and_stage(
+            &deploy_dir.join("etc"),
+            &report.tpm2_unlocked_luks,
+        ) {
+            Ok(n) => println!(
+                "[tpm] {n} disk(s) keep unlocking with the TPM; the first boot moves them to a key slot for the new boot chain."
+            ),
+            Err(e) => eprintln!(
+                "Warning: could not prepare TPM2 unlock for the new system ({e:#}). \
+                 The first boot asks for the disk passphrase."
+            ),
+        }
+    }
 
     println!("\n=== MIGRATION COMPLETED ===");
     println!("Staged ComposeFS deployment: {}", verity.as_hex());

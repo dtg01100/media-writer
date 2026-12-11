@@ -1471,6 +1471,7 @@ mod tests {
             grub_tools_available: true,
             sysroot_was_ro: false,
             local_package_changes: Default::default(),
+            tpm2_unlocked_luks: Vec::new(),
         };
         let verity = VerityDigest::from_hex(&"ab".repeat(64));
 
