@@ -165,6 +165,17 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
     if report.is_uefi && !report.systemd_boot_binaries_present {
         issues.push("systemd-boot binaries missing in source OS — migration will extract them from the target image instead.".to_string());
     }
+    // #167 C2: a target signed with its own key (Dakota) starts through its
+    // shim, and the firmware asks once to trust that key.
+    if secure_boot_key_may_need_enrolling(report) {
+        issues.push(
+            "Secure Boot is on. If the new system is signed with its own key, as Dakota is, \
+             its first start shows a blue \"Perform MOK management\" screen once: press a key, \
+             choose \"Enroll MOK\", \"Continue\" and \"Yes\", type the password that the \
+             migration shows at its end, and choose \"Reboot\"."
+                .to_string(),
+        );
+    }
     if report.booted_backend != Some(Backend::Composefs) && !report.grub_tools_available {
         issues.push(
             "No GRUB tools (grub2-reboot, grub2-editenv) — one-shot boot selection may fail."
@@ -228,6 +239,16 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
 /// systemd-boot, which changes PCR 7 for its TPM2 key slots.
 pub fn tpm2_slots_need_reenrolling(report: &PreflightReport) -> bool {
     !report.tpm2_unlocked_luks.is_empty()
+        && report.booted_backend == Some(Backend::Ostree)
+        && report.is_uefi
+        && report.nvram_writable
+        && report.esp_ready_for_systemd_boot
+}
+
+/// Whether the migration switches an OSTree host with Secure Boot on to
+/// systemd-boot, where a target signed with its own key needs a MOK.
+pub fn secure_boot_key_may_need_enrolling(report: &PreflightReport) -> bool {
+    report.secure_boot.enabled == Some(true)
         && report.booted_backend == Some(Backend::Ostree)
         && report.is_uefi
         && report.nvram_writable
@@ -385,6 +406,19 @@ mod tests {
         let r = healthy();
         assert!(readiness_issues(&r).is_empty());
         assert_eq!(gate(&r, false, false), MigrationGate::Proceed);
+    }
+
+    #[test]
+    fn secure_boot_names_the_key_enrollment_screen_without_refusing() {
+        let mut r = healthy();
+        assert!(!secure_boot_key_may_need_enrolling(&r));
+        r.secure_boot.enabled = Some(true);
+        assert!(secure_boot_key_may_need_enrolling(&r));
+        let before = readiness_issues(&healthy()).len();
+        assert_eq!(readiness_issues(&r).len(), before + 1);
+        assert_eq!(gate(&r, false, false), MigrationGate::Proceed);
+        r.esp_ready_for_systemd_boot = false;
+        assert!(!secure_boot_key_may_need_enrolling(&r));
     }
 
     /// A system that is not a bootc deployment at all: nothing to migrate.

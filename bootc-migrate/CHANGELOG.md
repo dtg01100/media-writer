@@ -24,6 +24,27 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
+### Fixed (Secure Boot, #167 C2)
+- With Secure Boot on, a migration to Dakota left a system that the firmware
+  could not start through the new boot entry: the migration installed the
+  unsigned systemd-boot, and Dakota signs its signed copy and its kernel with
+  its own key, which the firmware does not trust. The migration now takes the
+  signed systemd-boot when the image ships one, as `bootctl install` does.
+  With Secure Boot on and a target that ships its own shim (Dakota), it puts
+  that chain on the ESP as `dakota-secure-boot enroll` does (shim, MokManager,
+  systemd-boot as `grubx64.efi`, in `\EFI\dakota` and `\EFI\BOOT`), makes it
+  the first boot entry, and queues the target's key with mokutil. The first
+  start shows MokManager once to confirm the key. The readiness report and
+  the end of the migration say what to choose and the password.
+- The Secure Boot preflight checks the target's shim against the firmware
+  `db` when the migration starts through it, and refuses before any change
+  when mokutil is missing.
+- `rollback` no longer takes the target's own shim entry for the way back
+  to the OSTree system.
+- The Secure Boot preflight now reads the firmware `db`. It looked for it
+  under the global variable GUID, where firmware never puts it, so it
+  reported "UEFI db unreadable" and checked no loader's signer.
+
 ### Fixed (containers after the migration, #167 D6)
 - On a target with SELinux disabled, such as Dakota, the first-boot repair
   clears the SELinux labels that podman containers kept from an SELinux

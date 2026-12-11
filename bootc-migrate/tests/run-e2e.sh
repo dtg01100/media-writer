@@ -138,10 +138,11 @@ if [ "$E2E_LIVED_IN" = "1" ] && [ "${E2E_MODE}" != "composefs-migrate" ]; then
 fi
 # C2-C4, B7, E3 and E4 of tuna-os/media-writer#167: one knob per cell.
 # composefs-migrate mode only.
-# E2E_FIRMWARE: uefi (default); secureboot (OVMF with the Microsoft keys
-#   enrolled and Secure Boot on: Dakota must boot with it on, or the
-#   migration must refuse before it changes anything); bios (SeaBIOS: the
-#   migration must refuse and change nothing).
+# E2E_FIRMWARE: uefi (default); secureboot (SMM OVMF with the Microsoft keys
+#   enrolled and Secure Boot on: the migration starts Dakota through its
+#   shim, the harness confirms the queued key in MokManager, and Dakota must
+#   boot with Secure Boot enforcing); bios (SeaBIOS: the migration must
+#   refuse and change nothing).
 # E2E_FILL_DISK=1: fill the disk until the migration cannot fit; it must
 #   refuse and change nothing.
 # E2E_WINDOWS_ESP=1: put a Windows Boot Manager on the same ESP and in the
@@ -772,11 +773,20 @@ if [ -z "$OVMF_PATH" ] || [ -z "$OVMF_VARS_TEMPLATE" ]; then
     exit 1
 fi
 if [ "$E2E_FIRMWARE" = secureboot ]; then
-    # Ubuntu's ovmf: the SMM build, and VARS with the Microsoft KEK and db
-    # enrolled and Secure Boot on.
-    OVMF_PATH=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
-    OVMF_VARS_TEMPLATE=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
-    if [ ! -f "$OVMF_PATH" ] || [ ! -f "$OVMF_VARS_TEMPLATE" ]; then
+    # The SMM build of OVMF, and VARS with the Microsoft KEK and db enrolled
+    # and Secure Boot on: the pair the Windows E2E boots, from its pinned
+    # dockurr/windows image (Debian's build).
+    SECBOOT_FW_IMAGE="${E2E_SECBOOT_FW_IMAGE:-docker.io/dockurr/windows:6.02}"
+    SECBOOT_FW_DIR="$WORKSPACE_DIR/secboot-fw"
+    mkdir -p "$SECBOOT_FW_DIR"
+    fw_ctr=$(sudo podman create --entrypoint /bin/true "$SECBOOT_FW_IMAGE")
+    sudo podman cp "$fw_ctr:/usr/share/OVMF/OVMF_CODE_4M.ms.fd" "$SECBOOT_FW_DIR/OVMF_CODE_4M.ms.fd"
+    sudo podman cp "$fw_ctr:/usr/share/OVMF/OVMF_VARS_4M.ms.fd" "$SECBOOT_FW_DIR/OVMF_VARS_4M.ms.fd"
+    sudo podman rm -f "$fw_ctr" >/dev/null
+    sudo chown -R "$(id -u):$(id -g)" "$SECBOOT_FW_DIR"
+    OVMF_PATH="$SECBOOT_FW_DIR/OVMF_CODE_4M.ms.fd"
+    OVMF_VARS_TEMPLATE="$SECBOOT_FW_DIR/OVMF_VARS_4M.ms.fd"
+    if [ ! -s "$OVMF_PATH" ] || [ ! -s "$OVMF_VARS_TEMPLATE" ]; then
         echo "ERROR: E2E_FIRMWARE=secureboot needs $OVMF_PATH and $OVMF_VARS_TEMPLATE" >&2
         exit 1
     fi
@@ -995,6 +1005,9 @@ cleanup() {
     # Clean up the LUKS passphrase injector + its FIFO.
     if [ -n "${PW_INJECTOR_PID:-}" ]; then
         kill "$PW_INJECTOR_PID" 2>/dev/null || true
+    fi
+    if [ -n "${MOK_DRIVER_PID:-}" ]; then
+        kill "$MOK_DRIVER_PID" 2>/dev/null || true
     fi
     exec 9>&- 2>/dev/null || true
     rm -f /tmp/e2e-qemu-stdin 2>/dev/null || true
@@ -1444,8 +1457,14 @@ if [ "$SKIP_SETUP" = false ] || [ ! -f "$OVMF_VARS" ]; then
     chmod u+w "$OVMF_VARS"
     # OVMF expects VARS to match the pflash region size; the template may be
     # smaller than the runtime size (e.g. 528 KB header vs 4 MB pflash). Pad.
-    CODE_SIZE=$(stat -c %s "$OVMF_PATH")
-    truncate -s "$CODE_SIZE" "$OVMF_VARS"
+    # Not for Secure Boot (#167 C2): the SMM build's 4M CODE+VARS pair fills
+    # the flash region as it is. Padded VARS faulted the firmware during SMM
+    # setup (#UD at 0x30000; runs 48555886581 to 48763478031, which blamed
+    # the runners), and unpadded it boots (run 48769570598).
+    if [ "$E2E_FIRMWARE" != secureboot ]; then
+        CODE_SIZE=$(stat -c %s "$OVMF_PATH")
+        truncate -s "$CODE_SIZE" "$OVMF_VARS"
+    fi
 fi
 
 # For tpm2-luks the encrypted root's unlock key is sealed to a TPM2 device, so
@@ -1523,6 +1542,61 @@ if [ "$IS_LUKS" = true ]; then
     PW_INJECTOR_PID=$!
 fi
 
+# #167 C2: Dakota signs systemd-boot and its kernel with its own key, so the
+# migration queues that key in the MOK list and the first start of Dakota
+# stops in MokManager. Answer it over the serial console as a user would:
+# "Enroll MOK", "Continue", "Yes", the password, "Reboot". Each step
+# waits for its screen in the serial log, read past the previous step.
+MOK_PASSWORD=dakota
+serial_text_from() {
+    # The serial log from byte $1 on, without terminal control sequences.
+    tail -c +"$1" qemu.log 2>/dev/null | perl -pe 's/\e\[[0-9;?]*[A-Za-z]//g; s/[\x00-\x08\x0e-\x1f]//g'
+}
+mok_step() {
+    # mok_step <pattern> <keys>: wait up to 120 s for <pattern> past
+    # MOK_OFFSET, then send <keys> (printf format) and move MOK_OFFSET on.
+    local pattern="$1" keys="$2" i
+    for i in $(seq 1 120); do
+        if serial_text_from "$MOK_OFFSET" | grep -aqiE "$pattern"; then
+            sleep 2
+            MOK_OFFSET=$(( $(stat -c %s qemu.log) + 1 ))
+            # shellcheck disable=SC2059
+            printf "$keys" >&9
+            echo "[mok] '$pattern' -> sent keys"
+            return 0
+        fi
+        sleep 1
+    done
+    echo "[mok] WARNING: no '$pattern' on the serial console within 120 s"
+    return 1
+}
+if [ "$E2E_FIRMWARE" = secureboot ]; then
+    if [ "$QEMU_STDIN" = /dev/null ]; then
+        PW_FIFO=/tmp/e2e-qemu-stdin
+        rm -f "$PW_FIFO"
+        mkfifo "$PW_FIFO"
+        exec 9<>"$PW_FIFO"
+        QEMU_STDIN="$PW_FIFO"
+    fi
+    (
+        MOK_OFFSET=1
+        down=$'\e[B'
+        while sleep 2; do
+            serial_text_from "$MOK_OFFSET" | grep -aqi 'Perform MOK management' || continue
+            echo "[mok] MokManager is waiting; enrolling the queued key (#167 C2)"
+            # With "mokutil --timeout -1" shim opens the menu at once, on
+            # "Continue boot"; one down selects "Enroll MOK".
+            mok_step 'Perform MOK management' "${down}\r" &&
+                mok_step 'View key 0' "${down}\r" &&
+                mok_step 'Enroll the key' "${down}\r" &&
+                mok_step 'Password' "${MOK_PASSWORD}\r" &&
+                mok_step 'Reboot' '\r' &&
+                echo "[mok] enrolled; MokManager reboots"
+        done
+    ) &
+    MOK_DRIVER_PID=$!
+fi
+
 # Run QEMU in the background
 # q35 + a writable VARS pflash is required for OVMF NV-variable persistence.
 # On the default `pc` machine OVMF treats variable updates as volatile and
@@ -1534,6 +1608,9 @@ case "$E2E_FIRMWARE" in
     uefi) FIRMWARE_ARGS=(-machine q35
         -drive "if=pflash,format=raw,readonly=on,file=$OVMF_PATH"
         -drive "if=pflash,format=raw,file=$OVMF_VARS") ;;
+    # SMM keeps the variable store out of the guest OS's reach, which is
+    # what makes Secure Boot enforce. The 4M SMM CODE+VARS pair fills the
+    # flash region as it is, so the VARS is not padded above.
     secureboot) FIRMWARE_ARGS=(-machine "q35,smm=on"
         -global "driver=cfi.pflash01,property=secure,value=on"
         -drive "if=pflash,format=raw,unit=0,readonly=on,file=$OVMF_PATH"
@@ -1657,7 +1734,6 @@ secure_boot_state() {
     ssh $SSH_OPTS root@localhost \
         "od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{print \$NF}'"
 }
-
 
 # Stream high-signal qemu serial output to stdout (full log is on disk in qemu.log).
 vm_tail vm-serial &
@@ -3900,7 +3976,7 @@ if [ "$E2E_CROSS_FAMILY" = "1" ] && [ "$IS_PACKAGE_INSTALL" != true ]; then
     MIGRATE_CMD="$MIGRATE_CMD --accept-cross-base"
 fi
 
-if [ "$E2E_EXPECT_REFUSAL" = 1 ] || [ "$E2E_FIRMWARE" = secureboot ]; then
+if [ "$E2E_EXPECT_REFUSAL" = 1 ]; then
     # --force waives gates; a cell that tests a refusal must not pass it.
     MIGRATE_CMD="${MIGRATE_CMD/ --force/}"
 fi
@@ -3917,7 +3993,7 @@ fill=$(( avail - 2 * 1024 * 1024 * 1024 ))
 df -h /sysroot /var
 FILL
 fi
-if [ "$E2E_EXPECT_REFUSAL" = 1 ] || [ "$E2E_FIRMWARE" = secureboot ]; then
+if [ "$E2E_EXPECT_REFUSAL" = 1 ]; then
     BOOT_STATE_BEFORE=$(boot_state_snapshot)
     echo "$BOOT_STATE_BEFORE" | sed 's/^/  [boot-state] /' | head -60
 fi
@@ -4013,7 +4089,7 @@ fetch_tui_artifacts() {
     ls -la "$WORKSPACE_DIR"/tui-*.cast "$WORKSPACE_DIR"/tui-snapshots 2>/dev/null || true
 }
 
-if [ "${MIGRATE_RC:-1}" != "0" ] && { [ "$E2E_EXPECT_REFUSAL" = 1 ] || [ "$E2E_FIRMWARE" = secureboot ]; }; then
+if [ "${MIGRATE_RC:-1}" != "0" ] && [ "$E2E_EXPECT_REFUSAL" = 1 ]; then
     assert_refusal_changed_nothing "E2E_FIRMWARE=$E2E_FIRMWARE E2E_FILL_DISK=$E2E_FILL_DISK"
 fi
 if [ "${MIGRATE_RC:-1}" = "0" ] && [ "$E2E_EXPECT_REFUSAL" = 1 ]; then
@@ -4897,8 +4973,16 @@ wait_for_ssh_with_msg() {
 
 # Capture the Boot#### entry for the Fedora\shim path and Linux Boot Manager.
 # awk: strip all non-digits from Boot####* → bare hex number (0007, 0008).
-FEDORA_BOOTNUM=$(ssh $SSH_OPTS root@localhost "efibootmgr -v 2>/dev/null | awk '/shimx64.efi/ { gsub(/[^0-9]/, \"\", \$1); print \$1; exit }'")
-SDBOOT_BOOTNUM=$(ssh $SSH_OPTS root@localhost "efibootmgr -v 2>/dev/null | awk '/Linux Boot Manager/ { gsub(/[^0-9]/, \"\", \$1); print \$1; exit }'")
+# With Secure Boot on (#167 C2) the migrated system starts through Dakota's
+# own shim (\EFI\dakota\shimx64.efi), not through "Linux Boot Manager".
+NVRAM_NOW=$(ssh $SSH_OPTS root@localhost "efibootmgr -v 2>/dev/null" || true)
+# The source's shim is any shim but Dakota's: \EFI\fedora on Bluefin,
+# \EFI\centos on Bluefin LTS. (Under errexit and pipefail, a grep that
+# matches nothing must not end the run: run 48780914772.)
+FEDORA_BOOTNUM=$(echo "$NVRAM_NOW" | grep -i 'shimx64\.efi' | grep -vi 'dakota.shimx64' \
+    | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p' | head -n 1 || true)
+SDBOOT_BOOTNUM=$(echo "$NVRAM_NOW" | grep -iE 'Linux Boot Manager|dakota.shimx64\.efi' \
+    | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\).*/\1/p' | head -n 1 || true)
 if [ -z "$FEDORA_BOOTNUM" ] || [ -z "$SDBOOT_BOOTNUM" ]; then
     echo "FAIL: could not locate shim ($FEDORA_BOOTNUM) or Linux Boot Manager ($SDBOOT_BOOTNUM) in efibootmgr"
     ssh $SSH_OPTS root@localhost "efibootmgr -v" >&2

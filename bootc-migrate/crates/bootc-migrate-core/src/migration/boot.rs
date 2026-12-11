@@ -312,8 +312,14 @@ pub fn phase5_setup_bootloader(
         let esp = esp.as_ref().unwrap();
         let esp_path = Path::new(esp);
 
-        match install_systemd_boot_from_target(esp_path, &mount_path, target_image, mount_ok) {
-            Ok(()) => {
+        match install_systemd_boot_from_target(
+            esp_path,
+            &mount_path,
+            target_image,
+            mount_ok,
+            report.secure_boot.enabled == Some(true),
+        ) {
+            Ok(shim_layout) => {
                 // Copy composefs kernel+initrd to ESP via registry stream (raw EROFS reads
                 // return zero-filled content past the inline threshold).
                 let boot_dir_name = format!("bootc_composefs-{}", verity.as_hex());
@@ -424,8 +430,13 @@ pub fn phase5_setup_bootloader(
                 fs::write(esp_path.join("loader/loader.conf"), loader_conf)
                     .context("failed to write loader.conf")?;
 
-                // Register Linux Boot Manager in NVRAM (best-effort).
-                register_systemd_boot_nvram(esp);
+                // Register the loader in NVRAM (best-effort). With the shim
+                // chain, an entry for systemd-boot itself would not start
+                // with Secure Boot on.
+                match shim_layout {
+                    Some(layout) => register_shim_nvram(esp, layout),
+                    None => register_systemd_boot_nvram(esp),
+                }
 
                 sd_boot_installed = true;
                 println!(
@@ -712,7 +723,8 @@ fn install_systemd_boot_from_target(
     mount_path: &Path,
     target_image: &str,
     mount_ok: bool,
-) -> Result<()> {
+    secure_boot: bool,
+) -> Result<Option<&'static shim_chain::ShimLayout>> {
     // The sealed composefs overlay mount exposes real file content, so the
     // systemd-boot binary is read straight off the mount (with a registry
     // fallback for the unusual case where it's absent from the mount).
@@ -733,23 +745,130 @@ fn install_systemd_boot_from_target(
     let removable_dir = esp_path.join("EFI/BOOT");
     fs::create_dir_all(&removable_dir)?;
 
+    // Like `bootctl install`, take the signed systemd-boot when the image
+    // ships one (#167 C2: Dakota signs it with its own key, and the unsigned
+    // copy can never start with Secure Boot on).
     let sd_dst = sd_dir.join("systemd-bootx64.efi");
-    extract_files_preferring_mount(
-        mount_path,
-        target_image,
-        &[(
-            Path::new("/usr/lib/systemd/boot/efi/systemd-bootx64.efi"),
-            &sd_dst,
-        )],
-    )
-    .context("failed to install systemd-bootx64.efi from target image")?;
+    let signed = Path::new(shim_chain::SIGNED_SYSTEMD_BOOT);
+    let sd_src = if mount_ok {
+        if mount_path.join(signed.strip_prefix("/")?).is_file() {
+            signed
+        } else {
+            Path::new(shim_chain::SYSTEMD_BOOT)
+        }
+    } else if extract_files_preferring_mount(mount_path, target_image, &[(signed, &sd_dst)]).is_ok()
+    {
+        signed
+    } else {
+        Path::new(shim_chain::SYSTEMD_BOOT)
+    };
+    extract_files_preferring_mount(mount_path, target_image, &[(sd_src, &sd_dst)])
+        .context("failed to install systemd-bootx64.efi from target image")?;
+    println!("[phase5] systemd-boot from {}", sd_src.display());
 
     // Mirror to removable-media path. Local copy of the freshly-extracted (real) bytes
     // is safe — no EROFS in the read path.
     fs::copy(&sd_dst, removable_dir.join("BOOTX64.EFI"))
         .context("failed to install BOOTX64.EFI removable-media loader")?;
 
-    Ok(())
+    if !secure_boot {
+        return Ok(None);
+    }
+    let Some(layout) = shim_chain::find_in_mount(mount_path) else {
+        return Ok(None);
+    };
+    if sd_src != signed {
+        bail!(
+            "the target image ships a shim in /{} but no signed systemd-boot at {}",
+            layout.image_dir,
+            shim_chain::SIGNED_SYSTEMD_BOOT
+        );
+    }
+    // Queue the image's key first, so shim trusts systemd-boot and the
+    // kernel. A failure here installs no shim.
+    let scratch = tempfile::tempdir().context("creating a directory for the Secure Boot key")?;
+    let cert = scratch.path().join(layout.cert);
+    extract_files_preferring_mount(
+        mount_path,
+        target_image,
+        &[(layout.image_file(layout.cert).as_path(), cert.as_path())],
+    )
+    .context("failed to read the target's Secure Boot key")?;
+    match shim_chain::queue_mok_enrollment(&cert, layout.mok_password)? {
+        shim_chain::MokState::Enrolled => {
+            println!("[secure-boot] {}'s key is enrolled already.", layout.label);
+        }
+        shim_chain::MokState::Queued => {
+            println!(
+                "[secure-boot] queued {}'s key for enrollment.",
+                layout.label
+            );
+            println!("{}", shim_chain::mok_instructions(layout));
+        }
+    }
+    // Start through the image's shim.
+    let files: Vec<(PathBuf, PathBuf)> = shim_chain::esp_files(layout, signed)
+        .into_iter()
+        .map(|(src, dst)| (src, esp_path.join(dst)))
+        .collect();
+    let pairs: Vec<(&Path, &Path)> = files
+        .iter()
+        .map(|(src, dst)| (src.as_path(), dst.as_path()))
+        .collect();
+    extract_files_preferring_mount(mount_path, target_image, &pairs)
+        .context("failed to install the target's shim chain on the ESP")?;
+    println!(
+        "[secure-boot] installed shim -> systemd-boot in \\EFI\\{}",
+        layout.esp_dir
+    );
+
+    Ok(Some(layout))
+}
+
+/// Register the target's shim in UEFI NVRAM and put it first in BootOrder.
+/// Best-effort like [`register_systemd_boot_nvram`]: the removable-media
+/// copy of shim at `\EFI\BOOT\BOOTX64.EFI` remains when this fails.
+fn register_shim_nvram(esp_path: &str, layout: &shim_chain::ShimLayout) {
+    let loader = layout.loader();
+    let listed = Command::new("efibootmgr")
+        .arg("-v")
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).to_ascii_lowercase())
+        .unwrap_or_default();
+    if listed.contains(&loader.to_ascii_lowercase()) {
+        println!("{loader} is already registered in UEFI NVRAM.");
+        return;
+    }
+    let Some((disk, part)) = get_esp_disk_and_part(esp_path) else {
+        eprintln!(
+            "Warning: could not parse ESP device for efibootmgr. The shim is on the ESP \
+             at \\EFI\\BOOT\\BOOTX64.EFI (removable-media path) but no NVRAM entry was created."
+        );
+        return;
+    };
+    // efibootmgr --create puts the new entry first in BootOrder.
+    match Command::new("efibootmgr")
+        .args([
+            "--create",
+            "--disk",
+            &disk,
+            "--part",
+            &part,
+            "--loader",
+            &loader,
+            "--label",
+            layout.label,
+        ])
+        .status()
+    {
+        Ok(s) if s.success() => println!("Registered '{}' ({loader}) in UEFI NVRAM.", layout.label),
+        Ok(s) => eprintln!(
+            "Warning: efibootmgr --create failed (exit {:?}). \
+             Removable-media loader at \\EFI\\BOOT\\BOOTX64.EFI remains as fallback.",
+            s.code()
+        ),
+        Err(e) => eprintln!("Warning: failed to invoke efibootmgr ({e})."),
+    }
 }
 
 /// Register `Linux Boot Manager` in UEFI NVRAM pointing at the systemd-boot loader.

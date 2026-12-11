@@ -22,6 +22,10 @@ use tempfile::NamedTempFile;
 
 /// Linux's EFI variable namespace GUID.
 const EFI_GLOBAL_VARIABLE_GUID: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
+/// EFI_IMAGE_SECURITY_DATABASE_GUID: the namespace of `db` and `dbx`. `db`
+/// is not a global variable; reading it there found nothing on every real
+/// firmware, so the preflight never checked a loader (#167 C2).
+const EFI_IMAGE_SECURITY_DATABASE_GUID: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
 const EFI_CERT_X509_GUID: [u8; 16] = [
     0xa1, 0x59, 0xc0, 0xa5, 0xe4, 0x94, 0xa7, 0x4a, 0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72,
 ];
@@ -129,7 +133,7 @@ pub fn parse_secure_boot_variable(raw: &[u8]) -> Option<bool> {
 /// abort a migration before the target image has even been inspected.
 pub fn read_from_efivars(efivars: &Path) -> SecureBootFacts {
     let secure_boot = efivars.join(format!("SecureBoot-{EFI_GLOBAL_VARIABLE_GUID}"));
-    let db = efivars.join(format!("db-{EFI_GLOBAL_VARIABLE_GUID}"));
+    let db = efivars.join(format!("db-{EFI_IMAGE_SECURITY_DATABASE_GUID}"));
     let enabled = fs::read(secure_boot)
         .ok()
         .and_then(|raw| parse_secure_boot_variable(&raw));
@@ -712,7 +716,9 @@ mod tests {
     fn reads_secure_boot_facts_from_efivarfs_shape() {
         let dir = tempdir().unwrap();
         let secure_boot_name = format!("SecureBoot-{EFI_GLOBAL_VARIABLE_GUID}");
-        let db_name = format!("db-{EFI_GLOBAL_VARIABLE_GUID}");
+        // The name efivarfs gives `db` (run 48775323988 found no db under
+        // the global GUID on OVMF with the Microsoft keys).
+        let db_name = "db-d719b2cb-3d3a-4596-a3bc-dad00e67656f";
         fs::write(dir.path().join(secure_boot_name), [7, 0, 0, 0, 1]).unwrap();
         let mut db = vec![7, 0, 0, 0];
         db.extend(signature_list(

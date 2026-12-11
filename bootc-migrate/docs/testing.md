@@ -37,6 +37,7 @@ The Bluefin sources are `ghcr.io/ublue-os/bluefin:stable` (Fedora 45) and `:lts`
 |---|---|---|
 | bluefin stable → dakota (btrfs) | new-gen host path: probe → delegation ladder → builder | active |
 | bluefin gts, latest, dx, nvidia-open and dx-nvidia-open → dakota (NVIDIA images → dakota-nvidia) | the other images Bluefin users run (tuna-os/media-writer#167 A2-A7). The NVIDIA cells boot with no GPU | added, non-gating |
+| bluefin stable → dakota (`E2E_FIRMWARE=secureboot`) | Secure Boot (#167 C2) with the SMM OVMF build and the Microsoft-key VARS: the migration starts Dakota through its shim, queues Dakota's key, the harness confirms it in MokManager over the serial console, and the migrated system boots with Secure Boot enforcing | added, non-gating |
 | bluefin LTS → dakota (ext4) | legacy fast path, ext4 fs-verity | active |
 | bluefin LTS → dakota (xfs+LUKS) | loopback store, passphrase injection | active |
 | bluefin LTS → dakota (xfs+LVM+LUKS, split /var) | worst-case storage stack | active |
@@ -45,7 +46,6 @@ The Bluefin sources are `ghcr.io/ublue-os/bluefin:stable` (Fedora 45) and `:lts`
 | bluefin stable → aurora (ostree-rebase mode) | cross-DE native `/etc` merge probe (#80) | active, non-gating |
 | bluefin stable → dakota (tui-migrate mode) | TUI wizard + Config Drift Review event loops on a pty (`tests/tui-e2e-driver.py`), then the full composefs pipeline + all default-mode assertions | active, gating |
 | bluefin stable → dakota (`lived_in: true`, `tests/lived-in.sh`) | a lived-in Bluefin (D3-D12 of tuna-os/media-writer#167): an rpm-ostree layered package that must not carry over, an administrator with UID 1000 and a second one with UID 1500, rootless podman and distrobox containers, Wi-Fi and WireGuard profiles, hostname, time zone, locale and keymap, a `chrony.conf` edit, dconf settings and a user extension, a CUPS printer, the SSH host keys and Homebrew. The seed writes its expectations to the host, and the check after the migration reads them from there | added, non-gating |
-| ublue-os bluefin stable → dakota, `E2E_FIRMWARE=secureboot` | OVMF with the Microsoft keys and Secure Boot on (tuna-os/media-writer#167 C2): Dakota boots with Secure Boot on, or the migration refuses and changes nothing | knob only: no cell, because the hosted runners cannot run SMM firmware |
 | ublue-os bluefin stable, `E2E_FIRMWARE=bios` | legacy BIOS (tuna-os/media-writer#167 C3): the migration refuses, and the deployments, BLS entries, GRUB environment, ESP files, NVRAM and composefs state are the same before and after, also after a reboot | added, non-gating |
 | ublue-os bluefin stable → dakota, `E2E_WINDOWS_ESP=1` | a Windows Boot Manager on the same ESP and in the NVRAM (tuna-os/media-writer#167 C4): its files and entry stay, and systemd-boot lists Windows | added, non-gating |
 | ublue-os bluefin stable, `E2E_FILL_DISK=1` | a disk with 2 GiB free (tuna-os/media-writer#167 B7): the same refusal checks as the BIOS cell | added, non-gating |

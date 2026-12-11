@@ -90,6 +90,20 @@
   allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service systemd-modules-load.service nvidia-cdi-refresh.service nvidia-cdi-refresh.path
   disk_size: 60G
   allow_failure: true
+- name: bluefin -> dakota with Secure Boot on (#167 C2)
+  base: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  # The SMM OVMF build with the Microsoft keys. Dakota signs its own
+  # systemd-boot and kernel, so the migration starts it through its shim,
+  # queues Dakota's key with mokutil, and the harness answers MokManager
+  # over the serial console. The migrated system must boot with Secure
+  # Boot enforcing, and the rollback must work.
+  # Non-gating until it has three green nightly runs in a row.
+  firmware: secureboot
+  expect_dm: gdm
+  allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
+  disk_size: 60G
+  allow_failure: true
 - name: bluefin LTS -> dakota (systemd-boot + composefs)
   base: ghcr.io/ublue-os/bluefin:lts
   target: ghcr.io/projectbluefin/dakota:stable
