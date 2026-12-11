@@ -40,6 +40,13 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   linked the build host's `libssl.so.3`, and it did not start on Fedora 45,
   which has only OpenSSL 4 (`libssl.so.4`). Current Bluefin is Fedora 45.
 
+### Fixed (retry after an interrupted migration)
+- The free-space check counts target data left by an interrupted run. A retry
+  can reuse the target image and native ComposeFS store; on XFS it also counts
+  allocated space in the saved store image, which is reclaimed before the next
+  pull. A power cut no longer makes the next run fail just because the earlier
+  run left target data behind.
+
 ### Fixed (himachal, Utah to Ohio, 2026-12-04)
 - The first-boot repair checks the identity manifest on up to 8 threads
   (`BOOTC_MIGRATE_REPAIR_JOBS`). It shows its progress on the boot splash
