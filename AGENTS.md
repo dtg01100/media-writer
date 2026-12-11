@@ -7,7 +7,7 @@ This fork (`projectbluefin/media-writer`) has a strict scope:
 - **Bluefin Dakota only:** It installs **Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) only. It does not support `ghcr.io/ublue-os/*`, TunaOS, or other images.
 - **Windows and Linux only:** It supports Windows (`windows/`), Linux (`linux/`, `bootc-migrate/`), and the browser ISO builder (`iso-builder/`). **It does not support Macs or macOS** (neither Apple Silicon nor Intel Macs). Do not port upstream `macos/` PRs or add Mac features.
 - **No Anaconda:** Bluefin Dakota does not use Anaconda. Do not add or port Anaconda partition or btrfs layout tests or workarounds.
-- **No blind upstream ports:** Do not port `tuna-os/media-writer` PRs that add Macs, Anaconda, or non-Dakota images.
+- **No blind upstream ports:** Do not port `tuna-os/media-writer` PRs that add Macs, Anaconda, or non-Dakota images. [`docs/upstream-ports.md`](docs/upstream-ports.md) has the check and the port steps.
 - **Rule order:** These fork-scope rules in root `AGENTS.md` always win over any upstream notes in subtree `AGENTS.md` files.
 
 Bluefin Media Writer is one repository for Bluefin Dakota on Windows and Linux:
