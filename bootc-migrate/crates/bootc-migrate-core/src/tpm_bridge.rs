@@ -62,8 +62,9 @@ pub fn tpm2_keyslots(luks_json: &str) -> BTreeSet<String> {
 /// Whether `slot` is the temporary, boot-chain-unbound key slot the
 /// migration adds, per `luks_json`: the slot still exists in the LUKS
 /// keyslot table, a `systemd-tpm2` token points at it, and that token has
-/// an empty `tpm2-pcrs` list. A slot bound to PCRs, one no token names, or
-/// one that is gone is not ours to wipe.
+/// an empty `tpm2-pcrs` list with no signed-PCR-policy or pcrlock fields.
+/// A slot bound to PCRs, to a signed policy or to a pcrlock policy, one no
+/// token names, or one that is gone is not ours to wipe.
 pub fn is_unbound_tpm2_slot(luks_json: &str, slot: &str) -> bool {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(luks_json) else {
         return false;
@@ -84,7 +85,36 @@ pub fn is_unbound_tpm2_slot(luks_json: &str, slot: &str) -> bool {
                 && t.get("tpm2-pcrs")
                     .and_then(|p| p.as_array())
                     .is_some_and(|pcrs| pcrs.is_empty())
+                && !has_policy_binding(t)
         })
+}
+
+/// Whether a `systemd-tpm2` token binds its slot to boot state through a
+/// field an empty `tpm2-pcrs` list does not show: a signed PCR policy
+/// (`tpm2_pubkey`, `tpm2_pubkey_pcrs`, `tpm2_pubkey_ref`) or a pcrlock
+/// policy (`tpm2_pcrlock`, `tpm2_pcrlock_nv`). systemd writes these names
+/// with underscores; matching the families instead of a fixed list also
+/// catches a field a later version adds. A field that is absent, `null`,
+/// `false`, or empty does not bind the slot.
+fn has_policy_binding(token: &serde_json::Value) -> bool {
+    token.as_object().is_some_and(|fields| {
+        fields.iter().any(|(key, value)| {
+            let family = key.to_ascii_lowercase().replace('-', "_");
+            (family.starts_with("tpm2_pubkey") || family.starts_with("tpm2_pcrlock"))
+                && is_set_field(value)
+        })
+    })
+}
+
+fn is_set_field(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => false,
+        serde_json::Value::Bool(set) => *set,
+        serde_json::Value::String(text) => !text.is_empty(),
+        serde_json::Value::Array(items) => !items.is_empty(),
+        serde_json::Value::Object(fields) => !fields.is_empty(),
+        serde_json::Value::Number(_) => true,
+    }
 }
 
 /// The one key slot that `after` has and `before` does not.
@@ -292,6 +322,14 @@ mod tests {
     const BEFORE: &str = r#"{"keyslots":{"0":{},"1":{}},"tokens":{"0":{"type":"systemd-tpm2","keyslots":["1"],"tpm2-pcrs":[7]}}}"#;
     const AFTER: &str = r#"{"keyslots":{"0":{},"1":{},"2":{}},"tokens":{"0":{"type":"systemd-tpm2","keyslots":["1"],"tpm2-pcrs":[7]},"1":{"type":"systemd-tpm2","keyslots":["2"],"tpm2-pcrs":[]}}}"#;
 
+    /// `AFTER`, with `extra` fields added to the token that names the
+    /// temporary slot 2.
+    fn after_with(extra: &str) -> String {
+        format!(
+            r#"{{"keyslots":{{"0":{{}},"1":{{}},"2":{{}}}},"tokens":{{"0":{{"type":"systemd-tpm2","keyslots":["1"],"tpm2-pcrs":[7]}},"1":{{"type":"systemd-tpm2","keyslots":["2"],"tpm2-pcrs":[],{extra}}}}}}}"#
+        )
+    }
+
     #[test]
     fn finds_the_added_tpm2_slot() {
         assert_eq!(tpm2_keyslots(BEFORE), BTreeSet::from(["1".to_string()]));
@@ -317,6 +355,27 @@ mod tests {
         // A slot that is gone from the keyslot table.
         let gone = r#"{"keyslots":{"0":{}},"tokens":{"0":{"type":"systemd-tpm2","keyslots":["1"],"tpm2-pcrs":[]}}}"#;
         assert!(!is_unbound_tpm2_slot(gone, "1"));
+        // #514: a signed PCR policy or a pcrlock policy also has an empty
+        // tpm2-pcrs list, but it binds the slot to boot state, so the slot
+        // is not ours to wipe.
+        for extra in [
+            r#""tpm2_pubkey":"cHVia2V5""#,
+            r#""tpm2_pubkey_pcrs":[7]"#,
+            r#""tpm2_pubkey_ref":"/etc/tpm2/pubkey.pem""#,
+            r#""tpm2_pcrlock":true"#,
+            r#""tpm2_pcrlock_nv":"cGl2""#,
+            r#""tpm2-pubkey-pcrs":[7]"#,
+        ] {
+            assert!(
+                !is_unbound_tpm2_slot(&after_with(extra), "2"),
+                "{extra} binds the slot to boot state"
+            );
+        }
+        // A policy field that is explicitly off, or empty, binds nothing.
+        assert!(is_unbound_tpm2_slot(
+            &after_with(r#""tpm2_pcrlock":false,"tpm2_pubkey_pcrs":[]"#),
+            "2"
+        ));
         // A token of another type does not count.
         let other = r#"{"keyslots":{"0":{},"1":{}},"tokens":{"0":{"type":" passphrase","keyslots":["1"],"tpm2-pcrs":[]}}}"#;
         assert!(!is_unbound_tpm2_slot(other, "1"));

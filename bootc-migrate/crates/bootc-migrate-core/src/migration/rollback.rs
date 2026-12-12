@@ -371,16 +371,18 @@ fn open_tpm_slots(deploy_root: &Path) -> Vec<(String, String, String)> {
 /// releasing the disk key to any boot chain. A slot is wiped only when the
 /// device's LUKS metadata proves it is still the migration's temporary slot:
 /// the slot exists, a `systemd-tpm2` token points at it, and that token has
-/// an empty `tpm2-pcrs` list (maintainer decision, PR #456 review). If any
-/// check fails, or the wipe fails, the slot stays and the warning names it
-/// with the exact command that removes it.
+/// an empty `tpm2-pcrs` list with no signed-PCR-policy or pcrlock fields
+/// (maintainer decision, PR #456 review; #514). If any check fails, or the
+/// wipe fails, the slot stays and the warning names it with the exact
+/// command that removes it.
 fn wipe_open_tpm_slots(deploy_root: &Path, dry_run: bool) {
     for (deploy, uuid, slot) in open_tpm_slots(deploy_root) {
         let dev = format!("/dev/disk/by-uuid/{uuid}");
         if dry_run {
             println!(
-                "[DRY RUN] Would remove the temporary TPM2 unlock key (slot {slot}) \n\
-                 from {dev} if it is still the migration's unbound slot."
+                "[DRY RUN] Would remove the temporary TPM2 unlock key (slot {slot}) from \n\
+                 {dev} if it is still the migration's slot: present, named by a \n\
+                 systemd-tpm2 token, with no PCR binding, signed policy or pcrlock."
             );
             continue;
         }
@@ -399,10 +401,12 @@ fn wipe_open_tpm_slots(deploy_root: &Path, dry_run: bool) {
             }
         }
         println!(
-            "Warning: the migration left a temporary TPM2 unlock key (slot {slot}) on \n\
-             /dev/disk/by-uuid/{uuid} that is not bound to any boot chain (staged under \n\
-             {deploy}). While it exists, the TPM releases the disk key for \n\
-             any boot chain on this computer. To remove it: \n\
+            "Warning: the migration staged a temporary TPM2 unlock key (slot {slot}) for \n\
+             /dev/disk/by-uuid/{uuid} (under {deploy}), but on disk it is not provably \n\
+             that slot: it is gone, no systemd-tpm2 token names it, or it is bound to \n\
+             boot state (PCRs, a signed policy, or pcrlock). It was left in place. If \n\
+             automatic unlock still works, nothing needs doing. To remove a slot you \n\
+             know is not needed: \n\
              systemd-cryptenroll --wipe-slot={slot} /dev/disk/by-uuid/{uuid}"
         );
     }
