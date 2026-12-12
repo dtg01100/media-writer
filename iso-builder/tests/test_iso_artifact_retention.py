@@ -255,9 +255,8 @@ def plan(env):
 
 def valid():
     return dict(RETAIN_ISO_ARTIFACT='true', RUN_FULL='true', ONLY='dakota-gnome', BENCHMARK='false',
-                KEEP_ISO='false', RETAIN_ISO_ARTIFACT_DAYS='7', RETAIN_CANDIDATE='false',
-                STRICT_INSTALL_MODE='plain', DIAGNOSTIC_UNQUALIFIED='false', STRICT_ROUNDTRIP_TEST='false',
-                PAIR='false')
+                RETAIN_ISO_ARTIFACT_DAYS='7', STRICT_INSTALL_MODE='plain', DIAGNOSTIC_UNQUALIFIED='false',
+                STRICT_ROUNDTRIP_TEST='false', PAIR='false')
 
 
 def test_plan_accepts_any_single_named_cell_without_r2():
@@ -280,7 +279,7 @@ def test_plan_step_writes_matrix_outputs(tmp_path):
 
 
 @pytest.mark.parametrize('key,value', [('ONLY', ''), ('ONLY', 'dakota-gnome,dakota-nvidia-gnome'), ('RUN_FULL', 'false'),
-                                       ('BENCHMARK', 'true'), ('KEEP_ISO', 'true'), ('RETAIN_ISO_ARTIFACT_DAYS', '0'),
+                                       ('BENCHMARK', 'true'), ('RETAIN_ISO_ARTIFACT_DAYS', '0'),
                                        ('RETAIN_ISO_ARTIFACT_DAYS', '91'), ('RETAIN_ISO_ARTIFACT_DAYS', 'x')])
 def test_plan_rejects_unbounded_scope(key, value):
     env = valid()
@@ -300,8 +299,8 @@ def test_strict_roundtrip_plan_accepts_bounded_observed_or_diagnostic_cell(mode,
 @pytest.mark.parametrize('key,value', [
     ('ONLY', 'dakota-nvidia-gnome'), ('ONLY', 'dakota-gnome,dakota-nvidia-gnome'),
     ('RUN_FULL', 'false'), ('BENCHMARK', 'true'), ('PAIR', 'true'),
-    ('KEEP_ISO', 'true'), ('STRICT_INSTALL_MODE', 'plain,luks'), ('STRICT_INSTALL_MODE', ''),
-    ('RETAIN_ISO_ARTIFACT', 'false'), ('RETAIN_CANDIDATE', 'true'),
+    ('STRICT_INSTALL_MODE', 'plain,luks'), ('STRICT_INSTALL_MODE', ''),
+    ('RETAIN_ISO_ARTIFACT', 'false'),
 ])
 @pytest.mark.parametrize('mode,diagnostic', [('plain', 'false'), ('luks', 'true')])
 def test_strict_roundtrip_plan_rejects_unbounded_or_published_modes(key, value, mode, diagnostic):
@@ -341,7 +340,7 @@ def test_strict_both_plan_accepts_one_named_qualify_amd64_cell(only):
     ('ONLY', 'unknown-cell'),
     ('ONLY', 'dakota-gnome,dakota-nvidia-gnome'), ('ONLY', ''),
     ('DIAGNOSTIC_UNQUALIFIED', 'true'), ('RUN_FULL', 'false'), ('BENCHMARK', 'true'), ('PAIR', 'true'),
-    ('KEEP_ISO', 'true'), ('RETAIN_ISO_ARTIFACT', 'false'), ('RETAIN_CANDIDATE', 'true'),
+    ('RETAIN_ISO_ARTIFACT', 'false'),
 ])
 def test_strict_both_plan_rejects_unbounded_unqualifiable_or_diagnostic(key, value):
     env = valid()

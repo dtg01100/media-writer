@@ -58,7 +58,7 @@ function strictObservedGrantFromEnv(env, { image, platform }, editions) {
   const required = {
     TBOX_E2E_STRICT_OBSERVED: "1", TBOX_E2E_FULL: "1",
     STRICT_ROUNDTRIP_TEST: "true", DIAGNOSTIC_UNQUALIFIED: "false", RETAIN_ISO_ARTIFACT: "true",
-    BENCHMARK: "false", KEEP_ISO: "false", RETAIN_CANDIDATE: "false", PAIR: "false",
+    BENCHMARK: "false", PAIR: "false",
   };
   const mode = env.STRICT_INSTALL_MODE;
   const both = mode === "both" && STRICT_BOTH_IMAGE.exec(image || "");

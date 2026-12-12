@@ -71,11 +71,18 @@ def test_every_recipe_is_shell_syntax_clean():
 
 
 def test_steps_that_hold_secrets_stay_in_the_workflow():
-    """Publishing/retention steps with R2 credentials are deliberately not recipes."""
+    """Steps that hold secrets are deliberately not recipes.
+
+    Every job is checked, not one: the secrets used to sit in `full-matrix`
+    and now sit in `deploy`, and a check limited to one job quietly stops
+    guarding anything when they move.
+    """
     wf = yaml.safe_load((ROOT.parent / '.github/workflows/iso-builder-ci.yml').read_text())
-    for step in wf['jobs']['full-matrix']['steps']:
-        if 'secrets.' in yaml.safe_dump(step.get('env', {})):
-            assert 'just ' not in step['run'], step['name']
+    for job in wf['jobs'].values():
+        for step in job.get('steps', []):
+            held = yaml.safe_dump({key: step.get(key, {}) for key in ('env', 'with')})
+            if 'secrets.' in held and 'run' in step:
+                assert 'just ' not in step['run'], step.get('name')
 
 
 def browser_setup(tmp_path, *, cached=True, context=None, launch_failure=False):
@@ -274,7 +281,7 @@ def test_pair_needs_six_samples(tmp_path):
 # --- scripts/plan-full-matrix.py: pair=true --------------------------------------------------
 
 def plan(**env):
-    base = dict(RUN_FULL='true', ONLY='dakota-gnome', BENCHMARK='false', KEEP_ISO='false', RETAIN_CANDIDATE='false',
+    base = dict(RUN_FULL='true', ONLY='dakota-gnome', BENCHMARK='false',
                 RETAIN_ISO_ARTIFACT='false', STRICT_ROUNDTRIP_TEST='false', DIAGNOSTIC_UNQUALIFIED='false', PAIR='true')
     return subprocess.run([sys.executable, 'scripts/plan-full-matrix.py'], cwd=ROOT,
                           env={**os.environ, **base, **env}, text=True, capture_output=True)
@@ -287,8 +294,8 @@ def test_plan_accepts_pair_mode():
     assert plan(ONLY='').returncode == 0
 
 
-@pytest.mark.parametrize('key,value', [('RUN_FULL', 'false'), ('BENCHMARK', 'true'), ('KEEP_ISO', 'true'),
-                                       ('RETAIN_CANDIDATE', 'true'), ('RETAIN_ISO_ARTIFACT', 'true'),
+@pytest.mark.parametrize('key,value', [('RUN_FULL', 'false'), ('BENCHMARK', 'true'),
+                                       ('RETAIN_ISO_ARTIFACT', 'true'),
                                        ('STRICT_ROUNDTRIP_TEST', 'true')])
 def test_plan_rejects_pair_with_exclusive_inputs(key, value):
     r = plan(**{key: value})

@@ -279,10 +279,8 @@ initramfs and EFI files. A successful test does not prove boot or installation.
 The PR e2e job runs this test without the `@full` filter.
 
 A full candidate needs a separate workflow dispatch with `run_full: true`.
-The `only` input selects an edition. `keep_iso: true` uploads the ISO to R2
-only after the guest test succeeds. If that guest test fails, the workflow
-does not retain the ISO for a later test. The guest harness still uses the
-existing pin.
+The `only` input selects an edition. The workflow publishes no ISO.
+The guest harness still uses the existing pin.
 
 See [candidate retention](candidate-retention.md) for the opt-in path to retain diagnostics.
 Strict qualification still needs separate provenance and harness integration.
