@@ -68,9 +68,10 @@ secrets that sign the apps.
 - This fork supports Windows and Linux only for Bluefin Dakota
   (`ghcr.io/projectbluefin/dakota*`). Macs (`macos/`), `ublue-os/*` images,
   and Anaconda are not supported.
-- CI builds and tests the Linux app, the Windows setups, and the Windows MSI on
-  their own runners.
-- `release.yml` ships the Linux Flatpak from `linux/` and the Windows MSI from
+- CI builds and tests the Linux Flatpak, the Windows setups, and the Windows MSI
+  on their own runners.
+- `release.yml` ships the Windows setup (`bluefin.exe`), the Windows MSI
+  (`Bluefin-Media-Writer-Windows-x64.msi`), and the Windows boot files from
   `windows/`.
 - "Move this computer" from Windows still installs with `bootc install`. A
   change to the installer image as the payload must wait until CI publishes a
