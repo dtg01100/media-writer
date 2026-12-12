@@ -87,7 +87,7 @@ jobs:
             echo
             echo "- size: $(du -h "$bundle" | cut -f1)"
             echo "- sha256: \`$(sha256sum "$bundle" | cut -d' ' -f1)\`"
-            echo "- signature: none (Flatpak bundles are unsigned single files; the release attaches SHA256SUMS)"
+            echo "- signature: none (Flatpak bundles are unsigned single files; verify with the sha256 above)"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
         with:
