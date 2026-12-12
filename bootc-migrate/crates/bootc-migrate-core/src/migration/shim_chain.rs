@@ -179,14 +179,175 @@ pub fn queue_mok_enrollment(cert: &Path, password: &str) -> Result<MokState> {
     Ok(MokState::Queued)
 }
 
-/// The steps the user takes in MokManager, printed when the key is queued.
+/// Where the migration keeps what the re-queue unit needs.
+pub const STATE_DIR: &str = "/var/lib/bootc-migrate/secure-boot";
+/// Present while the target's key still has to be enrolled. Holds how many
+/// times the re-queue unit queued it again.
+pub const REQUEUE_MARKER: &str = "/var/lib/bootc-migrate/secure-boot/requeue";
+/// Written while the migration runs, read by the end-of-migration summary.
+pub const GUIDE_FILE: &str = "/run/bootc-migrate/mok-guide.txt";
+/// How many times a missed enrollment is queued again.
+pub const REQUEUE_LIMIT: u32 = 3;
+const REQUEUE_UNIT: &str = "bootc-migrate-mok-requeue.service";
+
+/// The MokManager screens the user sees, drawn as they look, with what to
+/// choose on each (#167 C2). Printed at the end of the migration and shown
+/// on the TUI's last screen.
+pub fn mok_guide(layout: &ShimLayout) -> String {
+    let pw = layout.mok_password;
+    let name = layout.label;
+    let dir = layout.esp_dir;
+    let cert = layout.cert;
+    format!(
+        r#"Secure Boot: approve {name}'s key once, on the next start
+-------------------------------------------------------------------
+The firmware does not know {name}'s signing key yet. On the next start a
+blue screen asks you to approve it. This happens once. Use the arrow keys
+and Enter.
+
+ 1. +------- Perform MOK management -------+
+    |  Continue boot                       |
+    |  Enroll MOK                          |  <- choose "Enroll MOK"
+    |  Enroll key from disk                |
+    |  Enroll hash from disk               |
+    +--------------------------------------+
+
+ 2. +------------ [Enroll MOK] ------------+
+    |  View key 0                          |
+    |  Continue                            |  <- choose "Continue"
+    +--------------------------------------+
+
+ 3. +-------- Enroll the key(s)? ----------+
+    |  No                                  |
+    |  Yes                                 |  <- choose "Yes"
+    +--------------------------------------+
+
+ 4.   Password:                               <- type  {pw}  and press Enter
+                                                 (the screen shows nothing
+                                                 while you type)
+
+ 5. +------- Perform MOK management -------+
+    |  Reboot                              |  <- choose "Reboot"
+    |  ...                                 |
+    +--------------------------------------+
+
+The computer then starts {name}.
+
+If you miss the screen or choose "Continue boot", nothing breaks. An
+ERROR box says "Verification failed: (0x1A) Security Violation", and the
+blue screen may show again without "Enroll MOK". Press Enter on each of
+them, and the computer starts the old system. The screen with "Enroll MOK"
+comes back on the next restart, up to {REQUEUE_LIMIT} times. Restart and
+follow the steps above. You can also choose "Enroll key from disk" on the
+blue screen and pick the file EFI/{dir}/{cert},
+then continue from step 2.
+"#
+    )
+}
+
+/// The one-line form, for logs.
 pub fn mok_instructions(layout: &ShimLayout) -> String {
     format!(
         "Secure Boot: the next start shows a blue \"Perform MOK management\" screen once. \
-         Press a key, then choose \"Enroll MOK\", \"Continue\", \"Yes\", type the password \
-         \"{}\", and choose \"Reboot\". This lets the firmware trust {}'s signing key.",
+         Choose \"Enroll MOK\", \"Continue\", \"Yes\", type the password \"{}\", and choose \
+         \"Reboot\". This lets the firmware trust {}'s signing key.",
         layout.mok_password, layout.label
     )
+}
+
+/// The script the re-queue unit runs on every boot while [`REQUEUE_MARKER`]
+/// exists. A missed MokManager screen drops the queued key, shim then
+/// cannot start systemd-boot, and the firmware starts the old system. This
+/// queues the key again, so the screen comes back on the next restart. It
+/// stops when the key is enrolled, when the target's entry is no longer
+/// first in BootOrder (the user went back with `rollback`), or after
+/// [`REQUEUE_LIMIT`] tries.
+pub fn requeue_script(layout: &ShimLayout) -> String {
+    let pw = layout.mok_password;
+    let cert = format!("{STATE_DIR}/{}", layout.cert);
+    let loader = format!("\\efi\\{}\\shimx64.efi", layout.esp_dir);
+    format!(
+        r#"#!/bin/bash
+# Written by bootc-migrate (#167 C2). Queues the new system's Secure Boot key
+# again after a missed MokManager screen.
+set -u
+export LC_ALL=C
+marker={REQUEUE_MARKER}
+cert={cert}
+[ -f "$marker" ] || exit 0
+if mokutil --ignore-keyring --test-key "$cert" 2>&1 | grep -q 'already enrolled'; then
+    rm -f "$marker"
+    echo "the key is enrolled"
+    exit 0
+fi
+first=$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: *\([0-9A-Fa-f]\{{4\}}\).*/\1/p')
+if ! efibootmgr -v 2>/dev/null | grep -i "^Boot$first" | tr 'A-Z' 'a-z' | grep -qF '{loader}'; then
+    rm -f "$marker"
+    echo "the new system's boot entry is not first; not queuing the key again"
+    exit 0
+fi
+if [ -n "$(mokutil --list-new 2>/dev/null)" ]; then
+    echo "the key is queued already"
+    exit 0
+fi
+tries=$(cat "$marker" 2>/dev/null || echo 0)
+case "$tries" in ''|*[!0-9]*) tries=0 ;; esac
+if [ "$tries" -ge {REQUEUE_LIMIT} ]; then
+    rm -f "$marker"
+    echo "queued {REQUEUE_LIMIT} times; giving up"
+    exit 0
+fi
+printf '%s\n%s\n' '{pw}' '{pw}' | mokutil --ignore-keyring --import "$cert" || exit 1
+mokutil --timeout -1 || true
+echo $((tries + 1)) >"$marker"
+echo "queued the key again (try $((tries + 1)) of {REQUEUE_LIMIT})"
+"#
+    )
+}
+
+/// The unit that runs [`requeue_script`].
+pub fn requeue_unit() -> String {
+    format!(
+        "[Unit]\n\
+         Description=Queue the new system's Secure Boot key again after a missed enrollment\n\
+         ConditionPathExists={REQUEUE_MARKER}\n\
+         ConditionFirmware=uefi\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         ExecStart=/usr/bin/bash {STATE_DIR}/requeue.sh\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n"
+    )
+}
+
+/// Arm the re-queue: keep the key under /var, write the script, and enable
+/// the unit in the running system's /etc. `etc` is `/etc` except in tests.
+pub fn arm_requeue(layout: &ShimLayout, cert: &Path, state_dir: &Path, etc: &Path) -> Result<()> {
+    std::fs::create_dir_all(state_dir)
+        .with_context(|| format!("creating {}", state_dir.display()))?;
+    std::fs::copy(cert, state_dir.join(layout.cert))
+        .with_context(|| format!("keeping a copy of {}", cert.display()))?;
+    std::fs::write(state_dir.join("requeue.sh"), requeue_script(layout))
+        .context("writing the MOK re-queue script")?;
+    let units = etc.join("systemd/system");
+    let wants = units.join("multi-user.target.wants");
+    std::fs::create_dir_all(&wants).with_context(|| format!("creating {}", wants.display()))?;
+    std::fs::write(units.join(REQUEUE_UNIT), requeue_unit())
+        .context("writing the MOK re-queue unit")?;
+    let link = wants.join(REQUEUE_UNIT);
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(format!("../{REQUEUE_UNIT}"), &link)
+        .context("enabling the MOK re-queue unit")?;
+    // Written last: the unit does nothing without it.
+    std::fs::write(state_dir.join("requeue"), "0\n").context("writing the MOK re-queue marker")?;
+    Ok(())
+}
+
+/// Stop re-queuing: `rollback` means the user chose the old system.
+pub fn disarm_requeue() {
+    let _ = std::fs::remove_file(REQUEUE_MARKER);
 }
 
 #[cfg(test)]
@@ -249,6 +410,72 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("shimx64.efi"), b"MZ").unwrap();
         assert_eq!(find_in_mount(root.path()), Some(DAKOTA));
+    }
+
+    /// The guide names every screen and the password, and says what happens
+    /// when the screen is missed.
+    #[test]
+    fn the_guide_walks_every_screen() {
+        let guide = mok_guide(DAKOTA);
+        for needle in [
+            "Perform MOK management",
+            "Enroll MOK",
+            "Continue",
+            "Enroll the key(s)?",
+            "Password:",
+            "dakota",
+            "Reboot",
+            "EFI/dakota/dakota-secure-boot.der",
+            "up to 3 times",
+            "Verification failed: (0x1A) Security Violation",
+        ] {
+            assert!(guide.contains(needle), "{needle} missing:\n{guide}");
+        }
+        // Every drawn screen line fits an 80-column terminal.
+        assert!(guide.lines().all(|l| l.chars().count() <= 80), "{guide}");
+    }
+
+    #[test]
+    fn the_requeue_script_checks_before_it_queues() {
+        let script = requeue_script(DAKOTA);
+        let at = |needle: &str| script.find(needle).unwrap_or_else(|| panic!("{needle}"));
+        assert!(at("--test-key") < at("--import"));
+        assert!(at("BootOrder") < at("--import"));
+        assert!(at("--list-new") < at("--import"));
+        assert!(script.contains("\\efi\\dakota\\shimx64.efi"), "{script}");
+        assert!(script.contains("/var/lib/bootc-migrate/secure-boot/dakota-secure-boot.der"));
+        assert!(script.contains("-ge 3"));
+    }
+
+    #[test]
+    fn arming_writes_the_key_script_unit_and_marker() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cert = tmp.path().join("k.der");
+        std::fs::write(&cert, b"DER").unwrap();
+        let state = tmp.path().join("state");
+        let etc = tmp.path().join("etc");
+        arm_requeue(DAKOTA, &cert, &state, &etc).unwrap();
+        assert_eq!(
+            std::fs::read(state.join("dakota-secure-boot.der")).unwrap(),
+            b"DER"
+        );
+        assert!(state.join("requeue.sh").is_file());
+        assert_eq!(
+            std::fs::read_to_string(state.join("requeue")).unwrap(),
+            "0\n"
+        );
+        let unit = etc.join("systemd/system/bootc-migrate-mok-requeue.service");
+        assert!(
+            std::fs::read_to_string(unit)
+                .unwrap()
+                .contains("ConditionPathExists=")
+        );
+        let link =
+            etc.join("systemd/system/multi-user.target.wants/bootc-migrate-mok-requeue.service");
+        assert_eq!(
+            std::fs::read_link(link).unwrap(),
+            Path::new("../bootc-migrate-mok-requeue.service")
+        );
     }
 
     #[test]

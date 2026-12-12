@@ -158,6 +158,15 @@ E2E_WINDOWS_ESP="${E2E_WINDOWS_ESP:-0}"
 E2E_POWER_LOSS="${E2E_POWER_LOSS:-}"
 E2E_POWER_LOSS="${E2E_POWER_LOSS//,/ }"
 E2E_RERUN="${E2E_RERUN:-0}"
+# E2E_MOK_MISS=1 (with E2E_FIRMWARE=secureboot): choose "Continue boot" on
+#   the first MokManager screen instead of enrolling. The old system must
+#   start, the key must be queued again, and the next restart must enroll it
+#   and start Dakota with Secure Boot on.
+E2E_MOK_MISS="${E2E_MOK_MISS:-0}"
+if [ "$E2E_MOK_MISS" = 1 ] && [ "$E2E_FIRMWARE" != secureboot ]; then
+    echo "ERROR: E2E_MOK_MISS=1 needs E2E_FIRMWARE=secureboot"
+    exit 1
+fi
 case "$E2E_FIRMWARE" in
     uefi|secureboot|bios) ;;
     *) echo "ERROR: unknown E2E_FIRMWARE '$E2E_FIRMWARE' (uefi, secureboot, bios)"; exit 1 ;;
@@ -1581,8 +1590,36 @@ if [ "$E2E_FIRMWARE" = secureboot ]; then
     (
         MOK_OFFSET=1
         down=$'\e[B'
+        misses=0
         while sleep 2; do
+            if serial_text_from "$MOK_OFFSET" | grep -aq 'Verification failed'; then
+                # shim could not start systemd-boot (no key enrolled) and
+                # shows an ERROR box with one button, OK. A user presses Enter.
+                sleep 2
+                MOK_OFFSET=$(( $(stat -c %s qemu.log) + 1 ))
+                printf '\r' >&9
+                echo "[mok] shim: 'Verification failed: (0x1A) Security Violation': chose OK"
+                continue
+            fi
             serial_text_from "$MOK_OFFSET" | grep -aqi 'Perform MOK management' || continue
+            # Let the whole menu arrive, then read it once.
+            sleep 3
+            menu=$(serial_text_from "$MOK_OFFSET")
+            if [ "$E2E_MOK_MISS" = 1 ] && [ "$misses" = 0 ]; then
+                misses=1
+                MOK_OFFSET=$(( $(stat -c %s qemu.log) + 1 ))
+                printf '\r' >&9
+                echo "[mok] missing the enrollment on purpose: chose 'Continue boot' (#167 C2)"
+                continue
+            fi
+            if ! echo "$menu" | grep -aq 'Enroll MOK'; then
+                # No key queued: the screen shim shows when it cannot start
+                # systemd-boot. A user chooses "Continue boot".
+                MOK_OFFSET=$(( $(stat -c %s qemu.log) + 1 ))
+                printf '\r' >&9
+                echo "[mok] MokManager with no key queued: chose 'Continue boot'"
+                continue
+            fi
             echo "[mok] MokManager is waiting; enrolling the queued key (#167 C2)"
             # With "mokutil --timeout -1" shim opens the menu at once, on
             # "Continue boot"; one down selects "Enroll MOK".
@@ -4446,6 +4483,36 @@ if [ $ATTEMPT -gt $MAX_ATTEMPTS ]; then
     exit 1
 fi
 assert_boot_id_changed "$PRE_MIGRATION_BOOT_ID" "migration reboot"
+if [ "$E2E_FIRMWARE" = secureboot ]; then
+    # #167 C2: the end of the migration walks the user through MokManager.
+    for needle in "Perform MOK management" "Enroll MOK" "Enroll the key(s)?" \
+                  "type  dakota  and press Enter" "choose \"Reboot\"" "comes back on the next restart"; do
+        grep -qF "$needle" /tmp/e2e-migrate.log \
+            || { echo "FAIL: the migration's MokManager guide lacks: $needle"; exit 1; }
+    done
+    echo "OK: the migration ended with the MokManager walk-through."
+fi
+if [ "$E2E_MOK_MISS" = 1 ]; then
+    # #167 C2: a missed MokManager screen must not leave the computer
+    # unbootable. shim cannot start Dakota's systemd-boot, the firmware
+    # starts the old system, and the re-queue unit queues the key again.
+    step "=== missed MokManager: the old system started; the key is queued again ==="
+    ssh $SSH_OPTS root@localhost 'grep -q "ostree=" /proc/cmdline && ! grep -qE "composefs(\.digest)?=" /proc/cmdline' \
+        || { echo "FAIL: after the missed MokManager screen the old system did not start"; ssh $SSH_OPTS root@localhost cat /proc/cmdline; exit 1; }
+    echo "OK: the old system started after the missed MokManager screen."
+    ssh $SSH_OPTS root@localhost bash <<'REQUEUE'
+set -u
+for _ in $(seq 1 60); do
+    [ "$(cat /var/lib/bootc-migrate/secure-boot/requeue 2>/dev/null)" = 1 ] && break
+    sleep 2
+done
+journalctl -b -u bootc-migrate-mok-requeue.service --no-pager | tail -5
+[ "$(cat /var/lib/bootc-migrate/secure-boot/requeue 2>/dev/null)" = 1 ] || { echo "FAIL: the key was not queued again"; exit 1; }
+[ -n "$(mokutil --list-new 2>/dev/null)" ] || { echo "FAIL: mokutil lists no queued key"; exit 1; }
+echo "OK: the re-queue unit queued Dakota's key again (try 1)"
+REQUEUE
+    reboot_vm_and_wait "restart after the key was queued again"
+fi
 
 # 10. Run post-migration validation checks
 step "=== Running post-migration validation checks ==="

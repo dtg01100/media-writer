@@ -218,6 +218,7 @@ jobs:
             echo "E2E_WINDOWS_ESP=${{ matrix.scenario.windows_esp && '1' || '0' }}"
             echo "E2E_POWER_LOSS=${{ matrix.scenario.power_loss || '' }}"
             echo "E2E_RERUN=${{ matrix.scenario.rerun && '1' || '0' }}"
+            echo "E2E_MOK_MISS=${{ matrix.scenario.mok_miss && '1' || '0' }}"
             echo "E2E_LIVED_IN=${{ matrix.scenario.lived_in && '1' || '0' }}"
             echo "DISK_SIZE=${{ matrix.scenario.disk_size || '20G' }}"
             echo "E2E_MODE=${{ matrix.scenario.mode || 'composefs-migrate' }}"

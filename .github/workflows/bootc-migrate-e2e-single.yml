@@ -35,8 +35,8 @@ on:
           composefs-migrate only (tuna-os/media-writer#167): space-separated
           KEY=VALUE settings for E2E_FIRMWARE (uefi, secureboot, bios),
           E2E_FILL_DISK (1), E2E_WINDOWS_ESP (1), E2E_POWER_LOSS (phases,
-          comma-separated, e.g. 3,4,5) and E2E_RERUN (1). tests/run-e2e.sh
-          documents each.
+          comma-separated, e.g. 3,4,5), E2E_RERUN (1) and E2E_MOK_MISS (1).
+          tests/run-e2e.sh documents each.
         required: false
         default: ""
       lived_in:
@@ -299,10 +299,10 @@ jobs:
           KNOBS: ${{ inputs.knobs }}
         run: |
           set -o pipefail
-          E2E_FIRMWARE=uefi E2E_FILL_DISK=0 E2E_WINDOWS_ESP=0 E2E_POWER_LOSS="" E2E_RERUN=0
+          E2E_FIRMWARE=uefi E2E_FILL_DISK=0 E2E_WINDOWS_ESP=0 E2E_POWER_LOSS="" E2E_RERUN=0 E2E_MOK_MISS=0
           for knob in $KNOBS; do
             case "$knob" in
-              E2E_FIRMWARE=*|E2E_FILL_DISK=*|E2E_WINDOWS_ESP=*|E2E_POWER_LOSS=*|E2E_RERUN=*)
+              E2E_FIRMWARE=*|E2E_FILL_DISK=*|E2E_WINDOWS_ESP=*|E2E_POWER_LOSS=*|E2E_RERUN=*|E2E_MOK_MISS=*)
                 printf -v "${knob%%=*}" '%s' "${knob#*=}" ;;
               *) echo "::error::unknown knob '$knob'"; exit 1 ;;
             esac
@@ -332,6 +332,7 @@ jobs:
             E2E_WINDOWS_ESP="$E2E_WINDOWS_ESP" \
             E2E_POWER_LOSS="$E2E_POWER_LOSS" \
             E2E_RERUN="$E2E_RERUN" \
+            E2E_MOK_MISS="$E2E_MOK_MISS" \
             ./tests/run-e2e.sh 2>&1 | tee e2e-run.log
 
       # tui-migrate runs record both interactive flows as asciicast v2

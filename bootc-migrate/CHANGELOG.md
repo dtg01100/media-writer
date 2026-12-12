@@ -24,6 +24,22 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
+### Changed (Secure Boot key screen, #167 C2)
+- With Secure Boot on, the end of the migration and the TUI's last screen
+  draw each MokManager screen the user sees on the next start, with what to
+  choose and the password.
+- A missed MokManager screen no longer depends on the user knowing mokutil.
+  The old system starts, and a unit in it queues the key again, so the
+  screen comes back on the next restart, up to 3 times. It stops when the
+  key is enrolled or when the new system's entry is no longer first. The
+  key is also on the ESP for MokManager's "Enroll key from disk".
+  `rollback` stops it.
+
+### Fixed (free-space check with `--skip-import`)
+- The free-space check counts the source repo only when Phase 1 imports it.
+  With `--skip-import` it counts the target image alone, so a disk that
+  holds the target no longer fails the check.
+
 ### Fixed (composefs store on btrfs, #483, tuna-os/media-writer#167)
 - On btrfs without LUKS the kernel also reported fs-verity failures
   ("FILE CORRUPTED") while the migration built and read the composefs store,

@@ -174,6 +174,7 @@ pub fn run_migration(
             report.supports_reflink,
             target_image,
             report.fs_type.as_deref(),
+            !skip_import,
         )?;
     } else {
         println!("[DRY RUN] Would check free space on /sysroot/composefs.");
@@ -263,6 +264,10 @@ pub fn run_migration(
     }
     println!("Please reboot the system to finalize the transition.");
     println!("After successful boot, run 'bootc-migrate commit' to make composefs permanent.");
+    // #167 C2: the MokManager walk-through is the last thing on screen.
+    if let Ok(guide) = fs::read_to_string(shim_chain::GUIDE_FILE) {
+        println!("\n{guide}");
+    }
     if !dry_run {
         // Best-effort: a login reminder is a courtesy, not a migration
         // requirement — don't fail an otherwise-successful migration over it.

@@ -806,8 +806,34 @@ fn install_systemd_boot_from_target(
                 layout.label
             );
             println!("{}", shim_chain::mok_instructions(layout));
+            // A missed screen drops the queued key; the unit queues it
+            // again from the old system (shim_chain::requeue_script).
+            if let Err(e) = shim_chain::arm_requeue(
+                layout,
+                &cert,
+                Path::new(shim_chain::STATE_DIR),
+                Path::new("/etc"),
+            ) {
+                eprintln!(
+                    "[secure-boot] Warning: a missed enrollment screen will not come back by \
+                     itself ({e:#})."
+                );
+            }
+            // The end of the migration prints the guide (run_migration).
+            let guide = Path::new(shim_chain::GUIDE_FILE);
+            if let Some(dir) = guide.parent() {
+                let _ = fs::create_dir_all(dir);
+            }
+            let _ = fs::write(guide, shim_chain::mok_guide(layout));
         }
     }
+    // The key on the ESP, for "Enroll key from disk" in MokManager.
+    let esp_cert = esp_path.join("EFI").join(layout.esp_dir).join(layout.cert);
+    if let Some(dir) = esp_cert.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::copy(&cert, &esp_cert)
+        .with_context(|| format!("copying the Secure Boot key to {}", esp_cert.display()))?;
     // Start through the image's shim.
     let files: Vec<(PathBuf, PathBuf)> = shim_chain::esp_files(layout, signed)
         .into_iter()

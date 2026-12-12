@@ -61,6 +61,35 @@ pub fn render_complete(f: &mut ratatui::Frame, app: &App, area: Rect) {
         f.render_widget(text, area);
         return;
     }
+    // #167 C2: with Secure Boot on, the first start needs one MokManager
+    // screen. Its walk-through comes first, before the usual next steps.
+    if let Ok(guide) =
+        std::fs::read_to_string(bootc_migrate_core::migration::shim_chain::GUIDE_FILE)
+    {
+        let mut lines = vec![
+            Line::raw(""),
+            Line::from(Span::styled(
+                "  ✓  Migration completed. Read this before you restart:",
+                Style::default().fg(SUCCESS).add_modifier(Modifier::BOLD),
+            )),
+            Line::raw(""),
+        ];
+        lines.extend(
+            guide
+                .lines()
+                .map(|l| Line::from(Span::styled(format!("  {l}"), Style::default().fg(TEXT)))),
+        );
+        lines.push(Line::raw(""));
+        lines.push(Line::from(Span::styled(
+            "  Press [q] or [Enter] to exit.",
+            Style::default().fg(MUTED),
+        )));
+        let para = Paragraph::new(Text::from(lines))
+            .block(block)
+            .wrap(Wrap { trim: false });
+        f.render_widget(para, area);
+        return;
+    }
     let text = Text::from(vec![
         Line::raw(""),
         Line::from(Span::styled(

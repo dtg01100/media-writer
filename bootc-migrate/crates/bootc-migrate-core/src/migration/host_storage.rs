@@ -227,10 +227,13 @@ fn store_reflink_available(reflink_available: bool, uses_loopback: bool) -> bool
     reflink_available && !uses_loopback
 }
 
+/// `import_source` is false when Phase 1 is skipped (`--skip-import`): then
+/// no source object is copied into the store, and only the target counts.
 pub fn check_free_space(
     reflink_available: bool,
     target_image: &str,
     fs_type: Option<&str>,
+    import_source: bool,
 ) -> Result<()> {
     let ostree_repo = "/sysroot/ostree/repo";
     if !Path::new(ostree_repo).exists() {
@@ -253,14 +256,16 @@ pub fn check_free_space(
     let free = crate::preflight::get_free_space(COMPOSEFS_STORE_PATH)
         .or_else(|_| crate::preflight::get_free_space("/sysroot"))?;
     let reflink_available = store_reflink_available(reflink_available, needs_loopback(fs_type));
-    let needed = required_free_bytes(ostree_size, target_size, reflink_available);
+    let imported = if import_source { ostree_size } else { 0 };
+    let needed = required_free_bytes(imported, target_size, reflink_available);
     let reusable = reusable_target_bytes(target_image, fs_type, reflink_available);
     let free_after_credit = usable_free_bytes(free, reusable, target_size);
     let credited = free_after_credit.saturating_sub(free);
 
     println!(
-        "Free space check: ostree repo = {:.2} GB, target image = {:.2} GB compressed, free = {:.2} GB, needed ≈ {:.2} GB (reflink: {})",
+        "Free space check: ostree repo = {:.2} GB{}, target image = {:.2} GB compressed, free = {:.2} GB, needed ≈ {:.2} GB (reflink: {})",
         ostree_size as f64 / 1e9,
+        if import_source { "" } else { " (not imported)" },
         target_size as f64 / 1e9,
         free as f64 / 1e9,
         needed as f64 / 1e9,

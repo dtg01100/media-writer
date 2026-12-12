@@ -104,6 +104,15 @@
   allowed_failed_units: nfs-idmapd.service rpc-statd.service nfs-mountd.service
   disk_size: 60G
   allow_failure: true
+# The same, with the first MokManager screen missed: the old system must
+# start, the key is queued again, and the next restart enrolls it.
+- name: "bluefin -> dakota with Secure Boot on, MokManager missed once (#167 C2)"
+  base: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/dakota:stable
+  firmware: secureboot
+  mok_miss: true
+  disk_size: 60G
+  allow_failure: true
 - name: bluefin LTS -> dakota (systemd-boot + composefs)
   base: ghcr.io/ublue-os/bluefin:lts
   target: ghcr.io/projectbluefin/dakota:stable

@@ -170,10 +170,9 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
     if secure_boot_key_may_need_enrolling(report) {
         issues.push(
             "Secure Boot is on. If the new system is signed with its own key, as Dakota is, \
-             its first start shows a blue \"Perform MOK management\" screen once: press a key, \
-             choose \"Enroll MOK\", \"Continue\" and \"Yes\", type the password that the \
-             migration prints partway through (its \"[secure-boot]\" message, before \
-             \"MIGRATION COMPLETED\"), and choose \"Reboot\"."
+             the next start shows a blue \"Perform MOK management\" screen once, to approve \
+             that key. The end of the migration draws each screen and gives the password. If \
+             you miss it, the old system starts, and the screen comes back on the next restart."
                 .to_string(),
         );
     }
