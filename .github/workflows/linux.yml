@@ -120,10 +120,28 @@ jobs:
           name: Bluefin-Media-Writer-Linux-${{ matrix.arch }}.flatpak
       - name: Install the bundle (pulls the GNOME runtime from Flathub)
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q flatpak xvfb dbus-x11 python3-pip
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y --noninteractive "$BUNDLE"
+          for attempt in 1 2 3; do
+            if sudo apt-get -o APT::Update::Error-Mode=any update -q &&
+              sudo apt-get install -y -q flatpak xvfb dbus-x11 python3-pip; then
+              break
+            fi
+            echo "apt install attempt $attempt failed" >&2
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
+          for attempt in 1 2 3; do
+            if flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo &&
+              flatpak install --user -y --noninteractive "$BUNDLE"; then
+              break
+            fi
+            echo "flatpak install attempt $attempt failed" >&2
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
           flatpak info --user "$APP"
       - name: Helper inside the sandbox
         run: |
@@ -138,7 +156,20 @@ jobs:
       - name: Unit tests on the shipped runtime and code
         run: |
           # pytest is pure Python; vendor it so it imports inside the sandbox.
-          python3 -m pip install -q --break-system-packages --target "$RUNNER_TEMP/pytest" pytest
+          # Retry with backoff so a brief PyPI outage does not fail the job, and
+          # keep pip output visible so a persistent failure prints the real cause.
+          for attempt in 1 2 3; do
+            rm -rf "${RUNNER_TEMP:?}/pytest"
+            if python3 -m pip install --no-input --progress-bar off \
+              --break-system-packages --target "$RUNNER_TEMP/pytest" pytest; then
+              break
+            fi
+            echo "pip install pytest attempt $attempt failed" >&2
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
           dbus-run-session -- flatpak run --filesystem="$GITHUB_WORKSPACE" --filesystem="$RUNNER_TEMP" \
             --env=PYTHONPATH="/app/share/bluefin-media-writer:$RUNNER_TEMP/pytest" \
             --command=python3 "$APP" -m pytest -v -p no:cacheprovider linux/tests
