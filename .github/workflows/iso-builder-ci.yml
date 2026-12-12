@@ -141,9 +141,11 @@ jobs:
   # broken selector can never turn a required check into a vacuous skip.
   #   native: native/** or this workflow (the Go module the three OS jobs test)
   #   code:   anything except docs/examples/licence-type files
-  #   catalog: the catalog sources scripts/verify-catalog.py reads. The registry
-  #           check is for the weekly schedule; a pull request or push runs it
-  #           only when it could change the answer.
+  #   catalog: the catalog sources scripts/verify-catalog.py reads, plus every
+  #           copy and the generator that scripts/sync-catalog-snapshot.py
+  #           --check compares. The registry check is for the weekly schedule;
+  #           a pull request or push runs it only when it could change the
+  #           answer.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -178,7 +180,7 @@ jobs:
               *) code=true ;;
             esac
             case "$path" in
-              app/*|native/catalog*|scripts/verify-catalog.py|e2e/editions.json|.github/workflows/iso-builder-ci.yml) catalog=true ;;
+              app/*|native/catalog*|scripts/verify-catalog.py|scripts/sync-catalog-snapshot.py|scripts/generate-guided-catalog.cjs|e2e/editions.json|.github/workflows/iso-builder-ci.yml) catalog=true ;;
             esac
           done < changed-paths
           printf '%s\n' "native=$native" "code=$code" "catalog=$catalog" >> "$GITHUB_OUTPUT"
@@ -527,6 +529,15 @@ jobs:
 
       - name: resolve every offered image against GHCR
         run: python3 scripts/verify-catalog.py
+
+      # The snapshot ships as three copies (web, native embed, app.js's
+      # fallback constant) plus the guided catalog that binds to its digest.
+      # Only the catalog refresh and `just catalog-refresh` ran this check, and
+      # they rewrite the copies themselves, so a hand edit that made them
+      # disagree could merge with green checks. It is offline: python3 and node
+      # ship on ubuntu-latest.
+      - name: check every catalog copy agrees
+        run: python3 scripts/sync-catalog-snapshot.py --check
 
       # GHCR existence is not correctness: a cell upstream stopped building
       # still 200s until the registry eventually garbage-collects the tag
