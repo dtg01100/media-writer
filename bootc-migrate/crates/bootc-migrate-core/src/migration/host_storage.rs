@@ -1,6 +1,6 @@
 //! Host-side ComposeFS storage preparation: how much room the migration
-//! needs, and the ext4 loopback store that XFS (no fs-verity) and every
-//! btrfs (fs-verity reads fail, #431) require.
+//! needs, and the ext4 loopback store that XFS (no fs-verity) and btrfs
+//! (fs-verity fails, #431, #483) require.
 //!
 //! Split out of `migration::mod` (#176) so the migration root asks for
 //! prepared storage through one call instead of carrying sizing arithmetic
@@ -32,16 +32,20 @@ const INITRD_HEADROOM_BYTES: u64 = 5 * GIB;
 
 /// Whether this root filesystem needs the ext4 loopback store.
 ///
+/// btrfs and ext4 support fs-verity, which `cfs pull` requires; XFS does not
+/// (as of kernel 6.12), so its composefs store lives in a loopback image.
+///
 /// btrfs supports fs-verity, but the source kernels do not read it reliably.
 /// On btrfs over dm-crypt (LUKS, the Bluefin ISO's "encrypt my data"), E2E
-/// runs on kernels 7.2.5, 7.3.4 and 7.3.8 logged "fs-verity … FILE
+/// runs on kernels 7.2.5, 7.3.4 and 7.3.8 logged "fs-verity ... FILE
 /// CORRUPTED" on fresh composefs objects with no btrfs checksum error, and
 /// the integrity check refused (#431, tuna-os/media-writer#185). An ext4
 /// loopback on the same LUKS device verified every object. Without LUKS the
 /// kernel logged the same reports in every E2E run on plain btrfs that
-/// reached Phase 3 (12 of 12, 6 to 109 each, for example run 48769570598).
-/// There the retried reads succeeded, so the read-back check passed over
-/// them (#167). So every btrfs root gets the loopback, as XFS does.
+/// reached Phase 3 (12 of 12, 6 to 109 each, for example upstream run
+/// 48769570598). There the retried reads succeeded, so the read-back check
+/// passed over them (tuna-os/media-writer#167, #483). So every btrfs root
+/// gets the loopback, as XFS does.
 ///
 /// An unknown filesystem is treated as verity-capable — the pull will fail
 /// loudly rather than this silently building a loopback nobody asked for.
@@ -147,9 +151,9 @@ fn uses_btrfs_exclusive_measurement(fs_type: Option<&str>, reflink_available: bo
 /// Bytes in the ComposeFS store that a retry can reuse or reclaim.
 fn reusable_composefs_store_bytes(fs_type: Option<&str>, reflink_available: bool) -> u64 {
     let uses_loopback = needs_loopback(fs_type);
-    // Phase 0 runs before the loopback (XFS, or any btrfs) is mounted.
-    // After a reboot, the store directory is therefore empty while its
-    // allocated data remains in this sparse backing file. Measuring the file avoids missing that data;
+    // Phase 0 runs before the loopback (XFS or btrfs) is
+    // mounted. After a reboot, the store directory is therefore empty while its allocated data remains in
+    // this sparse backing file. Measuring the file avoids missing that data;
     // measuring only one source also avoids counting a mounted image twice.
     let loopback_image_bytes = uses_loopback
         .then(|| du_allocated_bytes(COMPOSEFS_LOOPBACK_IMAGE_PATH))
@@ -175,7 +179,7 @@ fn reusable_composefs_store_bytes(fs_type: Option<&str>, reflink_available: bool
 /// run left and that the next run can reuse or reclaim.
 ///
 /// The ComposeFS store is content-addressed, and Phase 2 refreshes the target
-/// image in podman storage in place. On XFS, or btrfs on dm-crypt, an
+/// image in podman storage in place. On XFS or btrfs, an
 /// unmounted loopback image is removed after this check, so its allocated
 /// blocks become available before the retry needs them. The credit is capped at the target's share of the
 /// requirement; leftovers never pay for the source repository or initrd.
@@ -218,7 +222,7 @@ fn reusable_target_bytes(
 ///
 /// A loopback store is ext4 on its own image: a reflink from the host
 /// filesystem into it fails and the import falls back to a full copy, so the
-/// host's reflink support does not count (XFS, or any btrfs).
+/// host's reflink support does not count (XFS or btrfs, #431, #483).
 fn store_reflink_available(reflink_available: bool, uses_loopback: bool) -> bool {
     reflink_available && !uses_loopback
 }
@@ -281,10 +285,9 @@ pub fn check_free_space(
     Ok(())
 }
 
-/// XFS does not support fs-verity (required by cfs pull), and every btrfs
-/// returns data that fails verification (#431). On either, create a loopback
-/// ext4 image, mount it at /sysroot/composefs, and migrate the composefs
-/// store onto it.
+/// XFS does not support fs-verity (required by cfs pull), and btrfs fails
+/// verification (#431, #483). On XFS or btrfs, create a loopback ext4 image,
+/// mount it at /sysroot/composefs, and migrate the composefs store onto it.
 /// composefs repository metadata (`meta.json`) as written by `cfsctl init`:
 /// format version 1 with sha512 fs-verity digests. Required by `bootc status`
 /// and cfsctl; our hand-built loopback repo must carry it.
@@ -570,8 +573,12 @@ mod tests {
 
     #[test]
     fn loopback_store_never_counts_host_reflinks() {
-        // btrfs on dm-crypt reflinks, but its store is the ext4 loopback, so
-        // Phase 1 copies in full and the estimate must use 1.5x (#431).
+        // btrfs reflinks, but its store is the ext4 loopback, so
+        // Phase 1 copies in full and the estimate must use 1.5x (#431, #483).
+        assert!(!store_reflink_available(
+            true,
+            needs_loopback(Some("btrfs"))
+        ));
         assert!(!store_reflink_available(true, true));
         assert!(!store_reflink_available(false, true));
         assert!(store_reflink_available(true, false));

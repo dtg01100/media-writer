@@ -95,10 +95,9 @@ The Bluefin sources are the `ghcr.io/ublue-os/bluefin*` images that users run (t
 | package install: Fedora Workstation → Bluefin (exploratory) | official Fedora Cloud + Workstation packages | ghcr.io/projectbluefin/bluefin:stable | btrfs + separate /boot | 60G |
 | package install: Ubuntu Cloud → fedora-bootc:43 (exploratory) | official Ubuntu Cloud | quay.io/fedora/fedora-bootc:43 | ext4 | 40G |
 
-Of the composefs migration cells, only the two `xfs*` cells exercise the
-ext4-loopback composefs store (XFS has no fs-verity); btrfs and ext4 seal in
-place. A bug in the loopback path shows up as exactly those two cells failing
-together.
+Of the composefs migration cells, every `xfs*` and `btrfs*` cell exercises the
+ext4-loopback composefs store (XFS has no fs-verity, and fs-verity fails on
+btrfs); `ext4` seals in place.
 
 All cells run on GitHub-hosted `ubuntu-latest` (which does provide
 `/dev/kvm`); `E2E_SELF_HOSTED=true` or `E2E_RUNSON_SPEC` switch lanes and

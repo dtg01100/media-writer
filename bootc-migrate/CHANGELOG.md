@@ -24,7 +24,7 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
-### Fixed (composefs store on btrfs, #167)
+### Fixed (composefs store on btrfs, #483, tuna-os/media-writer#167)
 - On btrfs without LUKS the kernel also reported fs-verity failures
   ("FILE CORRUPTED") while the migration built and read the composefs store,
   in every E2E run that reached Phase 3. The read-back check passed anyway,

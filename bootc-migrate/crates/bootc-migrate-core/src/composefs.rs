@@ -209,7 +209,7 @@ fn verify_object_contents(path: &Path, expected: &Sha512HashValue) -> Result<()>
     // Drop the cached pages first, so the read below comes from the disk and
     // the kernel verifies it. Pages left from writing the object are trusted
     // without a check, which made this pass prove nothing about what was
-    // on the disk (#167).
+    // on the disk (tuna-os/media-writer#167).
     let _ = rustix::fs::fadvise(&file, 0, None, rustix::fs::Advice::DontNeed);
     match measure_verity_opt::<Sha512HashValue>(&file)
         .with_context(|| format!("measuring {}", path.display()))?

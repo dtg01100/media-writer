@@ -179,7 +179,7 @@ pub fn run_migration(
         println!("[DRY RUN] Would check free space on /sysroot/composefs.");
     }
 
-    // ---- XFS / btrfs-on-dm-crypt workaround: ensure composefs store supports fs-verity ----
+    // ---- XFS / btrfs workaround: ensure composefs store supports fs-verity ----
     let _loopback_guard = host_storage::prepare_composefs_storage(report, dry_run)?;
 
     // ---- Phase 1: Import OSTree objects (optional / deletable) ----
