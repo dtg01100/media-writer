@@ -254,13 +254,15 @@ builds x86_64 and aarch64 bundles in `ghcr.io/flathub-infra/flatpak-github-actio
 then installs each bundle on a clean runner and runs, inside the sandbox, the
 helper (`version`, `drives`, `catalog`), the pytest suite against the
 installed code, and the UI smoke (screenshots uploaded as
-`media-writer-linux-screenshots-<arch>`). It also runs as `workflow_call` for
-the release workflow.
+`media-writer-linux-screenshots-<arch>`). The release workflow does not call
+it, so no release includes the Linux bundle.
 
 ## Signing
 
-The bundle is unsigned; integrity comes from the release's `SHA256SUMS`
-(see the job summary of each build).
+The bundle is unsigned. CI uploads each bundle as a workflow artifact
+(`Bluefin-Media-Writer-Linux-<arch>.flatpak`), not as a release asset, and no
+release `SHA256SUMS` lists it. The job summary of each build shows the
+bundle's sha256.
 
 ## Not covered automatically
 
