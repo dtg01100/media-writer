@@ -169,6 +169,24 @@ for unit in $failed_units; do
                 continue ;;
         esac
     fi
+    # podman-clean-transient.service can fail on the first boot of the
+    # migrated system when podman's own overlay-driver self-test cannot
+    # unmount the temporary "metacopy-check" overlay it just mounted
+    # ("device or resource busy"), cannot remove the directory, and then
+    # `podman system prune --external` exits 125 on that same directory
+    # (#529, run 49062439296, cell "bluefin LTS -> dakota (systemd-boot +
+    # composefs)"). The probe is podman's storage-driver check: it runs
+    # before the unit reads any migrated file, and the unit only prunes
+    # transient data, so a probe failure says nothing about the migration.
+    # Only that exact failure is not counted; any other failure of the unit
+    # still fails the cell.
+    if [ "$unit" = podman-clean-transient.service ] \
+        && [ "$(systemctl show -p Result --value podman-clean-transient.service 2>/dev/null)" = exit-code ] \
+        && journalctl -b --no-pager -u podman-clean-transient.service 2>/dev/null \
+            | grep -q 'Error: unlinkat .*metacopy-check.*device or resource busy'; then
+        echo "  WARNING: podman-clean-transient.service failed in podman's own overlay metacopy probe (busy check mount); not counted"
+        continue
+    fi
     permitted=0
     # set -f: the patterns are for case, not for pathname expansion.
     set -f

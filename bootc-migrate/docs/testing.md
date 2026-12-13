@@ -179,7 +179,10 @@ After every reboot into a migrated system, `tests/e2e-health.sh` runs inside the
 - The boot must complete with a valid state (`running` or `degraded`).
 - No unit must fail, except patterns in `E2E_ALLOWED_FAILED_UNITS`. A cell
   sets them in `allowed_failed_units`. The reason for each unit is in
-  `.github/e2e-scenarios.yml`.
+  `.github/e2e-scenarios.yml`. Two image-side failures print a WARNING and
+  do not count: a geoclue timeout on Dakota (tuna-os/bootc-migrate#368) and
+  podman's busy metacopy probe in `podman-clean-transient.service` (#529).
+  Any other failure of those units still fails the cell.
 - The system bus and logind must answer.
 - For graphical targets, `graphical.target` must be active and the display
   manager must run.
