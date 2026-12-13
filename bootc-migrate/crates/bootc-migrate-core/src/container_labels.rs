@@ -22,17 +22,20 @@
 //! not changed. The JSON edits are pure functions, table-tested apart from
 //! the file and database I/O.
 //!
-//! The repair runs as root, and every path below a user's home is writable
-//! by that user. So a storage root and each file in it must be a real
-//! directory or regular file; a symbolic link is refused at every level,
-//! and the new file and its owner are set on an open descriptor. Root never
-//! changes an inode outside the storage.
+//! The repair runs as root on the target, and every path in a user's storage
+//! is writable by that user. So a storage root and each file in it must be a
+//! real directory or regular file; a symbolic link is refused at every level.
+//! The work on a user's storage then runs with the user's own file access
+//! ([`as_owner`]): the kernel refuses what the user may not touch, a new file
+//! belongs to the user without a `chown`, and a user cannot make root change
+//! an inode outside their storage.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use serde_json::Value;
 use sqlite::{Connection, State, Type};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use std::io::Write;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 const LABEL_KEYS: [&str; 2] = ["MountLabel", "ProcessLabel"];
@@ -174,7 +177,71 @@ impl StorageOutcome {
 }
 
 /// Clear the labels in one storage. With `dry_run`, count only.
+///
+/// A user's storage is the user's to write, so any name in it can be a link
+/// that the user put there. The work runs with the owner's file access
+/// ([`as_owner`]): the kernel refuses what the owner may not touch, and a
+/// file made here belongs to the owner without a `chown`.
 pub fn clear_storage(storage: &ContainerStorage, dry_run: bool) -> Result<StorageOutcome> {
+    as_owner(storage, || clear_storage_as_caller(storage, dry_run))
+}
+
+/// Run `work` with the file access of the storage's owner.
+///
+/// Root takes the owner's identity on a thread of its own. Linux keeps
+/// credentials per thread and the thread ends with them, so nothing is
+/// restored. Only the effective ids change: they decide file access and the
+/// owner of new files, and the real uid stays root, so the owner cannot
+/// signal the thread. Without root, only the caller's own storage is
+/// accepted.
+fn as_owner<T: Send>(
+    storage: &ContainerStorage,
+    work: impl FnOnce() -> Result<T> + Send,
+) -> Result<T> {
+    let me = rustix::process::geteuid();
+    if storage.uid == me.as_raw() {
+        return work();
+    }
+    if !me.is_root() {
+        bail!(
+            "{} belongs to uid {}: only root can change it",
+            storage.graphroot.display(),
+            storage.uid
+        );
+    }
+    let dir = fs::metadata(&storage.graphroot)
+        .with_context(|| format!("statting {}", storage.graphroot.display()))?;
+    if dir.uid() != storage.uid {
+        bail!(
+            "{} does not belong to uid {}: left alone",
+            storage.graphroot.display(),
+            storage.uid
+        );
+    }
+    let uid = rustix::fs::Uid::from_raw(storage.uid);
+    // The group of a directory that the user owns is a group the user is in.
+    let gid = rustix::fs::Gid::from_raw(dir.gid());
+    std::thread::scope(|scope| {
+        scope
+            .spawn(move || {
+                // The groups first: changing them needs the privilege that
+                // the change of uid gives up.
+                rustix::thread::set_thread_groups(&[])
+                    .and_then(|()| {
+                        rustix::thread::set_thread_res_gid(None::<rustix::fs::Gid>, gid, None)
+                    })
+                    .and_then(|()| {
+                        rustix::thread::set_thread_res_uid(None::<rustix::fs::Uid>, uid, None)
+                    })
+                    .with_context(|| format!("taking the identity of uid {}", uid.as_raw()))?;
+                work()
+            })
+            .join()
+            .map_err(|_| anyhow!("the label pass on a user's storage panicked"))?
+    })
+}
+
+fn clear_storage_as_caller(storage: &ContainerStorage, dry_run: bool) -> Result<StorageOutcome> {
     let mut outcome = StorageOutcome::default();
     // The graphroot is inside a user's home; a symlink could point root at
     // a directory that user does not own.
@@ -225,7 +292,7 @@ pub fn clear_storage(storage: &ContainerStorage, dry_run: bool) -> Result<Storag
                     outcome.storage_containers += count;
                 }
                 if !dry_run {
-                    replace_keeping_owner(&path, new.as_bytes())?;
+                    replace_keeping_mode(&path, new.as_bytes())?;
                 }
             }
         }
@@ -234,7 +301,8 @@ pub fn clear_storage(storage: &ContainerStorage, dry_run: bool) -> Result<Storag
 }
 
 /// Clear the labels in a podman SQLite database; the number of containers
-/// changed.
+/// changed. SQLite makes its -wal, -shm and -journal files as the caller,
+/// which [`as_owner`] makes the storage's owner.
 fn clear_database(db: &Path, dry_run: bool) -> Result<usize> {
     let owner = fs::symlink_metadata(db).with_context(|| format!("statting {}", db.display()))?;
     anyhow::ensure!(
@@ -295,35 +363,14 @@ fn clear_database(db: &Path, dry_run: bool) -> Result<usize> {
         conn.execute("COMMIT")?;
     }
     drop(conn);
-    // A dry run changes no file, so it also sets no owner.
-    if !dry_run {
-        // SQLite may leave -wal, -shm or -journal files that root now owns;
-        // the user's podman must be able to open them. A symlink at such a
-        // name is refused: it could point at any file.
-        for suffix in ["-wal", "-shm", "-journal"] {
-            let mut side = db.as_os_str().to_owned();
-            side.push(suffix);
-            let side = PathBuf::from(side);
-            if fs::symlink_metadata(&side).is_ok_and(|m| m.file_type().is_file()) {
-                rustix::fs::chownat(
-                    rustix::fs::CWD,
-                    &side,
-                    Some(rustix::fs::Uid::from_raw(owner.uid())),
-                    Some(rustix::fs::Gid::from_raw(owner.gid())),
-                    rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
-                )
-                .with_context(|| format!("chowning {}", side.display()))?;
-            }
-        }
-    }
     Ok(updates.len())
 }
 
-/// Write `bytes` over `path` atomically, with the old file's owner and mode.
-fn replace_keeping_owner(path: &Path, bytes: &[u8]) -> Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-
+/// Write `bytes` over `path` atomically, with the old file's mode. The new
+/// file belongs to the caller, which [`as_owner`] makes the storage's owner.
+/// A name that waits at the temporary path is removed, not written through:
+/// `create_new` does not follow a link.
+fn replace_keeping_mode(path: &Path, bytes: &[u8]) -> Result<()> {
     let meta =
         fs::symlink_metadata(path).with_context(|| format!("statting {}", path.display()))?;
     anyhow::ensure!(
@@ -333,8 +380,12 @@ fn replace_keeping_owner(path: &Path, bytes: &[u8]) -> Result<()> {
     );
     let tmp = path.with_extension("json.bootc-migrate-tmp");
     // Unlinks a planted symlink, never its target. O_EXCL then refuses a new
-    // one, and the new file's owner and mode are set on the open descriptor.
-    let _ = fs::remove_file(&tmp);
+    // one, and the new file's mode is set on the open descriptor.
+    match fs::remove_file(&tmp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e).with_context(|| format!("removing {}", tmp.display())),
+    }
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -344,12 +395,6 @@ fn replace_keeping_owner(path: &Path, bytes: &[u8]) -> Result<()> {
         .with_context(|| format!("creating {}", tmp.display()))?;
     file.write_all(bytes)
         .with_context(|| format!("writing {}", tmp.display()))?;
-    rustix::fs::fchown(
-        &file,
-        Some(rustix::fs::Uid::from_raw(meta.uid())),
-        Some(rustix::fs::Gid::from_raw(meta.gid())),
-    )
-    .with_context(|| format!("chowning {}", tmp.display()))?;
     file.set_permissions(meta.permissions())?;
     drop(file);
     fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))?;
@@ -458,10 +503,12 @@ mod tests {
         )
         .unwrap();
 
-        let storages = container_storages(root, &[(PathBuf::from("/var/home/u"), 1000)]);
+        // The storage is this user's: the files above are.
+        let me = rustix::process::geteuid().as_raw();
+        let storages = container_storages(root, &[(PathBuf::from("/var/home/u"), me)]);
         assert_eq!(storages.len(), 2, "{storages:?}");
         let user = &storages[1];
-        assert_eq!(user.uid, 1000);
+        assert_eq!(user.uid, me);
 
         let dry = clear_storage(user, true).unwrap();
         assert_eq!((dry.db_containers, dry.storage_containers), (2, 1));
@@ -510,15 +557,16 @@ mod tests {
         let home = root.join("var/home/u");
         fs::create_dir_all(home.join(".local/share/containers")).unwrap();
         std::os::unix::fs::symlink(&outside, home.join(".local/share/containers/storage")).unwrap();
+        let me = rustix::process::geteuid().as_raw();
         assert!(
-            container_storages(root, &[(PathBuf::from("/var/home/u"), 1000)]).is_empty(),
+            container_storages(root, &[(PathBuf::from("/var/home/u"), me)]).is_empty(),
             "a symlinked storage root is not a storage"
         );
 
         // A caller that hands over the symlink anyway changes nothing.
         let storage = ContainerStorage {
             graphroot: home.join(".local/share/containers/storage"),
-            uid: 1000,
+            uid: me,
         };
         let outcome = clear_storage(&storage, false).unwrap();
         assert!(!outcome.changed(), "{outcome:?}");
@@ -555,7 +603,7 @@ mod tests {
 
         let storage = ContainerStorage {
             graphroot,
-            uid: 1000,
+            uid: rustix::process::geteuid().as_raw(),
         };
         let outcome = clear_storage(&storage, false).unwrap();
         assert!(!outcome.changed(), "{outcome:?}");
@@ -573,14 +621,59 @@ mod tests {
         let victim = dir.path().join("victim");
         fs::write(&victim, "secret").unwrap();
         std::os::unix::fs::symlink(&victim, path.with_extension("json.bootc-migrate-tmp")).unwrap();
-        replace_keeping_owner(&path, b"new").unwrap();
+        replace_keeping_mode(&path, b"new").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "new");
         assert_eq!(fs::read_to_string(&victim).unwrap(), "secret");
 
         // A symlink at the file itself is refused, not rewritten through it.
         let link = dir.path().join("link.json");
         std::os::unix::fs::symlink(&victim, &link).unwrap();
-        assert!(replace_keeping_owner(&link, b"new").is_err());
+        assert!(replace_keeping_mode(&link, b"new").is_err());
         assert_eq!(fs::read_to_string(&victim).unwrap(), "secret");
+    }
+
+    /// A storage with one labelled record in `containers.json`.
+    fn labelled_storage(root: &Path, uid: u32) -> (ContainerStorage, PathBuf) {
+        let graphroot = root.join("storage");
+        fs::create_dir_all(graphroot.join("overlay-containers")).unwrap();
+        let json = graphroot.join("overlay-containers/containers.json");
+        fs::write(&json, r#"[{"id":"a","flags":{"MountLabel":"m"}}]"#).unwrap();
+        (ContainerStorage { graphroot, uid }, json)
+    }
+
+    #[test]
+    fn a_link_at_the_temporary_name_is_not_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let me = rustix::process::geteuid().as_raw();
+        let (storage, json) = labelled_storage(dir.path(), me);
+        let elsewhere = dir.path().join("elsewhere");
+        fs::write(&elsewhere, "keep").unwrap();
+        let tmp = json.with_extension("json.bootc-migrate-tmp");
+        std::os::unix::fs::symlink(&elsewhere, &tmp).unwrap();
+
+        let done = clear_storage(&storage, false).unwrap();
+
+        assert_eq!(done.storage_containers, 1);
+        assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "keep");
+        assert!(!fs::read_to_string(&json).unwrap().contains("MountLabel"));
+        assert!(fs::symlink_metadata(&json).unwrap().is_file());
+        assert!(fs::symlink_metadata(&tmp).is_err(), "the link is gone");
+    }
+
+    #[test]
+    fn the_storage_of_another_user_is_not_changed_without_root() {
+        let me = rustix::process::geteuid();
+        if me.is_root() {
+            // Root takes the other user's identity; that needs a second
+            // account and runs in the E2E, not here.
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (storage, json) = labelled_storage(dir.path(), me.as_raw() + 1);
+
+        let err = clear_storage(&storage, false).unwrap_err();
+
+        assert!(err.to_string().contains("only root"), "{err:#}");
+        assert!(fs::read_to_string(&json).unwrap().contains("MountLabel"));
     }
 }

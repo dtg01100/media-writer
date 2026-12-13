@@ -93,6 +93,15 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   The repair refuses symbolic links at every level of a storage path, so a
   user cannot make root change a file outside their own storage.
 
+### Security (container-label repair, GHSA-mc24-57rv-x778)
+- The `container-labels` repair of a user's podman storage now runs with the
+  file access of the user who owns that storage, also when the repair runs
+  as root. The kernel refuses a write that the user may not do, and a new
+  file belongs to that user. Before, root wrote the file and then changed
+  its owner, and a user could race that with a symbolic link to a file of
+  their choice. A caller that is not root and does not own the storage now
+  gets an error, and the storage is not changed.
+
 ### Security (signature check of the target image, #399)
 - Before a route stages a Project Bluefin target image, the tool resolves
   the tag to the platform manifest digest and checks the keyless cosign

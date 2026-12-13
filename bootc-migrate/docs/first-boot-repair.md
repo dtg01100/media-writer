@@ -69,6 +69,11 @@ The ownership repair reads the manifest. It does not copy files again. It
 does not follow symbolic links. If the parent directory of an entry resolves
 to a location outside `/var/home`, the repair does not change that entry.
 
+The `container-labels` repair of a user's storage runs with that user's own
+file access, also when the repair itself runs as root. The kernel then
+refuses every write that the user may not do. A user cannot make root change
+a file outside their storage.
+
 ## Findings that the repair only reports
 
 If no class in the table applies to a verify result, the repair does not
