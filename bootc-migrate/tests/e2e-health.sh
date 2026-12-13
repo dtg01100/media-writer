@@ -175,11 +175,11 @@ for unit in $failed_units; do
     # ("device or resource busy"), cannot remove the directory, and then
     # `podman system prune --external` exits 125 on that same directory
     # (#529, run 49062439296, cell "bluefin LTS -> dakota (systemd-boot +
-    # composefs)"). The probe is podman's storage-driver check: it runs
-    # before the unit reads any migrated file, and the unit only prunes
-    # transient data, so a probe failure says nothing about the migration.
-    # Only that exact failure is not counted; any other failure of the unit
-    # still fails the cell.
+    # composefs)"). The probe is podman's storage-driver check, and the same
+    # unit passed on the other Dakota cells in that run. Unproven: that the
+    # failure is not caused by the store the migration carried into
+    # /var/lib/containers. Only that exact failure is not counted; any other
+    # failure of the unit still fails the cell.
     if [ "$unit" = podman-clean-transient.service ] \
         && [ "$(systemctl show -p Result --value podman-clean-transient.service 2>/dev/null)" = exit-code ] \
         && journalctl -b --no-pager -u podman-clean-transient.service 2>/dev/null \

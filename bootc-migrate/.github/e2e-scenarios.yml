@@ -21,6 +21,10 @@
 # geoclue.service: tests/e2e-health.sh does not count it when it timed out on
 # a Dakota image (the lock-order bug tuna-os/bootc-migrate#368); it prints a
 # WARNING line instead. Any other geoclue failure still fails the cell.
+#
+# podman-clean-transient.service: tests/e2e-health.sh does not count an
+# exit-code failure whose journal shows podman's busy metacopy-check unlinkat
+# (#529); it prints a WARNING line instead. Any other failure still fails.
 - name: bluefin -> dakota (systemd-boot + composefs)
   base: ghcr.io/ublue-os/bluefin:stable
   target: ghcr.io/projectbluefin/dakota:stable
