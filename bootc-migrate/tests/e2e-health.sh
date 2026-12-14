@@ -12,6 +12,12 @@
 # both of the kind this catches, and were caught only because they also
 # happened to break sshd.
 #
+# One boot-completion exception: a first boot into the target image runs the
+# image's own first-boot units. flatpak-preinstall.service installs the
+# target's preinstalled Flatpaks over the network and can still be running
+# when the boot wait ends (run 49207556698). That is reported, not failed;
+# the unit is still judged by the failed-unit check.
+#
 # Inputs (environment):
 #   E2E_EXPECT_DM             display-manager unit the target must run
 #                             (e.g. gdm, sddm). Empty: any, if graphical.
@@ -34,6 +40,20 @@ ok() { echo "OK: $*"; }
 # Units that fail in the CI VM for reasons unrelated to any migration.
 # Each entry needs a reason.
 DEFAULT_ALLOWED_FAILED_UNITS=""
+
+# The target image's own first-boot Flatpak install. See the boot-completion
+# check below.
+TARGET_FIRST_BOOT_UNIT=flatpak-preinstall.service
+
+# only_target_first_boot_is_still_running: systemd's one remaining job is
+# TARGET_FIRST_BOOT_UNIT being started. Exactly one job: a second job is a
+# boot that still waits on something else.
+only_target_first_boot_is_still_running() {
+    local jobs
+    jobs=$(systemctl list-jobs --no-legend --no-pager 2>/dev/null \
+        | awk 'NF {print $2, $3, $4}')
+    [ "$jobs" = "$TARGET_FIRST_BOOT_UNIT start running" ]
+}
 
 # ---- 1. Boot completed ------------------------------------------------------
 # While the boot settles, sample every unit that has been activating for 30 s
@@ -100,9 +120,23 @@ case "$state" in
     running) ok "boot completed (running)" ;;
     degraded) echo "  boot completed degraded; failed units are checked below" ;;
     *)
-        bad "boot did not complete (systemctl is-system-running: ${state:-<none>})"
-        # The jobs still queued are what the boot waits on.
-        systemctl list-jobs --no-pager 2>&1 | sed 's/^/    /'
+        # The boot wait ends without a verdict when a job is still running.
+        # A first boot into the target image runs that image's own first-boot
+        # units; flatpak-preinstall.service installs the target's preinstalled
+        # Flatpaks over the network and can outlast the 300 s wait while every
+        # other unit started (run 49207556698, #373). That is not a migration
+        # fault and not a hung boot: report it and check the rest of the
+        # system. A failed unit still fails the cell below; any other queued
+        # job, or any state the wait did not end on, still fails here.
+        if { [ -z "$state" ] || [ "$state" = starting ]; } \
+            && only_target_first_boot_is_still_running; then
+            echo "  WARNING: the boot is still finishing: $TARGET_FIRST_BOOT_UNIT is still installing the target's Flatpaks; not counted"
+            ok "every other unit started; $TARGET_FIRST_BOOT_UNIT is still running"
+        else
+            bad "boot did not complete (systemctl is-system-running: ${state:-<none>})"
+            # The jobs still queued are what the boot waits on.
+            systemctl list-jobs --no-pager 2>&1 | sed 's/^/    /'
+        fi
         ;;
 esac
 

@@ -176,7 +176,13 @@ the host system functions. Issue #267 showed D-Bus failures on Dakota → Utah m
 
 After every reboot into a migrated system, `tests/e2e-health.sh` runs inside the VM:
 
-- The boot must complete with a valid state (`running` or `degraded`).
+- The boot must complete with a valid state (`running` or `degraded`). One
+  case is reported, not failed: the 300 second wait ran out and the only job
+  still queued is the target image's first-boot `flatpak-preinstall.service`
+  installing its Flatpaks. That unit downloads the target's preinstalled
+  apps, and on a loaded runner it outlasts the wait while every other unit
+  started (run 49207556698). If the unit fails, the check below fails the
+  cell; any other queued job still fails it here.
 - No unit must fail, except patterns in `E2E_ALLOWED_FAILED_UNITS`. A cell
   sets them in `allowed_failed_units`. The reason for each unit is in
   `.github/e2e-scenarios.yml`. Two failures come from the image. The check

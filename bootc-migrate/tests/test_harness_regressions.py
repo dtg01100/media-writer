@@ -3,6 +3,7 @@
 import configparser
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -705,6 +706,78 @@ journalctl() {{
                     self.assertIn(f"FAIL: unit failed: {unit}", out)
                 if not fail_units:
                     self.assertNotIn("FAIL:", out)
+
+
+class BootCompletion(unittest.TestCase):
+    """tests/e2e-health.sh: a slow target first-boot install is not a failed boot."""
+
+    HEALTH = (ROOT / "tests/e2e-health.sh").read_text()
+
+    def verdict(self, state, jobs):
+        """Run the real boot-completion check from e2e-health.sh with stubs."""
+        start = self.HEALTH.index("only_target_first_boot_is_still_running() {")
+        function = self.HEALTH[start : self.HEALTH.index("\n}\n", start) + 3]
+        check = self.HEALTH[
+            self.HEALTH.index('case "$state" in') :
+            self.HEALTH.index("# ---- 2. Failed units")
+        ]
+        preamble = f"""set -u
+fail=0
+bad() {{ echo "FAIL: $*"; fail=1; }}
+ok() {{ echo "OK: $*"; }}
+TARGET_FIRST_BOOT_UNIT=flatpak-preinstall.service
+state={shlex.quote(state)}
+systemctl() {{
+    if [ "$1" = list-jobs ]; then
+        cat <<'JOBS'
+{jobs}
+JOBS
+    fi
+    return 0
+}}
+"""
+        proc = subprocess.run(
+            ["bash", "-c", preamble + function + check + 'exit "$fail"\n'],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def test_a_slow_first_boot_flatpak_install_is_reported_not_failed(self):
+        for state in ["", "starting"]:
+            with self.subTest(state=state):
+                rc, out = self.verdict(
+                    state, "448 flatpak-preinstall.service start running"
+                )
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("FAIL:", out)
+
+    def test_a_boot_waiting_on_anything_else_still_fails(self):
+        cases = {
+            "nothing queued": "",
+            "a second job": (
+                "448 flatpak-preinstall.service start running\n"
+                "449 gdm.service start running"
+            ),
+            "another unit alone": "449 gdm.service start running",
+            "the install is waiting for a restart": (
+                "448 flatpak-preinstall.service start waiting"
+            ),
+            "the install is stopping": "448 flatpak-preinstall.service stop running",
+        }
+        for name, jobs in cases.items():
+            with self.subTest(name):
+                rc, out = self.verdict("", jobs)
+                self.assertNotEqual(rc, 0, out)
+                self.assertIn("FAIL:", out)
+
+    def test_a_completed_boot_is_not_affected(self):
+        for state in ["running", "degraded"]:
+            with self.subTest(state=state):
+                rc, out = self.verdict(state, "")
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("FAIL:", out)
 
 
 if __name__ == "__main__":
