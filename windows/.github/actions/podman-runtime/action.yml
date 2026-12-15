@@ -29,6 +29,14 @@ inputs:
     description: crun release to install (containers/crun tag)
     required: false
     default: '1.28'
+  crun-sha256:
+    description: >
+      SHA-256 of the crun-<version>-linux-amd64 file of that release. The
+      file replaces /usr/bin/crun and then runs every container of the job,
+      the release build included, so the job stops when the download is any
+      other file. Change it together with crun-version.
+    required: false
+    default: '2aa6b7024a9c9f153895c0d11ae233d3758f54844011c3a039e3e89048d01d42'
   require-podman-major:
     description: >
       Triage aid for #71. When set (e.g. '5'), abort in seconds unless the
@@ -64,6 +72,7 @@ runs:
       shell: bash
       env:
         CRUN_VERSION: ${{ inputs.crun-version }}
+        CRUN_SHA256: ${{ inputs.crun-sha256 }}
       run: |
         set -euo pipefail
 
@@ -84,6 +93,16 @@ runs:
         url="https://github.com/containers/crun/releases/download/${ver}/crun-${ver}-linux-amd64"
         tmp=$(mktemp -d)
         curl -fsSL --retry 3 --retry-delay 2 -o "$tmp/crun" "$url"
+
+        # Check the bytes before anything runs them. A version in a URL names
+        # a file; only the hash says which file arrived. This runs as root in
+        # jobs that hold a release token, so a swapped asset would own every
+        # container the job starts.
+        if ! echo "$CRUN_SHA256  $tmp/crun" | sha256sum -c -; then
+          echo "::error::crun-${ver}-linux-amd64 does not match crun-sha256 — a version bump has to bring the hash of its own download"
+          exit 1
+        fi
+
         chmod +x "$tmp/crun"
 
         # Sanity-check the download before it replaces a working binary: a

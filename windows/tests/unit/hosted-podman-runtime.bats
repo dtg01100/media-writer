@@ -49,6 +49,18 @@ hosted_container_workflows() {
     grep -q 'install -m 0755 .* /usr/bin/crun' "$ACTION"
 }
 
+@test "the repair checks the crun download against a pinned hash before it runs it" {
+    # The download is installed over /usr/bin/crun with sudo, in jobs that
+    # hold a release token. The check must come before the first line that
+    # executes the file.
+    grep -Eq "^    default: '[0-9a-f]{64}'\$" "$ACTION"
+    grep -q 'CRUN_SHA256: ${{ inputs.crun-sha256 }}' "$ACTION"
+    local check first_run
+    check=$(grep -n 'echo "\$CRUN_SHA256  \$tmp/crun" | sha256sum -c -' "$ACTION" | cut -d: -f1)
+    first_run=$(grep -n -e 'chmod +x "\$tmp/crun"' -e '"\$tmp/crun" --version' "$ACTION" | head -1 | cut -d: -f1)
+    [ -n "$check" ] && [ -n "$first_run" ] && [ "$check" -lt "$first_run" ]
+}
+
 @test "the repair proves a container can be created, not just that versions look right" {
     # Version strings are a proxy; a container that starts is the fact.
     grep -q 'podman run --rm' "$ACTION"
