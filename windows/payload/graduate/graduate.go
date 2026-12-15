@@ -272,10 +272,26 @@ func (e *env) sources(rootUUID string) (boot, root device, all []device, err err
 	if !found {
 		return boot, root, nil, refuse("no partition of root.disk carries the root filesystem %s", rootUUID)
 	}
+	// A bootc composefs system keeps its boot entries and kernels in the
+	// /boot folder of root (wootc-cfs-boot adopt): there is no /boot
+	// filesystem to move, only root. The command line says which kind of
+	// system this is; the number of filesystems alone does not.
+	if len(boots) == 0 && composefsCmdline(e.Cmdline) {
+		return device{}, root, all, nil
+	}
 	if len(boots) != 1 {
-		return boot, root, nil, refuse("root.disk has %d /boot candidates beside root, not exactly one (a composefs system has no /boot; it is not supported yet)", len(boots))
+		return boot, root, nil, refuse("root.disk has %d /boot candidates beside root, not exactly one", len(boots))
 	}
 	return boots[0], root, all, nil
+}
+
+// composefsCmdline reports whether the command line boots a bootc composefs
+// deployment (composefs= or, from bootc 1.10, composefs.digest=).
+func composefsCmdline(cmdline string) bool {
+	args := cmdlineArgs(cmdline)
+	_, a := args["composefs"]
+	_, b := args["composefs.digest"]
+	return a || b
 }
 
 // targets proves the two partitions from linux-room.json before any write.
@@ -402,9 +418,18 @@ func (e *env) graduate(dir, arg string) error {
 	if err != nil {
 		return err
 	}
+	// rootOnly: a composefs system (see sources). The /boot partition of
+	// the room stays empty; it is still proven, and nothing writes to it.
+	rootOnly := srcBoot.Path == ""
+	if rootOnly {
+		e.logf("composefs system: root only; the boot entries are in the /boot folder of root, and the /boot partition stays empty")
+	}
 	// Each copy keeps the filesystem type of its source (yellowfin: ext4
 	// /boot, xfs root). Its UUID tool must be there before any write.
 	for _, fsType := range []string{srcBoot.Sig.Type, srcRoot.Sig.Type} {
+		if fsType == "" && rootOnly {
+			continue
+		}
 		if err := e.Tools.CanSetUUID(fsType); err != nil {
 			return refuse("cannot give a %s copy a new UUID in this initramfs: %v", fsType, err)
 		}
@@ -427,7 +452,7 @@ func (e *env) graduate(dir, arg string) error {
 	if rec != nil {
 		prevBoot, prevRoot = rec.NativeBootUUID, rec.NativeRootUUID
 		prevBootFS, prevRootFS = rec.BootFilesystem, rec.Filesystem
-		if prevBootFS == "" {
+		if prevBootFS == "" && !rootOnly {
 			prevBootFS = rec.Filesystem
 		}
 	}
@@ -437,7 +462,11 @@ func (e *env) graduate(dir, arg string) error {
 	if err := e.ours(tRoot, rec, prevRootFS, srcRoot.Sig.UUID, prevRoot); err != nil {
 		return err
 	}
-	for _, u := range []*string{&plan.NativeBootUUID, &plan.NativeRootUUID} {
+	uuids := []*string{&plan.NativeBootUUID, &plan.NativeRootUUID}
+	if rootOnly {
+		plan.NativeBootUUID, uuids = "", uuids[1:]
+	}
+	for _, u := range uuids {
 		if *u == "" {
 			if *u, err = newUUID(); err != nil {
 				return refuse("cannot make a UUID: %v", err)
@@ -448,9 +477,14 @@ func (e *env) graduate(dir, arg string) error {
 	if err := writeRecord(e.Write, recordPath, plan); err != nil {
 		return refuse("cannot record the start of the copy: %v", err)
 	}
+	written := []device{tBoot, tRoot}
+	copies := [][2]device{{srcBoot, tBoot}, {srcRoot, tRoot}}
+	if rootOnly {
+		written, copies = written[1:], copies[1:]
+	}
 	fail := func(cause error) error {
-		e.logf("FAILED: %v; making both partitions unrecognisable again", cause)
-		for _, t := range []device{tBoot, tRoot} {
+		e.logf("FAILED: %v; making the copied partitions unrecognisable again", cause)
+		for _, t := range written {
 			if err := neutralise(t.Path); err != nil {
 				e.logf("could not clear %s: %v", t.Path, err)
 			}
@@ -462,7 +496,7 @@ func (e *env) graduate(dir, arg string) error {
 		e.Tools.Settle()
 		return cause
 	}
-	for _, pair := range [][2]device{{srcBoot, tBoot}, {srcRoot, tRoot}} {
+	for _, pair := range copies {
 		e.logf("copying %s (%d bytes) to %s", pair[0].Path, pair[0].Size, pair[1].Path)
 		if err := copyVerify(pair[0].Path, pair[1].Path, pair[0].Size, e.Log); err != nil {
 			return fail(err)
@@ -472,11 +506,16 @@ func (e *env) graduate(dir, arg string) error {
 	if err := e.fixups(plan, srcBoot, srcRoot, tBoot, tRoot, loopParts); err != nil {
 		return fail(err)
 	}
-	for _, step := range []struct {
+	type uuidStep struct {
 		t      device
 		fsType string
 		uuid   string
-	}{{tBoot, plan.BootFilesystem, plan.NativeBootUUID}, {tRoot, plan.Filesystem, plan.NativeRootUUID}} {
+	}
+	steps := []uuidStep{{tBoot, plan.BootFilesystem, plan.NativeBootUUID}, {tRoot, plan.Filesystem, plan.NativeRootUUID}}
+	if rootOnly {
+		steps = steps[1:]
+	}
+	for _, step := range steps {
 		if err := e.Tools.SetUUID(step.fsType, step.t.Path, step.uuid); err != nil {
 			return fail(fmt.Errorf("set the UUID of %s: %w", step.t.Path, err))
 		}
@@ -488,7 +527,11 @@ func (e *env) graduate(dir, arg string) error {
 	if err := writeRecord(e.Write, recordPath, plan); err != nil {
 		return fail(fmt.Errorf("record the graduation: %w", err))
 	}
-	e.logf("GRADUATED: /boot %s and root %s now hold this system; root.disk is unchanged", plan.NativeBootUUID, plan.NativeRootUUID)
+	if rootOnly {
+		e.logf("GRADUATED: root %s now holds this system; root.disk is unchanged", plan.NativeRootUUID)
+	} else {
+		e.logf("GRADUATED: /boot %s and root %s now hold this system; root.disk is unchanged", plan.NativeBootUUID, plan.NativeRootUUID)
+	}
 	e.confirmPhase2Root(srcRoot)
 	return nil
 }

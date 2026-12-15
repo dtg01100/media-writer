@@ -119,7 +119,7 @@ Windows stays, and `root.disk` stays on its drive.
 Stage 3 moves Linux from `root.disk` into the two partitions of stage 1. The
 decision is in media-writer#35: copy the current system, block for block. The
 first supported system is ostree with an xfs root. Its `/boot` is xfs or ext4.
-The move refuses composefs (no `/boot`).
+A composefs system has its own section below.
 
 - `wootc.exe graduate` arms the move. It checks the room, writes
   `wootc_graduate=<boot>,<root>` into `EFI\wootc\grubenv` and arms the one-time
@@ -212,6 +212,37 @@ passed it in this repository yet (not run).
   Windows Boot Manager entry, `EFI/Microsoft` and the Phase 2 files.
 - Each step writes its stage to `/var/lib/wootc/remove-windows.json` on the
   Linux root. Until the commit point, Windows still starts after a refusal.
+
+### A composefs system: Bluefin Dakota (#232)
+
+The code for `ghcr.io/projectbluefin/dakota:stable` is in place. No E2E run
+has carried it through yet. Thus only E2E drive mode allows it, and the app
+refuses it for real users. The design is in
+[#232](https://github.com/tuna-os/escape-hatch/issues/232#issuecomment-7722788563).
+
+- Dakota has no `/boot` filesystem. `root.disk` holds an ESP and one ext4
+  root. The boot entries and the kernels of bootc are in the `/boot` folder of
+  root. Thus stage 3 copies only root, when the command line has
+  `composefs.digest=` (or `composefs=`). The 2 GiB `/boot` partition stays
+  empty. The record has an empty `/boot` pair.
+- The block copy keeps the composefs objects and their fs-verity data. Thus
+  `composefs.digest=` does not change. The fix-ups edit the entries in
+  `/boot/loader/entries` of the copy and the fstab of each deployment
+  (`state/deploy/*/etc/fstab`).
+- `wootc-cfs-boot sync` writes the menu. After the move it adds one native
+  entry for each bootc entry, and the first one is the default. A native entry
+  boots the deployer kernel with `phase2-overlay.cpio`, as Phase 2 does,
+  because the Fedora shim trusts only that kernel. The Phase 2 entries stay as
+  the way back. Each boot renders the entries of the system that it started.
+  Thus a `bootc upgrade` on the native system gets to the menu.
+- Stage 4 moves the stateroot `/var` (`state/os/default/var`). bootc does not
+  mount a `/var` from fstab. Thus `wootc-cfs-var.service` in the overlay
+  mounts the `/var` partition on the stateroot folder before
+  `bootc-root-setup.service`. If this mount fails, the boot stops.
+- The E2E cell records `bootc status` and `bootc upgrade` on the native boot
+  (`linux-native-bootc.txt`). This record is not a gate.
+- Not done: the native system keeps the deployer kernel. A kernel update of
+  the image does not get to the native boot. Phase 2 has the same limit.
 
 ## Historical native-cycle evidence (KVM E2E rig: Windows 11 + TPM 2.0 + Secure Boot)
 

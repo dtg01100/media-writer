@@ -347,6 +347,45 @@ func TestReplaceWindowsIsOfferedOnlyInDriveMode(t *testing.T) {
 	}
 }
 
+// A composefs image (Bluefin Dakota, upstream #232) is not proven yet: only the
+// E2E cell (drive mode) may replace Windows with it, even if ReplaceWindowsOffered is true.
+func TestReplaceWindowsComposefsAllowedOnlyInDriveMode(t *testing.T) {
+	realUserSupport := supportPolicyFor("stable", Branding{}, false)
+	realUserSupport.ReplaceWindowsOffered = true
+	realUser := installPolicy{
+		support:       realUserSupport,
+		systemInfo:    func() SystemInfo { return SystemInfo{} },
+		checkPlatform: func(InstallConfig) error { return nil },
+		checkSpace:    func(context.Context, InstallConfig) error { return nil },
+		checkRoom:     func(context.Context, InstallConfig) error { return nil },
+		profiles:      func(string, []ProfileAccount) ([]ProfileAccount, error) { return nil, nil },
+	}
+	for _, cfg := range []InstallConfig{
+		{Username: "alice", ReplaceWindows: true, ComposeFS: true, Bootloader: "systemd-boot"},
+		{Username: "alice", ReplaceWindows: true, Bootloader: "systemd-boot"},
+	} {
+		if _, err := realUser.validate(context.Background(), cfg); err == nil {
+			t.Errorf("real user policy accepted composefs %+v", cfg)
+		}
+	}
+	drive := installPolicy{
+		support:       supportPolicyFor("stable", Branding{}, true),
+		systemInfo:    realUser.systemInfo,
+		checkPlatform: realUser.checkPlatform,
+		checkSpace:    realUser.checkSpace,
+		checkRoom:     realUser.checkRoom,
+		profiles:      realUser.profiles,
+	}
+	for _, cfg := range []InstallConfig{
+		{Username: "alice", ReplaceWindows: true, ComposeFS: true, Bootloader: "systemd-boot"},
+		{Username: "alice", ReplaceWindows: true, Bootloader: "systemd-boot"},
+	} {
+		if _, err := drive.validate(context.Background(), cfg); err != nil {
+			t.Errorf("E2E drive mode refused composefs %+v: %v", cfg, err)
+		}
+	}
+}
+
 func TestNativeInstallPlanCarriesReplaceWindows(t *testing.T) {
 	with := strings.Replace(nativeInstallPlanFixture, `"windowsLook":false`, `"windowsLook":false,"replaceWindows":true`, 1)
 	plan, err := decodeNativeInstallPlan(json.RawMessage(with))

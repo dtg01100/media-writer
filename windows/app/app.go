@@ -285,6 +285,10 @@ type SupportPolicy struct {
 	CustomImageAllowed    bool   `json:"customImageAllowed"`    // arbitrary OCI ref?
 	ReplaceWindowsOffered bool   `json:"replaceWindowsOffered"` // offer "Replace Windows" (#35)?
 	Reason                string `json:"reason"`                // one-liner for the UI
+	// replaceWindowsComposefs allows "Replace Windows" for a composefs
+	// image (Bluefin Dakota, upstream #232). Only E2E drive mode sets it
+	// until an E2E run proves the case.
+	replaceWindowsComposefs bool
 }
 
 // supportChannel resolves the active release channel. Default is the

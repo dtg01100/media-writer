@@ -209,12 +209,28 @@ menu_composefs() {  # the composefs= of each Linux menu entry, in order
     boot_entry "$A" bootc_ubuntu-1-1.conf
     mkdir -p "$HOST_ESP/EFI/fedora"
     echo '# wootc' > "$HOST_ESP/EFI/fedora/grub.cfg"
+    echo "root=UUID=1234 loop=/wootc/disks/root.disk" > "$T/cmdline"
     run env WOOTC_ESP_DIR="$HOST_ESP" WOOTC_BOOT_DIR="$BOOT" PHASE2_BOOT=composefs-bls \
-        WOOTC_CFS_BOOT="$CFS" bash "$REPO_ROOT/payload/migration/wootc-esp-sync"
+        WOOTC_CFS_BOOT="$CFS" WOOTC_CMDLINE="$T/cmdline" WOOTC_HOST_DIR="$T/no-host" WOOTC_RW_DIR="$T/no-rw" \
+        bash "$REPO_ROOT/payload/migration/wootc-esp-sync"
     [ "$status" -eq 0 ]
     grep -q "initrd /EFI/wootc/phase2-overlay.cpio /EFI/wootc/$A-initrd" "$HOST_ESP/EFI/fedora/grub.cfg"
     # The kernel-pair route never ran.
     [ ! -e "$HOST_ESP/EFI/wootc/phase2-vmlinuz" ]
+}
+
+@test "a composefs boot without loop= and without a move record leaves the menu alone" {
+    # The native system, with the Windows volume gone (as at a late shutdown):
+    # its entries must not replace the way back as Phase 2 entries.
+    boot_entry "$A" bootc_ubuntu-1-1.conf
+    mkdir -p "$HOST_ESP/EFI/fedora"
+    echo '# wootc previous menu' > "$HOST_ESP/EFI/fedora/grub.cfg"
+    echo "root=UUID=5678 rw" > "$T/cmdline"
+    run env WOOTC_ESP_DIR="$HOST_ESP" WOOTC_BOOT_DIR="$BOOT" PHASE2_BOOT=composefs-bls \
+        WOOTC_CFS_BOOT="$CFS" WOOTC_CMDLINE="$T/cmdline" WOOTC_HOST_DIR="$T/no-host" WOOTC_RW_DIR="$T/no-rw" \
+        bash "$REPO_ROOT/payload/migration/wootc-esp-sync"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$HOST_ESP/EFI/fedora/grub.cfg")" = '# wootc previous menu' ]
 }
 
 @test "the shutdown sync runs after bootc finalizes a staged upgrade" {
@@ -251,4 +267,142 @@ loader_info() {
     # The deployer initramfs carries the helper and the unit it installs.
     grep -q 'inst /usr/lib/wootc/migration/wootc-cfs-boot' "$REPO_ROOT/payload/deployer/module-setup.sh"
     grep -q 'inst /usr/lib/wootc/migration/wootc-esp-sync-shutdown.service' "$REPO_ROOT/payload/deployer/module-setup.sh"
+}
+
+# "Replace Windows" (#35) on a composefs system: payload/graduate moved the
+# root of root.disk (UUID 1234) to its own partition (UUID NATIVE).
+NATIVE=0a0a0a0a-1111-4111-8111-111111111111
+PHASE2_ROOT=0f0f0f0f-2222-4222-8222-222222222222
+
+# graduated_entry <dir> <file> <root>: an entry of the moved system.
+graduated_entry() {
+    local dir="$1" file="$2" root="$3" loop=" loop=/wootc/disks/root.disk"
+    [ "$root" = "$PHASE2_ROOT" ] || loop=""
+    mkdir -p "$BOOT/loader/entries" "$BOOT/$dir"
+    echo "initrd $dir" > "$BOOT/$dir/initrd"
+    cat > "$BOOT/loader/entries/$file" <<EOF2
+title Bluefin
+linux /boot/$dir/vmlinuz
+initrd /boot/$dir/initrd
+options root=UUID=$root rw composefs.digest=v1-sha512-12:${dir#bootc_composefs-} wootc.host_uuid=0123456789ABCDEF$loop
+EOF2
+}
+
+cfg() { cat "$HOST_ESP/EFI/fedora/grub.cfg"; }
+
+@test "every composefs menu carries the one-time move hook that wootc.exe graduate checks for" {
+    boot_entry "$A" bootc_ubuntu-1-1.conf
+    bash "$CFS" sync --install --boot "$BOOT" --esp "$HOST_ESP"
+    # app/linux_graduation.go grubConfigCanGraduate
+    cfg | grep -qF 'load_env -f /EFI/wootc/grubenv wootc_graduate'
+    cfg | grep -qF 'linux /EFI/wootc/deployer-vmlinuz root=UUID=1234 rw composefs=a'
+    cfg | grep -F 'deployer-vmlinuz' | grep -qF '${wootc_graduate_args}'
+    cfg | grep -qx 'set default=0'
+    ! cfg | grep -q 'wootc-native' || false
+}
+
+@test "the Phase 2 boot after the move adds a native entry and makes it the default" {
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$PHASE2_ROOT"
+    bash "$CFS" sync --install --boot "$BOOT" --esp "$HOST_ESP"
+    run bash "$CFS" sync --boot "$BOOT" --esp "$HOST_ESP" --native-root "$PHASE2_ROOT:$NATIVE"
+    [ "$status" -eq 0 ]
+    cfg | grep -qx 'set default=wootc-native'
+    cfg | grep -q "^menuentry 'Bluefin (from the Windows drive)' {"
+    cfg | grep -q "^menuentry 'Bluefin' --id wootc-native {"
+    native=$(cfg | sed -n '/--id wootc-native {/,/^}/p')
+    grep -qF "linux /EFI/wootc/deployer-vmlinuz root=UUID=$NATIVE rw composefs.digest=v1-sha512-12:" <<<"$native"
+    grep -qF '${wootc_native_args}' <<<"$native"
+    grep -qF "wootc.host_uuid=0123456789ABCDEF" <<<"$native"
+    ! grep -q 'loop=' <<<"$native" || false
+    grep -qx "    initrd /EFI/wootc/phase2-overlay.cpio /EFI/wootc/$A-initrd" <<<"$native"
+    # The way back: the Phase 2 entry still boots root.disk, and Windows stays.
+    cfg | grep -q "linux /EFI/wootc/deployer-vmlinuz root=UUID=$PHASE2_ROOT rw .* loop=/wootc/disks/root.disk "
+    cfg | grep -q "^menuentry 'Windows'"
+    # One copy of the initrd serves both entries.
+    [ "$(find "$HOST_ESP/EFI/wootc" -name 'bootc_composefs-*' | wc -l)" -eq 1 ]
+}
+
+@test "a native boot renders its own entries and keeps the Phase 2 entries as they are" {
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$PHASE2_ROOT"
+    bash "$CFS" sync --install --boot "$BOOT" --esp "$HOST_ESP" --native-root "$PHASE2_ROOT:$NATIVE"
+    phase2_before=$(cfg | sed -n "/^menuentry 'Bluefin (from the Windows drive)'/,/^}/p")
+    [ -n "$phase2_before" ]
+    # The native /sysroot/boot: the copy, after a bootc upgrade on the native system.
+    rm -rf "$BOOT"; mkdir -p "$BOOT"
+    graduated_entry "$A" bootc_bluefin-1-0.conf "$NATIVE"
+    graduated_entry "$B" bootc_bluefin-2-1.conf "$NATIVE"
+    run bash "$CFS" sync --boot "$BOOT" --esp "$HOST_ESP" --native-root "$PHASE2_ROOT:$NATIVE" --booted native
+    [ "$status" -eq 0 ]
+    [ "$(cfg | sed -n "/^menuentry 'Bluefin (from the Windows drive)'/,/^}/p")" = "$phase2_before" ]
+    cfg | grep -q "^menuentry 'Bluefin' --id wootc-native {"
+    cfg | grep -q "^menuentry 'Bluefin (rollback)' --id wootc-native-1 {"
+    cfg | sed -n '/--id wootc-native {/,/^}/p' | grep -qF "/EFI/wootc/$B-initrd"
+    [ -f "$HOST_ESP/EFI/wootc/$A-initrd" ] && [ -f "$HOST_ESP/EFI/wootc/$B-initrd" ]
+}
+
+@test "a native boot without a Phase 2 entry to keep leaves the menu as it is" {
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$NATIVE"
+    mkdir -p "$HOST_ESP/EFI/fedora"
+    echo '# wootc previous menu' > "$HOST_ESP/EFI/fedora/grub.cfg"
+    run bash "$CFS" sync --boot "$BOOT" --esp "$HOST_ESP" --native-root "$PHASE2_ROOT:$NATIVE" --booted native
+    [ "$status" -eq 0 ]
+    [ "$(cfg)" = '# wootc previous menu' ]
+}
+
+@test "stage 4 drops the bridge argument, then Windows and the Phase 2 entries" {
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$PHASE2_ROOT"
+    bash "$CFS" sync --install --boot "$BOOT" --esp "$HOST_ESP" --native-root "$PHASE2_ROOT:$NATIVE"
+    rm -rf "$BOOT"; mkdir -p "$BOOT"
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$NATIVE"
+    bash "$CFS" sync --boot "$BOOT" --esp "$HOST_ESP" --native-root "$PHASE2_ROOT:$NATIVE" --booted native --detached
+    cfg | sed -n '/--id wootc-native {/,/^}/p' | grep -q 'root=UUID='"$NATIVE"
+    ! cfg | sed -n '/--id wootc-native {/,/^}/p' | grep -q 'wootc.host_uuid=' || false
+    cfg | grep -q "^menuentry 'Windows'"
+    run bash "$CFS" sync --boot "$BOOT" --esp "$HOST_ESP" --native-root "$PHASE2_ROOT:$NATIVE" --booted native --gone
+    [ "$status" -eq 0 ]
+    ! cfg | grep -q "^menuentry 'Windows'" || false
+    ! cfg | grep -q 'loop=' || false
+    ! cfg | grep -q 'wootc.host_uuid=' || false
+    cfg | grep -qx 'set default=wootc-native'
+    # The stage 4 /var move still reaches the native entry.
+    cfg | grep -qF 'set wootc_native_args="wootc.varmove=${wootc_varmove}"'
+    [ -f "$HOST_ESP/EFI/wootc/$A-initrd" ]
+}
+
+@test "sync refuses a native boot without the root of the move" {
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$NATIVE"
+    run bash "$CFS" sync --boot "$BOOT" --esp "$HOST_ESP" --booted native
+    [ "$status" -ne 0 ]
+    run bash "$CFS" sync --boot "$BOOT" --esp "$HOST_ESP" --native-root "not-a-uuid:$NATIVE"
+    [ "$status" -ne 0 ]
+}
+
+@test "wootc-esp-sync gives wootc-cfs-boot the move and the stage 4 state" {
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$PHASE2_ROOT"
+    bash "$CFS" sync --install --boot "$BOOT" --esp "$HOST_ESP"
+    host="$T/host"; rw="$T/rw"
+    mkdir -p "$host/wootc/install" "$rw"
+    printf '{"schemaVersion":1,"state":"graduated","sourceRootUuid":"%s","nativeRootUuid":"%s","sourceBootUuid":"","nativeBootUuid":""}' \
+        "$PHASE2_ROOT" "$NATIVE" > "$host/wootc/install/linux-graduation.json"
+    printf '# GRUB Environment Block\nwootc_graduate=x,y\n' > "$HOST_ESP/EFI/wootc/grubenv"
+    echo "root=UUID=$PHASE2_ROOT loop=/wootc/disks/root.disk" > "$T/cmdline"
+    run env WOOTC_ESP_DIR="$HOST_ESP" WOOTC_BOOT_DIR="$BOOT" PHASE2_BOOT=composefs-bls WOOTC_CFS_BOOT="$CFS" \
+        WOOTC_HOST_DIR="$host" WOOTC_RW_DIR="$rw" WOOTC_CMDLINE="$T/cmdline" \
+        bash "$REPO_ROOT/payload/migration/wootc-esp-sync"
+    [ "$status" -eq 0 ]
+    cfg | grep -qx 'set default=wootc-native'
+    cfg | sed -n '/--id wootc-native {/,/^}/p' | grep -q "root=UUID=$NATIVE"
+    # The boot that carried the one-time move clears it, as on ostree.
+    ! grep -q '^wootc_graduate=.' "$HOST_ESP/EFI/wootc/grubenv" || false
+    # Stage 4 after Windows is deleted: a native boot, native entries only.
+    rm -rf "$BOOT"; mkdir -p "$BOOT"
+    graduated_entry "$A" bootc_bluefin-1-1.conf "$NATIVE"
+    echo '{"stage":"done"}' > "$rw/remove-windows.json"
+    echo "root=UUID=$NATIVE rw" > "$T/cmdline"
+    run env WOOTC_ESP_DIR="$HOST_ESP" WOOTC_BOOT_DIR="$BOOT" PHASE2_BOOT=composefs-bls WOOTC_CFS_BOOT="$CFS" \
+        WOOTC_HOST_DIR="$host" WOOTC_RW_DIR="$rw" WOOTC_CMDLINE="$T/cmdline" \
+        bash "$REPO_ROOT/payload/migration/wootc-esp-sync"
+    [ "$status" -eq 0 ]
+    ! cfg | grep -q "^menuentry 'Windows'" || false
+    ! cfg | grep -q 'wootc.host_uuid=' || false
 }

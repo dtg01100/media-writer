@@ -42,6 +42,18 @@
 #
 #   wootc-cfs-boot adopt --esp DIR --boot DIR [--kargs ARGS] [--drop ARGS]
 #   wootc-cfs-boot sync --boot DIR --esp DIR [--install]
+#                       [--native-root FROM:TO [--booted phase2|native]
+#                        [--detached] [--gone]]
+#
+# After "Replace Windows" moved root.disk's root to its own partition (#35,
+# payload/graduate), --native-root gives the root UUIDs of the move. The menu
+# then also has one native entry for each bootc entry (root=UUID=<native>,
+# no loop=, id wootc-native for the first), which is the default. The
+# Phase 2 entries stay as the way back. --booted says which of the two this
+# boot is: its entries come from --boot, and the other kind stays on the
+# menu as it is. --detached (stage 4, the bridge is off) drops
+# wootc.host_uuid= from the native entries; --gone (Windows is deleted)
+# leaves only the native entries.
 #
 # --install (the deployer) claims and writes all three wootc grub.cfg paths;
 # without it only the ones that exist and carry the "# wootc" marker are
@@ -198,37 +210,71 @@ publish() {
     log "updated $rel"
 }
 
-cmd_sync() {
-    local install=0
-    BOOT="" ESP=""
-    while (($#)); do
-        case "$1" in
-            --boot) BOOT="$2"; shift 2 ;;
-            --esp) ESP="$2"; shift 2 ;;
-            --install) install=1; shift ;;
-            *) die "sync: unknown argument $1" ;;
-        esac
-    done
-    [[ -n "$BOOT" && -n "$ESP" ]] || die "sync needs --boot and --esp"
-    [[ -f "$ESP/EFI/wootc/deployer-vmlinuz" ]] || die "EFI/wootc/deployer-vmlinuz is missing from the ESP"
-    [[ -f "$ESP/EFI/wootc/phase2-overlay.cpio" ]] || die "EFI/wootc/phase2-overlay.cpio is missing from the ESP"
-    load_esp_own
+# The one-time variables of "Replace Windows" (#35), the same hook as the
+# ostree menu of wootc-esp-sync: wootc_graduate (stage 3, set by
+# `wootc.exe graduate`) boots the first Phase 2 entry with wootc.graduate=;
+# wootc_varmove (stage 4) boots the native entry with wootc.varmove=. GRUB
+# clears each one before the kernel starts.
+# shellcheck disable=SC2016  # GRUB expands these, not the shell
+GRAD_HOOK='set wootc_graduate_args=""
+set wootc_native_args=""
+if [ -f /EFI/wootc/grubenv ]; then
+    load_env -f /EFI/wootc/grubenv wootc_graduate wootc_varmove
+fi
+if [ -n "${wootc_varmove}" ]; then
+    set wootc_native_args="wootc.varmove=${wootc_varmove}"
+    set wootc_varmove=""
+    save_env -f /EFI/wootc/grubenv wootc_varmove
+fi
+if [ -n "${wootc_graduate}" ]; then
+    set wootc_graduate_args="wootc.graduate=${wootc_graduate}"
+    set wootc_graduate=""
+    save_env -f /EFI/wootc/grubenv wootc_graduate
+    set default=0
+fi'
 
-    # bootc orders GRUB's Type 1 entries by file name, descending
-    # (get_sorted_type1_boot_entries); the first is the default.
-    local entries=()
-    mapfile -t entries < <(find "$BOOT/loader/entries" -maxdepth 1 -type f -name '*.conf' 2>/dev/null | LC_ALL=C sort -r)
-    ((${#entries[@]})) || die "no boot entries under $BOOT/loader/entries"
+# menu_blocks FILE PATTERN — every top-level menuentry block of FILE with a
+# line that matches PATTERN, verbatim.
+menu_blocks() {
+    awk -v pat="$2" '
+        /^menuentry / { block = ""; inside = 1; hit = 0 }
+        inside { block = block $0 "\n"; if ($0 ~ pat) hit = 1 }
+        inside && /^}/ { inside = 0; if (hit) printf "%s\n", block }
+    ' "$1" 2>/dev/null
+}
 
-    local menu="" entry index=0 title options path rel name initrds published=()
-    for entry in "${entries[@]}"; do
+# entry_options FILE MODE — the options of a bootc entry for a Phase 2 or a
+# native menu entry. Both drop unexpanded BLS variables and what a loader
+# adds. The native options name the root of the move (NATIVE_FROM ->
+# NATIVE_TO), and drop loop= and the one-time arguments; after the bridge
+# is off (DETACHED), also wootc.host_uuid=.
+entry_options() {
+    local drop='^(BOOT_IMAGE=|initrd=)'
+    if [[ "$2" == native ]]; then
+        drop='^(BOOT_IMAGE=|initrd=|loop=|wootc\.graduate=|wootc\.varmove='
+        ((DETACHED == 0)) || drop+='|wootc\.host_uuid='
+        drop+=')'
+    fi
+    entry_value "$1" options | tr ' ' '\n' | { grep -v '\$' || true; } | { grep -vE "$drop" || true; } |
+        if [[ "$2" == native ]]; then sed "s/^root=UUID=$NATIVE_FROM\$/root=UUID=$NATIVE_TO/I"; else cat; fi |
+        tr '\n' ' ' | sed 's/  */ /g;s/^ //;s/ $//'
+}
+
+# render MODE — one menu entry for each bootc entry under $BOOT, in bootc's
+# order, into RENDERED. MODE phase2 boots root.disk (the options have
+# loop=); MODE native boots the partition of the move.
+render() {
+    local mode="$1" entry index=0 title options path rel name initrds ok id
+    RENDERED=""
+    for entry in "${ENTRIES[@]}"; do
         title=$(entry_value "$entry" title)
         title="${title//\'/}"
         [[ -n "$title" ]] || title=Linux
+        [[ "$mode" != phase2 || -z "$NATIVE_TO" ]] || title="$title (from the Windows drive)"
         ((index == 0)) || title="$title (rollback)"
-        options=$(entry_value "$entry" options | tr ' ' '\n' | grep -v '\$' | tr '\n' ' ' | sed 's/  */ /g;s/ $//') || true
+        options=$(entry_options "$entry" "$mode")
         initrds=""
-        local ok=1
+        ok=1
         while IFS= read -r path; do
             if [[ "$path" != /boot/* || "$path" == */../* ]] || [[ ! -f "$BOOT/${path#/boot/}" ]]; then
                 warn "${entry##*/}: initrd $path is not a file under $BOOT"
@@ -242,7 +288,6 @@ cmd_sync() {
                 ok=0
                 break
             fi
-            published+=("$name")
             initrds+=" /EFI/wootc/$name"
         done < <(entry_paths "$entry" initrd)
         [[ -n "$initrds" ]] || ok=0
@@ -253,21 +298,116 @@ cmd_sync() {
             warn "leaving ${entry##*/} out of the boot menu"
             continue
         fi
-        menu+="
+        if [[ "$mode" == phase2 ]]; then
+            RENDERED+="
 menuentry '${title}' {
-    linux /EFI/wootc/deployer-vmlinuz ${options}
+    linux /EFI/wootc/deployer-vmlinuz ${options} \${wootc_graduate_args}
     initrd /EFI/wootc/phase2-overlay.cpio${initrds}
 }
 "
+        else
+            id=wootc-native
+            ((index == 0)) || id="wootc-native-$index"
+            RENDERED+="
+menuentry '${title}' --id ${id} {
+    linux /EFI/wootc/deployer-vmlinuz ${options} \${wootc_native_args}
+    initrd /EFI/wootc/phase2-overlay.cpio${initrds}
+}
+"
+        fi
         index=$((index + 1))
     done
+    RENDERED_COUNT=$index
+}
 
+cmd_sync() {
+    local install=0 booted=phase2 gone=0 native=""
+    BOOT="" ESP="" NATIVE_FROM="" NATIVE_TO="" DETACHED=0
+    while (($#)); do
+        case "$1" in
+            --boot) BOOT="$2"; shift 2 ;;
+            --esp) ESP="$2"; shift 2 ;;
+            --install) install=1; shift ;;
+            # "Replace Windows" (#35): the root of root.disk and its copy on
+            # the partition of the move, from linux-graduation.json.
+            --native-root) native="$2"; shift 2 ;;
+            --booted) booted="$2"; shift 2 ;;
+            --detached) DETACHED=1; shift ;;
+            --gone) gone=1; DETACHED=1; shift ;;
+            *) die "sync: unknown argument $1" ;;
+        esac
+    done
+    [[ -n "$BOOT" && -n "$ESP" ]] || die "sync needs --boot and --esp"
+    [[ "$booted" == phase2 || "$booted" == native ]] || die "sync: --booted is phase2 or native, not $booted"
+    if [[ -n "$native" ]]; then
+        local uuid='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+        [[ "$native" =~ ^($uuid):($uuid)$ ]] || die "sync: --native-root wants <root.disk UUID>:<native UUID>"
+        NATIVE_FROM="${BASH_REMATCH[1]}" NATIVE_TO="${BASH_REMATCH[2]}"
+    elif [[ "$booted" == native ]] || ((gone || DETACHED)); then
+        die "sync: --booted native, --detached and --gone need --native-root"
+    fi
+    ((gone == 0)) || [[ "$booted" == native ]] || die "sync: --gone is a native boot"
+    [[ -f "$ESP/EFI/wootc/deployer-vmlinuz" ]] || die "EFI/wootc/deployer-vmlinuz is missing from the ESP"
+    [[ -f "$ESP/EFI/wootc/phase2-overlay.cpio" ]] || die "EFI/wootc/phase2-overlay.cpio is missing from the ESP"
+    load_esp_own
+
+    # bootc orders GRUB's Type 1 entries by file name, descending
+    # (get_sorted_type1_boot_entries); the first is the default.
+    ENTRIES=()
+    mapfile -t ENTRIES < <(find "$BOOT/loader/entries" -maxdepth 1 -type f -name '*.conf' 2>/dev/null | LC_ALL=C sort -r)
+    ((${#ENTRIES[@]})) || die "no boot entries under $BOOT/loader/entries"
+
+    local current="" rel first=""
+    for rel in "${GRUB_CONFIGS[@]}"; do
+        [[ -f "$ESP/$rel" ]] || continue
+        first=""
+        IFS= read -r first < "$ESP/$rel" || true
+        [[ "$first" == '# wootc'* ]] && { current="$ESP/$rel"; break; }
+    done
+
+    # The entries of the system that booted come from $BOOT; the entries of
+    # the other one stay as they are on the menu, since its /boot is not
+    # mounted here. Each kind is rendered again when it boots.
+    local phase2="" native_menu="" count=0
+    if [[ "$booted" == phase2 ]]; then
+        render phase2
+        phase2="$RENDERED" count=$RENDERED_COUNT
+        if [[ -n "$NATIVE_TO" ]]; then
+            [[ -z "$current" ]] || native_menu=$(menu_blocks "$current" '--id wootc-native')
+            if [[ -z "$native_menu" ]]; then
+                # The first boot after the move: the copy holds these same
+                # entries, so the native menu is made from them.
+                render native
+                native_menu="$RENDERED"
+            fi
+        fi
+    else
+        render native
+        native_menu="$RENDERED" count=$RENDERED_COUNT
+        if ((gone == 0)); then
+            [[ -z "$current" ]] || phase2=$(menu_blocks "$current" '^[[:space:]]*linux .* loop=')
+            if [[ -z "$phase2" ]]; then
+                # Keep the way back exactly as it is; do not write a menu
+                # without it.
+                log "native boot, but the menu has no Phase 2 entry to keep; nothing refreshed"
+                return 0
+            fi
+        fi
+    fi
+
+    local default=0 header="# wootc Phase 2 (composefs): bootc's entries from /sysroot/boot/loader/entries"
+    [[ -z "$NATIVE_TO" ]] || default=wootc-native
+    ((gone == 0)) || header="# wootc (composefs): bootc's entries from /sysroot/boot/loader/entries"
     local cfg
-    cfg="# wootc Phase 2 (composefs): bootc's entries from /sysroot/boot/loader/entries
+    cfg="${header}
 # Generated by wootc-cfs-boot; every change is overwritten.
-set default=0
+set default=${default}
 set timeout=5
-${menu}
+${GRAD_HOOK}
+${phase2}${native_menu:+
+${native_menu}}"
+    if ((gone == 0)); then
+        cfg+="
 menuentry 'Windows' {
     insmod part_gpt
     insmod chain
@@ -275,7 +415,8 @@ menuentry 'Windows' {
     chainloader /EFI/Microsoft/Boot/bootmgfw.efi
 }
 "
-    local written=0 first=""
+    fi
+    local written=0
     for rel in "${GRUB_CONFIGS[@]}"; do
         if ((install)); then
             esp_claim_before_write "$ESP" "$rel" || die "cannot claim $rel"
@@ -289,21 +430,20 @@ menuentry 'Windows' {
         if [[ ! -f "$ESP/$rel" ]] || ! printf '%s' "$cfg" | cmp -s - "$ESP/$rel" 2>/dev/null; then
             printf '%s' "$cfg" > "$ESP/$rel.new"
             mv -f "$ESP/$rel.new" "$ESP/$rel"
-            log "updated $rel ($index Linux entr$( ((index == 1)) && echo y || echo ies))"
+            log "updated $rel ($count Linux entr$( ((count == 1)) && echo y || echo ies) of the $booted system)"
         fi
         written=$((written + 1))
     done
     ((written)) || die "no wootc grub.cfg on the ESP to update"
 
-    # Initrds of entries bootc has deleted.
-    local stale keep
+    # Initrds that no menu entry boots any more (bootc deleted the
+    # deployment). An entry that was kept as it is keeps its initrd.
+    local stale
     shopt -s nullglob
     for stale in "$ESP/EFI/wootc/$TYPE1_DIR_PREFIX"*; do
-        keep=0
-        for name in "${published[@]}"; do
-            [[ "${stale##*/}" == "$name" ]] && keep=1
-        done
-        ((keep)) || { rm -f "$stale"; log "removed ${stale#"$ESP"/}"; }
+        grep -qF "/EFI/wootc/${stale##*/}" <<<"$cfg" && continue
+        rm -f "$stale"
+        log "removed ${stale#"$ESP"/}"
     done
     shopt -u nullglob
     sync
@@ -312,5 +452,5 @@ menuentry 'Windows' {
 case "${1:-}" in
     adopt) shift; cmd_adopt "$@" ;;
     sync) shift; cmd_sync "$@" ;;
-    *) die "usage: wootc-cfs-boot adopt --esp DIR --boot DIR [--kargs ARGS] [--drop ARGS] | sync --boot DIR --esp DIR [--install]" ;;
+    *) die "usage: wootc-cfs-boot adopt --esp DIR --boot DIR [--kargs ARGS] [--drop ARGS] | sync --boot DIR --esp DIR [--install] [--native-root FROM:TO [--booted phase2|native] [--detached] [--gone]]" ;;
 esac

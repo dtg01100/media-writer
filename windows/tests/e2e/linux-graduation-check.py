@@ -6,7 +6,8 @@ usage: linux-graduation-check.py graduated <record.json> <room.json>
 
 "graduated": the record that the Phase 2 initramfs wrote (wootc-graduate)
 says "graduated", names the two partitions of linux-room.json, and gives each
-copy a UUID of its own.
+copy a UUID of its own. A composefs system (Bluefin Dakota) moves root only:
+its record has an empty /boot pair, and the /boot partition stays empty.
 "native": what the native boot printed about itself (key=value lines:
 cmdline, root_source, root_partuuid, root_uuid) shows a root that is the
 root partition of the room, by PARTUUID and by the UUID the record names,
@@ -40,7 +41,10 @@ def check_graduated(record, room):
     for key in ('bootPartitionGuid', 'rootPartitionGuid'):
         if str(record.get(key, '')).lower() != str(room.get(key, '')).lower():
             problems.append('the record names another %s than linux-room.json' % key)
-    for native, source in (('nativeBootUuid', 'sourceBootUuid'), ('nativeRootUuid', 'sourceRootUuid')):
+    pairs = [('nativeBootUuid', 'sourceBootUuid'), ('nativeRootUuid', 'sourceRootUuid')]
+    if not record.get('sourceBootUuid') and not record.get('nativeBootUuid') and not record.get('bootFilesystem'):
+        pairs = pairs[1:]  # composefs: root only
+    for native, source in pairs:
         if not UUID.match(str(record.get(native, ''))):
             problems.append('the record has no valid %s' % native)
         elif record.get(native) == record.get(source):

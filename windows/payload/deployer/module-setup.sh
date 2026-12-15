@@ -153,6 +153,7 @@ install() {
     inst /usr/lib/wootc/99wootc-boot/wootc-graduate
     inst /usr/lib/wootc/99wootc-boot/wootc-graduate.service
     inst /usr/lib/wootc/99wootc-boot/wootc-varmove.service
+    inst /usr/lib/wootc/99wootc-boot/wootc-cfs-var.service
     inst /usr/lib/wootc/migration/wootc-remove-windows.service
     inst /usr/lib/wootc/migration/wootc-remove-windows-notice
     inst /usr/lib/wootc/migration/wootc-remove-windows-notice.desktop

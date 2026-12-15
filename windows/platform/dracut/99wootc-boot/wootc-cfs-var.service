@@ -1,0 +1,25 @@
+[Unit]
+Description=wootc: mount the /var partition of a composefs system
+Documentation=https://github.com/tuna-os/escape-hatch/issues/232
+DefaultDependencies=no
+# Stage 4 of "Replace Windows" moves /var to its own partition and adds it to
+# the fstab of each deployment (payload/graduate/varmove.go). On a bootc
+# composefs system, bootc-root-setup.service bind-mounts the stateroot /var
+# (/sysroot/state/os/default/var) onto /var, and systemd then takes /var as
+# mounted and skips the fstab line. So the partition goes onto the stateroot
+# folder here, after root is mounted and before bootc-root-setup.service
+# (payload/graduate/cfsvar.go). Without a /var line it does nothing.
+# A failure stops the boot: the home folders are in /var, and an empty /var
+# must not look like the person's system. Only the composefs Phase 2 overlay
+# carries this unit (payload/deployer/phase2-overlay.sh).
+After=sysroot.mount wootc-varmove.service
+Before=bootc-root-setup.service initrd-root-fs.target
+ConditionPathIsDirectory=/sysroot/state/os/default/var
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/wootc/wootc-graduate cfs-var
+
+[Install]
+RequiredBy=initrd-root-fs.target

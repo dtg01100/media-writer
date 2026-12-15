@@ -1455,7 +1455,14 @@ if [ "$SKIP_BUILD" = false ]; then
                 cp /usr/lib/efi/shim/*/EFI/fedora/\$f /tmp/ 2>/dev/null || \
                 cp /boot/efi/EFI/fedora/\$f /tmp/; done && \
               cp /boot/efi/EFI/fedora/grubx64.efi /tmp/ && echo DONE")
-        podman start -a "$CID" >/dev/null 2>&1 || true
+        # The dnf install fetches from koji and the Fedora mirrors. One
+        # transient fetch failure ended nightly 49479596684 before the
+        # install, so retry the whole container a few times.
+        for _attempt in 1 2 3; do
+            podman start -a "$CID" 2>&1 | grep -q DONE && break
+            warn "Fetch of signed shim + GRUB failed (attempt $_attempt of 3); retrying in 20s"
+            sleep 20
+        done
         podman cp "$CID:/tmp/shimx64.efi" "${SCRIPT_DIR}/wootc-files/shimx64.efi" 2>/dev/null || true
         podman cp "$CID:/tmp/grubx64.efi" "${SCRIPT_DIR}/wootc-files/grubx64.efi" 2>/dev/null || true
         # MokManager: shim launches it for the MOK enrollment custom-kernel

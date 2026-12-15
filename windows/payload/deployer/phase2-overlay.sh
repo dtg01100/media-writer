@@ -60,6 +60,16 @@ stage_wootc_overlay() {
             ln -sf ../wootc-varmove.service \
                 "$ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-varmove.service"
         fi
+        # A composefs system mounts the /var partition of stage 4 before
+        # bootc-root-setup.service binds the stateroot /var (cfsvar.go).
+        # The unit checks for the composefs stateroot itself.
+        if [[ -f /usr/lib/wootc/99wootc-boot/wootc-cfs-var.service ]]; then
+            install -D -m0644 /usr/lib/wootc/99wootc-boot/wootc-cfs-var.service \
+                "$ovl/usr/lib/systemd/system/wootc-cfs-var.service"
+            mkdir -p "$ovl/usr/lib/systemd/system/initrd-root-fs.target.requires"
+            ln -sf ../wootc-cfs-var.service \
+                "$ovl/usr/lib/systemd/system/initrd-root-fs.target.requires/wootc-cfs-var.service"
+        fi
         stage_graduate_tools "$ovl"
     else
         log "  [WARN] early-cpio: no wootc-graduate in the deployer; this Phase 2 cannot move to its own partitions"

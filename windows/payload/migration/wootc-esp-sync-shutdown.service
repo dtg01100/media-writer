@@ -9,6 +9,10 @@ Description=Bring the Windows ESP boot menu up to date with bootc before shutdow
 ConditionPathExists=/etc/wootc/host-esp.conf
 DefaultDependencies=no
 After=local-fs.target
+# After "Replace Windows" (#35) the menu depends on the move record on the
+# Windows volume, which the initramfs mounted here: stop (and sync) before
+# that volume is unmounted. Without the volume this ordering does nothing.
+After=run-initramfs-wootc\x2dhost.mount
 Before=bootc-finalize-staged.service
 RequiresMountsFor=/sysroot /var/usrlocal/bin
 Conflicts=final.target

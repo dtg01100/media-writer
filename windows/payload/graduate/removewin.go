@@ -1243,9 +1243,10 @@ func (r *removeWindows) growRoot(s *rwState) (string, error) {
 	}
 	if grow != nil {
 		if _, err := r.Sys.Run(grow[0], grow[1:]...); err != nil {
-			// ostree mounts /sysroot read-only; xfs_growfs needs it writable
-			// for the call, so remount it for the moment and back.
-			if fs != "xfs" || grow[1] != "/sysroot" {
+			// ostree (and bootc on composefs) mount /sysroot read-only;
+			// xfs_growfs and an online resize2fs need it writable for the
+			// call, so remount it for the moment and back.
+			if _, ok := findMount(ms, "/sysroot"); !ok {
 				return "", fmt.Errorf("grow the root filesystem: %w", err)
 			}
 			if _, rerr := r.Sys.Run("mount", "-o", "remount,rw", "/sysroot"); rerr != nil {

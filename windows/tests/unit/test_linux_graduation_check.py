@@ -42,6 +42,14 @@ class GraduationCheckTests(unittest.TestCase):
             self.assertTrue(check.check_graduated(bad, ROOM), bad)
         self.assertTrue(check.check_graduated(None, ROOM))
 
+    def test_composefs_record_moves_root_only(self):
+        composefs = record(filesystem='ext4', sourceBootUuid='', nativeBootUuid='')
+        self.assertEqual(check.check_graduated(composefs, ROOM), [])
+        self.assertEqual(check.check_native(dict(GOOD), composefs, ROOM), [])
+        # Root still needs a UUID of its own.
+        self.assertTrue(check.check_graduated(dict(composefs, nativeRootUuid=composefs['sourceRootUuid']), ROOM))
+        self.assertTrue(check.check_graduated(dict(composefs, nativeRootUuid=''), ROOM))
+
     def test_native_boot_passes(self):
         self.assertEqual(check.check_native(dict(GOOD), record(), ROOM), [])
 

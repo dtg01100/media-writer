@@ -20,6 +20,8 @@ func mountFS(dev, fsType, dir string) error { return os.ErrInvalid }
 
 func unmountFS(dir string) error { return os.ErrInvalid }
 
+func isMountpoint(string) bool { return false }
+
 type linkXattrs struct{}
 
 func (linkXattrs) List(string) ([]string, error)      { return nil, os.ErrInvalid }

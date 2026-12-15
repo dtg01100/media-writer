@@ -91,6 +91,10 @@ func supportPolicyFor(channel string, brand Branding, driveMode bool) SupportPol
 	if driveMode {
 		pol.ExperimentalImages = true
 		pol.ReplaceWindowsOffered = true
+		// The composefs case of "Replace Windows" (Bluefin Dakota, upstream #232)
+		// is built, but no E2E run has carried it through yet. Only the
+		// E2E cell may run it until one does.
+		pol.replaceWindowsComposefs = true
 	}
 	return pol
 }
@@ -186,6 +190,12 @@ func (p installPolicy) validate(ctx context.Context, cfg InstallConfig) (Install
 	if cfg.ReplaceWindows {
 		if !p.support.ReplaceWindowsOffered {
 			return InstallConfig{}, fmt.Errorf("replacing Windows is not offered in the %s yet", p.support.Channel)
+		}
+		if (cfg.ComposeFS || cfg.Bootloader == "systemd-boot") && !p.support.replaceWindowsComposefs {
+			// A composefs image (systemd-boot in the catalog) boots through the
+			// signed GRUB on Windows. Its move is root only (payload/graduate);
+			// any other layout refuses in Linux before it writes.
+			return InstallConfig{}, fmt.Errorf("Replacing Windows is not available yet for this system image. You can still install Linux beside Windows.")
 		}
 		if p.checkRoom == nil {
 			return InstallConfig{}, fmt.Errorf("replacing Windows is not available in this installer")

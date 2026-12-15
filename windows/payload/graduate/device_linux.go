@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -40,6 +41,15 @@ func openExclusive(path string, flag int) (*os.File, error) {
 func mountFS(dev, fsType, dir string) error { return syscall.Mount(dev, dir, fsType, 0, "") }
 
 func unmountFS(dir string) error { return syscall.Unmount(dir, 0) }
+
+// isMountpoint reports whether dir is on another device than its parent.
+func isMountpoint(dir string) bool {
+	var a, b syscall.Stat_t
+	if syscall.Stat(dir, &a) != nil || syscall.Stat(filepath.Dir(dir), &b) != nil {
+		return false
+	}
+	return a.Dev != b.Dev
+}
 
 // linkXattrs copies extended attributes without following symbolic links
 // (llistxattr, lgetxattr, lsetxattr), so SELinux labels of links survive.

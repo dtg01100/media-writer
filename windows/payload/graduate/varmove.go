@@ -161,6 +161,12 @@ func (v *varMove) copyVar(oldVar, varDir, target string, deployments []string, s
 	v.e.logf("/var copied and compared")
 	line := fmt.Sprintf("UUID=%s /var %s defaults 0 0\n", st.VarFSUUID, st.VarFS)
 	for _, fstab := range deployments {
+		// A composefs deployment need not have an fstab yet.
+		if _, err := os.Lstat(fstab); errors.Is(err, fs.ErrNotExist) {
+			if err := os.WriteFile(fstab, nil, 0o644); err != nil {
+				return fmt.Errorf("add /var to %s: %w", fstab, err)
+			}
+		}
 		if err := editFile(fstab, func(s string) string {
 			if strings.Contains(s, "UUID="+st.VarFSUUID+" ") {
 				return s
@@ -191,9 +197,21 @@ func namedInFstab(fstabs []string, fsUUID string) bool {
 }
 
 // findVar returns the stateroot /var of an ostree root (exactly one
-// stateroot) and the fstab of each of its deployments, or /var and
-// /etc/fstab of a plain root.
+// stateroot) and the fstab of each of its deployments, the stateroot /var of
+// a bootc composefs root (state/os/default/var) and the fstab of each
+// deployment under state/deploy, or /var and /etc/fstab of a plain root.
 func findVar(root string) (string, []string, error) {
+	if st, err := os.Stat(filepath.Join(root, cfsStaterootVar)); err == nil && st.IsDir() {
+		etcs, _ := filepath.Glob(filepath.Join(root, "state/deploy/*/etc"))
+		if len(etcs) == 0 {
+			return "", nil, refuse("no composefs deployment under %s", filepath.Join(root, "state/deploy"))
+		}
+		fstabs := make([]string, 0, len(etcs))
+		for _, etc := range etcs {
+			fstabs = append(fstabs, filepath.Join(etc, "fstab"))
+		}
+		return filepath.Join(root, cfsStaterootVar), fstabs, nil
+	}
 	vars, _ := filepath.Glob(filepath.Join(root, "ostree/deploy/*/var"))
 	if len(vars) > 1 {
 		return "", nil, refuse("more than one ostree stateroot: %v", vars)

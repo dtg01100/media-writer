@@ -171,6 +171,30 @@ block_device() {
     [ "$(readlink "$T/ovl/usr/lib/systemd/system/initrd-root-device.target.wants/wootc-varmove.service")" = ../wootc-varmove.service ]
 }
 
+@test "a composefs system mounts the /var partition before bootc binds the stateroot /var" {
+    U="$D/wootc-cfs-var.service"
+    unit_value "$U" After | grep -qw sysroot.mount
+    unit_value "$U" After | grep -qw wootc-varmove.service
+    unit_value "$U" Before | grep -qw bootc-root-setup.service
+    unit_value "$U" Before | grep -qw initrd-root-fs.target
+    [ "$(unit_value "$U" ExecStart)" = "/usr/lib/wootc/wootc-graduate cfs-var" ]
+    [ "$(unit_value "$U" ConditionPathIsDirectory)" = /sysroot/state/os/default/var ]
+    # The home folders are in /var: a failed mount must stop the boot.
+    [ "$(unit_value "$U" RequiredBy)" = initrd-root-fs.target ]
+    grep -q 'inst /usr/lib/wootc/99wootc-boot/wootc-cfs-var.service$' "$REPO_ROOT/payload/deployer/module-setup.sh"
+    src="$T/src"
+    mkdir -p "$src" "$T/ovl"
+    for f in wootc-attach.service wootc-attach-loop.sh wootc-stage-shutdown.sh wootc-umount-host.sh wootc-graduate.service wootc-varmove.service wootc-cfs-var.service; do
+        cp "$D/$f" "$src/"
+    done
+    printf '#!/bin/sh\n' > "$src/wootc-graduate"; chmod +x "$src/wootc-graduate"
+    sed "s|/usr/lib/wootc/99wootc-boot|$src|g" "$REPO_ROOT/payload/deployer/phase2-overlay.sh" > "$T/overlay.sh"
+    run bash -c "log() { :; }; err() { :; }; dso_closure() { return 1; }; source '$T/overlay.sh'; stage_wootc_overlay '$T/ovl'"
+    [ "$status" -eq 0 ]
+    cmp "$U" "$T/ovl/usr/lib/systemd/system/wootc-cfs-var.service"
+    [ "$(readlink "$T/ovl/usr/lib/systemd/system/initrd-root-fs.target.requires/wootc-cfs-var.service")" = ../wootc-cfs-var.service ]
+}
+
 @test "the installed system gets the stage 4 engine and its unit" {
     grep -q 'install -D -m755 /usr/lib/wootc/99wootc-boot/wootc-graduate' "$REPO_ROOT/payload/deployer/deploy.sh"
     grep -q 'multi-user.target.wants/wootc-remove-windows.service' "$REPO_ROOT/payload/deployer/deploy.sh"

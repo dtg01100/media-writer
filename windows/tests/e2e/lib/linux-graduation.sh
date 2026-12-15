@@ -163,6 +163,9 @@ echo "host=$(findmnt -n -o SOURCE /run/initramfs/wootc-host 2>/dev/null)"' \
             printf '%s\n' "$out" | sed 's/^/    linux-native: /'
             product_fail "Replace Windows: the native boot did not start from the root partition"
         fi
+        if graduation_record_is_composefs "$record"; then
+            graduation_bootc_observe
+        fi
         if ! graduation_back_to_windows "Native boot" "$reset"; then
             return 1
         fi
@@ -221,7 +224,9 @@ $sysDisk = (Get-Partition -DriveLetter C).DiskNumber
 $p = Get-Partition -DiskNumber $sysDisk | Where-Object { $_.GptType -eq "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}" } | Select-Object -First 1
 $path = ($p.AccessPaths | Where-Object { $_ -like "\\?\Volume*" } | Select-Object -First 1)
 $entry = [bool]($guid -and ($fw -match [regex]::Escape($guid)))
-$native = [bool]($path -and [IO.File]::Exists("${path}EFI\wootc\native-vmlinuz"))
+# A composefs system boots natively with the deployer kernel and the overlay
+# (payload/migration/wootc-cfs-boot), not with a native-vmlinuz.
+$native = [bool]($path -and ([IO.File]::Exists("${path}EFI\wootc\native-vmlinuz") -or ([IO.File]::Exists("${path}EFI\wootc\deployer-vmlinuz") -and [IO.File]::Exists("${path}EFI\wootc\phase2-overlay.cpio"))))
 Write-Output "ENTRY=$entry"
 Write-Output "NATIVE=$native"' 2>&1 | tr -d '\r' || true)
     printf '%s\n' "$out" | grep -E '^(ENTRY|NATIVE)=' | sed 's/^/    boot: /'
@@ -229,5 +234,47 @@ Write-Output "NATIVE=$native"' 2>&1 | tr -d '\r' || true)
         product_pass linux-uninstall-kept "Replace Windows: a plain uninstall refused, and the boot entry and the native kernel remain"
     else
         product_fail "Replace Windows: after the refused plain uninstall the boot entry or the native kernel is gone"
+    fi
+}
+
+# graduation_record_is_composefs <record.json> — the move was root only
+# (an empty /boot pair): a bootc composefs system such as Bluefin Dakota.
+graduation_record_is_composefs() {
+    python3 - "$1" <<'PY' 2>/dev/null
+import json, sys
+r = json.load(open(sys.argv[1], encoding='utf-8-sig'))
+sys.exit(0 if r.get('state') == 'graduated' and not r.get('sourceBootUuid') and not r.get('nativeBootUuid') else 1)
+PY
+}
+
+# graduation_bootc_observe — bootc on the moved composefs system (#232). On a
+# root.disk boot, `bootc status` failed with "ESP with uuid ... not found"
+# (#225): GRUB names the Windows ESP, and bootc looks only on the disk of its
+# root. After the move, root is on that disk. This records what bootc says
+# and whether `bootc upgrade` runs; it is evidence, not a gate.
+graduation_bootc_observe() {
+    local out
+    step "Replace Windows: bootc status and bootc upgrade on the moved system..."
+    # shellcheck disable=SC2016  # expanded in the guest
+    out=$(WOOTC_QGA_CALL_TIMEOUT=1000 qga_call exec /bin/sh -c 'bootc status --format=json > /run/wootc-e2e-bootc-status.json 2> /run/wootc-e2e-bootc-status.err
+echo "status_exit=$?"
+sed -n 1,5p /run/wootc-e2e-bootc-status.err | sed "s/^/status_err=/"
+python3 -c "import json,sys; d=json.load(open(sys.argv[1])); s=d.get(\"status\",{}); b=(s.get(\"booted\") or {}); print(\"booted_image=\" + str(((b.get(\"image\") or {}).get(\"image\") or {}).get(\"image\",\"\"))); print(\"staged=\" + str(bool(s.get(\"staged\"))))" /run/wootc-e2e-bootc-status.json 2>/dev/null
+timeout 900 bootc upgrade > /run/wootc-e2e-bootc-upgrade.log 2>&1
+echo "upgrade_exit=$?"
+tail -n 8 /run/wootc-e2e-bootc-upgrade.log | sed "s/^/upgrade_log=/"
+bootc status --format=json 2>/dev/null | python3 -c "import json,sys; print(\"staged_after=\" + str(bool(json.load(sys.stdin).get(\"status\",{}).get(\"staged\"))))" 2>/dev/null
+ls /sysroot/boot/loader/entries 2>/dev/null | sed "s/^/entry=/"' 2>/dev/null | tr -d '\r' || true)
+    printf '%s\n' "$out" > "$ARTIFACT_DIR/linux-native-bootc.txt"
+    printf '%s\n' "$out" | sed 's/^/    bootc: /'
+    if printf '%s\n' "$out" | grep -qx 'status_exit=0'; then
+        info "Replace Windows: bootc status works on the moved composefs system"
+    else
+        info "Replace Windows: bootc status FAILED on the moved composefs system (see linux-native-bootc.txt)"
+    fi
+    if printf '%s\n' "$out" | grep -qx 'upgrade_exit=0'; then
+        info "Replace Windows: bootc upgrade exited 0 on the moved composefs system"
+    else
+        info "Replace Windows: bootc upgrade FAILED on the moved composefs system (see linux-native-bootc.txt)"
     fi
 }

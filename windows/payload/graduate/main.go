@@ -216,6 +216,8 @@ func main() {
 		case "var-move":
 			varMoveMain()
 			return
+		case "cfs-var":
+			os.Exit(cfsVarMain())
 		}
 	}
 	cmdline, err := os.ReadFile(envOr("WOOTC_GRADUATE_CMDLINE", "/proc/cmdline"))
