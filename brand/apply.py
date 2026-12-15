@@ -70,6 +70,11 @@ SURFACE: list[tuple[tuple[str, ...], frozenset[str]]] = [
     # and the MSI's release file name is read from brand/brand.json at run time.
     ((".github/workflows/windows-winui-preview.yml",), frozenset({"urlScheme"})),
     (("README.md",), ALL),
+    # The E2E walkthrough gallery and the workflow that publishes it show the
+    # product name to people who watch a run, and the player page links this
+    # repository.
+    ((".github/workflows/windows-e2e-gui.yml",), frozenset({"productName"})),
+    (("windows/pages/e2e/latest/index.html",), frozenset({"productName", "repository"})),
     # The package-route E2E installs the Linux app's Flatpak and drives it.
     ((".github/workflows/bootc-migrate-e2e-single.yml", "bootc-migrate/tests/run-e2e.sh",
       "bootc-migrate/tests/app-way-back-driver.py"), frozenset({"appId", "assetPrefix"})),
