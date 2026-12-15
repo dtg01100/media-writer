@@ -100,14 +100,19 @@ Test user actions in the browser. Do not test the exact text in HTML.
 
 1. **Branch Naming & DCO**: Create a feature or bugfix branch. Sign all commits with Developer Certificate of Origin (`git commit -s`).
 2. **Pull Requests**: Open a pull request against the `main` branch. Provide a clear description of the changes and link any related issues.
-3. **CI Pipeline**: The `main` ruleset needs three checks to pass. They are `qualification-contract`
+3. **CI Pipeline**: The `main` branch has no required checks now. The only active ruleset,
+   `Merge queue (main)`, enforces no status checks, so a failed check does not block a merge.
+   By convention, three checks must pass: `qualification-contract`
    (`python -m pytest -q tests`, the same as `just test`), `native-linux` (`go vet` + `go test -race`)
-   and `wasm` (the engine build). `native-windows`, `native-macos` and the `e2e` inspect tier also run,
-   but they do not block a merge. Make them pass too. Each job runs only when its paths change, so a
-   pull request that changes only Markdown, `docs/`, `examples/` or `desktop/` skips them. The
-   repository has a golangci-lint config, but CI does not run it yet. Run it locally, as the native
-   step above shows.
-4. **Other checks**: Two more workflows can fail a pull request. They are not in the `main` ruleset.
+   and `wasm` (the engine build). `native-windows`, `native-macos` and the `e2e`
+   inspect tier also run, but they do not block a merge either. `iso-builder-ci.yml` runs on a pull
+   request only when a changed path matches `iso-builder/**` or
+   `.github/workflows/iso-builder-*.yml`. Within a run, its `changes` job skips jobs whose
+   inputs did not change. If a pull request changes only Markdown, `docs/`, `examples/` or other
+   documentation files, it skips `qualification-contract`, `native-linux` and `wasm`. The repository
+   has a golangci-lint config, but CI does not run it yet. Run it locally, as the native step above
+   shows.
+4. **Other checks**: Two more workflows can also fail a pull request.
    - `actions-security.yml` runs on every pull request. Its `lockfile` job verifies
      `.github/workflows/actions.lock`, and its `zizmor` job scans the workflows for security
      problems. If you add a workflow or change a `uses:` line, update `actions.lock` in the same
