@@ -13,6 +13,23 @@ The apps have two modes:
 - **Write a USB installer** — fetch the installer image that CI qualified
   (tunaOS ADR 0018). Then write it to a USB stick and read it back.
 
+## Download
+
+Get the newest release for Windows. The links below always point to the
+newest release.
+
+| System | Download |
+|---|---|
+| Windows (setup) | [bluefin.exe](https://github.com/projectbluefin/media-writer/releases/latest/download/bluefin.exe) |
+| Windows (MSI) | [Bluefin-Media-Writer-Windows-x64.msi](https://github.com/projectbluefin/media-writer/releases/latest/download/Bluefin-Media-Writer-Windows-x64.msi) |
+
+All releases are on the
+[releases page](https://github.com/projectbluefin/media-writer/releases).
+The releases have the checksums (`SHA256SUMS`) and the status of signatures
+(`signing.json`). The releases do not include a Linux app file. Use the
+browser builder at [projectbluefin.io](https://projectbluefin.io) to make
+install media without an installed app.
+
 | Directory | What | License |
 |---|---|---|
 | [`windows/`](windows/) | wootc: WinUI app and Go engine; migrates into `root.disk` beside Windows | GPL-2.0 + MIT |
