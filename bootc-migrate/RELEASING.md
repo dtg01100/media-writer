@@ -93,11 +93,13 @@ a commit that is not the head of `main`.
 
 Nothing in `bootc-migrate-release.yml`. The gate is `required-checks` in `bootc-migrate-ci.yml`,
 and every other gate feeds into it, the `e2e` job included. `main` does not
-require that check today. The only active ruleset, `Merge queue (main)`, lists
-no required status checks, so nothing blocks a merge on a failing or still
-running check. A red `required-checks` never stops a merge. Check the
-conclusion on the head commit before merging a version bump; a pull request
-can reach `main` with CI red. Per pull request, CI runs a round-robin slice of
+require that check today. Branch protection on `main` requires only
+`actionlint`, `lockfile`, `zizmor`, `helper-required` and
+`windows-ci-required` (admins can bypass them), and the `Merge queue (main)`
+ruleset adds no required checks. A red `required-checks`, and so a failed
+`bootc-migrate` build or E2E cell, never stops a merge. Check its conclusion
+on the head commit before merging a version bump; a pull request can reach
+`main` with `bootc-migrate` CI red. Per pull request, CI runs a round-robin slice of
 the gating E2E cells; the nightly run covers the full matrix.
 `docs/testing.md` records the incident that established the "everything feeds
 required-checks" rule and the round-robin schedule.
