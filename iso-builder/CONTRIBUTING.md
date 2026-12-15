@@ -100,7 +100,7 @@ Test user actions in the browser. Do not test the exact text in HTML.
 
 1. **Branch Naming & DCO**: Create a feature or bugfix branch. Sign all commits with Developer Certificate of Origin (`git commit -s`).
 2. **Pull Requests**: Open a pull request against the `main` branch. Provide a clear description of the changes and link any related issues.
-3. **CI Pipeline**: No `iso-builder-ci.yml` job is a required check on `main`, so a failed job in
+3. **CI Pipeline**: No `iso-builder-ci.yml` job is a required check on `main`. A failed job in
    that workflow does not block a merge by itself. Other required checks still apply (see item 4).
    By convention, three checks must pass: `qualification-contract`
    (`python -m pytest -q tests`, the same as `just test`), `native-linux` (`go vet` + `go test -race`)
@@ -113,7 +113,7 @@ Test user actions in the browser. Do not test the exact text in HTML.
    has a golangci-lint config, but CI does not run it yet. Run it locally, as the native step above
    shows.
 4. **Other checks**: Two more workflows can also fail a pull request. The `lockfile` and
-   `zizmor` jobs are required checks on `main`. If one fails, the merge is blocked.
+   `zizmor` jobs are required checks on `main`. If one fails, it blocks the merge.
    - `actions-security.yml` runs on every pull request. Its `lockfile` job verifies
      `.github/workflows/actions.lock`, and its `zizmor` job scans the workflows for security
      problems. If you add a workflow or change a `uses:` line, update `actions.lock` in the same
