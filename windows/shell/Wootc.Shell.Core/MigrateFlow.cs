@@ -134,7 +134,9 @@ public static class MigrateFlow
         if (model.SelectedImage is { } image) lines.Add($"The app installs {ImageTitle(image)} beside Windows.");
         lines.Add($"Your user name is {model.Username}.");
         if (model.Hostname.Length != 0) lines.Add($"The computer name is {model.Hostname}.");
-        if (model.SelectedStorage is { } storage) lines.Add($"Linux gets a {model.DiskSizeGb} GB disk on drive {storage.DriveLetter}:.");
+        if (model.SelectedStorage is { } storage) lines.Add(storage.NewVolume
+            ? $"Linux gets a {model.DiskSizeGb} GB disk on a new drive. The app makes it from free space on drive {storage.DriveLetter}:, which stays encrypted."
+            : $"Linux gets a {model.DiskSizeGb} GB disk on drive {storage.DriveLetter}:.");
         lines.Add(model.Encryption switch
         {
             "luks-passphrase" => "A passphrase protects the Linux disk.",

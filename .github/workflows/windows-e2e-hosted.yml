@@ -490,8 +490,11 @@ jobs:
       # e2e-snapshot.yml) so run-e2e.sh restores it instead of reinstalling
       # Windows. A miss (no such tag / stale key) is fine — run-e2e.sh falls
       # back to a full install, so this never gates a run.
+      # Not for the BitLocker GUI cell: the base image has an 80G disk, and its
+      # C: stays small when the disk grows. The new volume for Linux needs
+      # more free space on C: (run-e2e.sh, WOOTC_E2E_DISK_SIZE).
       - name: Pull pre-installed Windows base image (if present)
-        if: ${{ inputs.use_base_image && !inputs.replace_windows }}
+        if: ${{ inputs.use_base_image && !inputs.replace_windows && !(inputs.gui_install && inputs.bitlocker == 'on') }}
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

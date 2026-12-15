@@ -90,6 +90,11 @@ type NativeConfigurationStorage struct {
 	NtfsSerial            string `json:"ntfsSerial"`
 	FreeBytes             int64  `json:"freeBytes"`
 	MaximumRootDiskSizeGB int    `json:"maximumRootDiskSizeGB"`
+	// NewVolume marks the offer of a new, unencrypted volume that the
+	// install makes from free space on a BitLocker C: (newVolumeOffer).
+	// DriveLetter is then "C", the drive that gives the space; Linux is
+	// never stored on C: itself.
+	NewVolume bool `json:"newVolume"`
 }
 
 // The caller supplies audited roots and the successful startup selection.

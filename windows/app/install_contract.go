@@ -87,6 +87,11 @@ type InstallConfig struct {
 	// FaultInject injects a simulated failure or cancellation at a specific
 	// install boundary (root-disk|image-pull|efi-staging|bcd-arming|pre-reboot).
 	FaultInject string `json:"faultInject,omitempty"`
+	// newVolume is set only by the engine, from the observed storage the
+	// plan is bound to (nativeInstallPlanBinding.apply), never from a
+	// request: the install first makes a new, unencrypted volume from free
+	// space on the BitLocker C: and stores Linux there.
+	newVolume bool
 }
 
 // ProgressEvent is emitted during install for the frontend progress bar.

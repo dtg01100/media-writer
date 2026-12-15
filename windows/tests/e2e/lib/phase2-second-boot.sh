@@ -78,7 +78,7 @@ phase2_second_boot_check() {
     done
     diag=$(qga_call exec /bin/sh -c \
         'echo "boot-id: $(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"; \
-         echo "etc-key: $(stat -c "%a %U:%G" /etc/wootc/bitlocker-key 2>&1)"; \
+         echo "etc-key: $(if [ -e /etc/wootc/bitlocker-key ]; then stat -c "%a %U:%G" /etc/wootc/bitlocker-key; else echo absent; fi)"; \
          echo "sealed-key: $(stat -c "%a %U:%G %s bytes" /etc/wootc/bitlocker-key.cred 2>&1)"; \
          echo "ntfs-key: $(ls /run/initramfs/wootc-host/wootc/install/bitlocker-key.txt 2>/dev/null || echo absent)"; \
          echo "home-bind: $(findmnt -n -o SOURCE /home/wootc/Documents 2>/dev/null || echo ABSENT)"; \
@@ -114,10 +114,13 @@ phase2_second_boot_check() {
     # The key that unlocked C: on this boot is the copy sealed to this
     # machine: the bridge says which file it used, and neither plaintext copy
     # (/etc/wootc/bitlocker-key, \wootc\install\bitlocker-key.txt) remains.
+    # The checks read no error text: the migration sets the guest's locale
+    # from Windows, so stat said "Datei oder Verzeichnis nicht gefunden"
+    # in run 49433398173.
     if [ "$served_from_bitlocker" = true ]; then
         if printf '%s' "$diag" | grep -q 'recovery key found sealed at /etc/wootc/bitlocker-key.cred' &&
             printf '%s' "$diag" | grep -q '^sealed-key: 600 root:root ' &&
-            printf '%s' "$diag" | grep -q '^etc-key: .*No such file' &&
+            printf '%s' "$diag" | grep -qx 'etc-key: absent' &&
             printf '%s' "$diag" | grep -qx 'ntfs-key: absent'; then
             pass "Second Phase 2 boot: C: unlocked with the recovery key sealed to this machine; no plaintext copy remains"
         else

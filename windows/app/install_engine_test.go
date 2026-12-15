@@ -8,18 +8,27 @@ import (
 )
 
 type recordingInstallPlatform struct {
-	prepared    bool
-	released    bool
-	pipeline    []installPipelineStep
-	run         []string
-	failure     error
-	states      []string
-	disarmCnt   int
-	journalPath string
+	newVolume    string
+	newVolumeErr error
+	volumeCalls  int
+	preparedOn   string
+	prepared     bool
+	released     bool
+	pipeline     []installPipelineStep
+	run          []string
+	failure      error
+	states       []string
+	disarmCnt    int
+	journalPath  string
 }
 
-func (p *recordingInstallPlatform) prepare(string) (func(), error) {
-	p.prepared = true
+func (p *recordingInstallPlatform) makeNewVolume(context.Context, InstallConfig, func(ProgressEvent)) (string, error) {
+	p.volumeCalls++
+	return p.newVolume, p.newVolumeErr
+}
+
+func (p *recordingInstallPlatform) prepare(drive string) (func(), error) {
+	p.prepared, p.preparedOn = true, drive
 	return func() { p.released = true }, nil
 }
 

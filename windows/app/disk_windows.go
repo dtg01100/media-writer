@@ -76,6 +76,10 @@ func dedicatedVolumeInfo(d string) (bool, float64) {
 // so the partition table can be edited; the disk stays encrypted and
 // protection auto-resumes on next boot.
 func (a *App) CreateDataPartition(sizeGB int) (DataPartition, error) {
+	return createDataPartition(sizeGB)
+}
+
+func createDataPartition(sizeGB int) (DataPartition, error) {
 	if sizeGB < 20 {
 		sizeGB = 20
 	}
@@ -145,7 +149,8 @@ $receipt = New-WootcPartitionCreationReceipt -CreatedPartition $np -SourcePartit
 		Letter  string                  `json:"letter"`
 		Receipt StoragePartitionReceipt `json:"receipt"`
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &result); err != nil {
+	// The JSON is the last line: a warning line before it must not hide it.
+	if err := json.Unmarshal([]byte(lastNonEmptyLine(out)), &result); err != nil {
 		return DataPartition{}, fmt.Errorf("created partition ownership was not returned; pending receipt retained: %w", err)
 	}
 	if len(result.Letter) != 1 || result.Letter[0] < 'A' || result.Letter[0] > 'Z' || result.Letter == "C" {

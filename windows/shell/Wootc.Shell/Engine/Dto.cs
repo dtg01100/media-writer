@@ -157,6 +157,15 @@ public class NativeConfigurationStorage
 
     [JsonPropertyName("maximumRootDiskSizeGB")]
     public int MaximumRootDiskSizeGB { get; set; }
+
+    /// <summary>
+    /// NewVolume marks the offer of a new, unencrypted volume that the
+    /// install makes from free space on a BitLocker C: (newVolumeOffer).
+    /// DriveLetter is then "C", the drive that gives the space; Linux is
+    /// never stored on C: itself.
+    /// </summary>
+    [JsonPropertyName("newVolume")]
+    public bool NewVolume { get; set; }
 }
 
 /// <summary>

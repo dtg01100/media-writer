@@ -95,6 +95,10 @@ func supportPolicyFor(channel string, brand Branding, driveMode bool) SupportPol
 		// is built, but no E2E run has carried it through yet. Only the
 		// E2E cell may run it until one does.
 		pol.replaceWindowsComposefs = true
+		// A PC whose only drive is a BitLocker C: gets a new, unencrypted
+		// volume for Linux from free space on C:, as setup-wootc.ps1 makes
+		// one. Only the E2E cell may run it until an E2E run proves it.
+		pol.bitLockerNewVolume = true
 	}
 	return pol
 }
@@ -150,6 +154,9 @@ func (p installPolicy) validate(ctx context.Context, cfg InstallConfig) (Install
 	// not proven, so an alpha user can never be walked into a known-red path.
 	// The frontend gates the UI too; this is the authoritative backstop.
 	if err := p.gateScenario(cfg); err != nil {
+		return InstallConfig{}, err
+	}
+	if err := newVolumeRefusal(cfg, p.support); err != nil {
 		return InstallConfig{}, err
 	}
 	bootloader, err := normalizeBootloader(cfg.Bootloader)
@@ -242,4 +249,20 @@ func (p installPolicy) gatePolicy(cfg InstallConfig) (InstallConfig, error) {
 		}
 	}
 	return m.gateInstall(cfg, catalog)
+}
+
+// newVolumeRefusal keeps the new volume for Linux (native_storage_offer.go)
+// to the cases the policy allows. "Replace Windows" stores Linux on a volume
+// that already exists; a plan that would first make one is not proven.
+func newVolumeRefusal(cfg InstallConfig, pol SupportPolicy) error {
+	if !cfg.newVolume {
+		return nil
+	}
+	if !pol.BitLockerSupported || !pol.bitLockerNewVolume {
+		return fmt.Errorf("making a new drive for Linux from space on drive C: is not available in the %s yet", pol.Channel)
+	}
+	if cfg.ReplaceWindows {
+		return fmt.Errorf("Replacing Windows is not available yet when the install first makes a new drive for Linux. You can still install Linux beside Windows.")
+	}
+	return nil
 }

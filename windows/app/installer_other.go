@@ -138,3 +138,11 @@ func armLinuxGraduation() error {
 func makeLinuxRoom(int) error {
 	return fmt.Errorf("setting aside space for Linux is only available on Windows")
 }
+
+// cDriveBitLockerState is Windows-only; the dev build has no drive to read.
+func cDriveBitLockerState() string { return "off" }
+
+// makeNewLinuxVolume is Windows-only: no new-volume offer exists elsewhere.
+func makeNewLinuxVolume(context.Context, InstallConfig, func(ProgressEvent)) (string, error) {
+	return "", fmt.Errorf("making a new drive for Linux is only available on Windows")
+}

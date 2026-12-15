@@ -22,7 +22,8 @@ absent() {
 }
 
 # What the bridge journals and the key files look like after #644 sealed the key.
-SEALED='etc-key: stat: cannot statx '"'"'/etc/wootc/bitlocker-key'"'"': No such file or directory
+# The probe prints "absent" itself, so the guest's locale cannot change it.
+SEALED='etc-key: absent
 sealed-key: 600 root:root 120 bytes
 ntfs-key: absent
 bitlk-mount: /dev/mapper/wootc-bitlk-812
@@ -117,7 +118,8 @@ drive() {
 
 @test "a plaintext key left behind, or an unlock without the sealed copy, is a product failure" {
     for extra in "${SEALED/ntfs-key: absent/ntfs-key: /run/initramfs/wootc-host/wootc/install/bitlocker-key.txt}" \
-                 "${SEALED/etc-key: stat: cannot statx*directory/etc-key: 600 root:root}" \
+                 "${SEALED/etc-key: absent/etc-key: 600 root:root}" \
+                 "${SEALED/etc-key: absent/etc-key: stat: Datei oder Verzeichnis nicht gefunden}" \
                  "${SEALED/found sealed at \/etc\/wootc\/bitlocker-key.cred/found at /etc/wootc/bitlocker-key}"; do
         : > "$CALLS"
         BIND='/dev/mapper/wootc-bitlk-812[/Users/wootc/Pictures]' DIAG_EXTRA="$extra" \

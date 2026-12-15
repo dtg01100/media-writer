@@ -1002,3 +1002,21 @@ after the first login (#230). The product did not cause it. The harness did.
 - `migration-check.py` checks the PAM stack. On oo7, it starts the daemon
   with the chosen password (`login-keyring`). It gives FAIL when the home
   holds a `login.keyring` that another password made.
+
+## 42. A storage failure that is not about storage
+
+Nightly 49257556657 (BitLocker GUI cell) stopped before the install form
+with `StorageObservationFailure: Native configuration observation refused`.
+The storage query was not the cause.
+
+- `observeWindowsNativeConfiguration` puts each of its errors into a
+  storage failure, also the errors of the configuration files. The name of
+  the error tells you only the call that failed.
+- The harness made an `F:` volume and put `channel.txt` in `F:\wootc` and in
+  `C:\wootc`. Neither root had an install, so `readNativeConfiguration`
+  found two roots for its configuration and refused (`ambiguous
+  configuration roots`). `TestNativeConfigurationAmbiguousPayloadMetadataRefuses` shows
+  the same refusal.
+- Put configuration files in one root only. Before you look at the storage
+  query, read the `CallPhase` of the diagnostic: `metadata-read` means the
+  configuration files, not the volumes.

@@ -29,6 +29,9 @@ directive also sets replaceWindows: the "Replace Windows" proof of
 media-writer#35. The engine then makes the room through the same plan check
 as a person's choice. --disk-gb prints the Linux disk size, which is also
 the size of the root partition that the proof asserts.
+
+On the BitLocker axis C: is encrypted and is the only drive, so the shell
+offers a new volume made from free space on C:, under the drive letter C:.
 """
 import base64
 import json

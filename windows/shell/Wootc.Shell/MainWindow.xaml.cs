@@ -464,6 +464,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         ImageFacts.Text = configuration.SelectedImage is null ? "Choose an observed image" :
             $"{configuration.SelectedImage.ImageRef}; admission: {configuration.SelectedImage.Admitted}; content verified: {configuration.SelectedImage.ContentVerified}; MOK enrollment required: {configuration.SelectedImage.RequiresMokEnrollment}";
         StorageFacts.Text = configuration.SelectedStorage is null ? "Choose an assessed volume; no drive is selected automatically" :
+            configuration.SelectedStorage.NewVolume ? $"The install makes a new drive for Linux from free space on drive {configuration.SelectedStorage.DriveLetter}:. Drive {configuration.SelectedStorage.DriveLetter}: stays encrypted. The Linux disk can be up to {configuration.SelectedStorage.MaximumRootDiskSizeGb} GB." :
             $"{configuration.SelectedStorage.DriveLetter}: {configuration.SelectedStorage.FreeBytes} available bytes; partition: {configuration.SelectedStorage.PartitionGuid}; NTFS: {configuration.SelectedStorage.NtfsSerial}";
         InstallBlockedReason.Text = configuration.InstallationBlockedReason;
         LinuxLuksPassphrase.Visibility = configuration.Encryption == "luks-passphrase" ? Visibility.Visible : Visibility.Collapsed;

@@ -86,6 +86,9 @@ func readLinuxRoomReceipt() (LinuxRoomReceipt, error) {
 	return receipt, err
 }
 
+// cDriveBitLockerState is the encryption state of C: (bitlockerState).
+func cDriveBitLockerState() string { return bitlockerState("C:") }
+
 // makeLinuxRoom shrinks C: and creates the two empty Linux partitions of
 // "Replace Windows" (linux_room.go). It reuses the CreateDataPartition
 // pattern: a durable pending marker before any change, PowerShell that stops

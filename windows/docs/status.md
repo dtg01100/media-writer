@@ -244,6 +244,36 @@ refuses it for real users. The design is in
 - Not done: the native system keeps the deployer kernel. A kernel update of
   the image does not get to the native boot. Phase 2 has the same limit.
 
+## A new volume for Linux on a BitLocker C: (unproven, 2026-12-15)
+
+Some PCs have only one drive, and BitLocker encrypts the whole drive C:.
+Linux cannot start from a file inside that encrypted drive. The native
+installer now offers a new, unencrypted volume for Linux when all these
+conditions are true:
+
+- BitLocker has fully encrypted C: (100 percent), and its protection is on
+  or off.
+- No other unencrypted volume can hold Linux.
+- The active policy allows the offer. Only E2E drive mode sets it until an
+  E2E run proves the case.
+
+The offer uses the drive letter C: because C: gives the space. Linux is
+never stored on C:. At install time the engine:
+
+- reads the recovery key of C: and stores it before any change. Without the
+  key, nothing changes;
+- keeps 20 GB free on C: for Windows, and refuses before any change when
+  C: has less room;
+- shrinks C: and formats a new NTFS volume, `wootc-data`, from the free
+  space. C: stays encrypted. A receipt records the volume, so "give the
+  space back" can remove it later;
+- turns Device Encryption off on the new volume only. It continues after
+  two readings in a row show that the volume is clear;
+- moves the install state to the new volume and runs the install there.
+
+Status: unproven. This change comes from tuna-os/escape-hatch#242. The cell
+is the nightly with `bitlocker=on` and `gui_install`.
+
 ## Historical native-cycle evidence (KVM E2E rig: Windows 11 + TPM 2.0 + Secure Boot)
 
 These runs armed native installation from Windows. Earlier reports called that

@@ -48,6 +48,14 @@ func bindNativeInstallPlan(snapshot NativeConfigurationSnapshot, plan InstallCon
 	return binding, nil
 }
 
+// apply carries what the binding decided into the validated plan: an offer of
+// a new volume (NativeConfigurationStorage.NewVolume) makes the install create
+// that volume first. A request cannot set it.
+func (binding nativeInstallPlanBinding) apply(cfg InstallConfig) InstallConfig {
+	cfg.newVolume = binding.volume.NewVolume
+	return cfg
+}
+
 // unchangedIn re-binds the plan against a new observation and requires the
 // same physical volume. A swapped disk or a reformatted volume refuses.
 func (binding nativeInstallPlanBinding) unchangedIn(snapshot NativeConfigurationSnapshot, plan InstallConfig) error {
@@ -57,7 +65,7 @@ func (binding nativeInstallPlanBinding) unchangedIn(snapshot NativeConfiguration
 	}
 	if current.volume.ID != binding.volume.ID || current.volume.DiskGUID != binding.volume.DiskGUID ||
 		current.volume.PartitionGUID != binding.volume.PartitionGUID || current.volume.NtfsSerial != binding.volume.NtfsSerial ||
-		current.imageRef != binding.imageRef {
+		current.volume.NewVolume != binding.volume.NewVolume || current.imageRef != binding.imageRef {
 		return fmt.Errorf("the chosen storage volume changed since the plan was checked")
 	}
 	return nil

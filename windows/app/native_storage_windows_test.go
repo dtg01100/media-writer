@@ -70,12 +70,43 @@ func TestNativeConfigurationStorageReobservesSameLetterPhysicalIdentity(t *testi
 }
 
 func TestNativeConfigurationStorageProtectedVolumeCannotBecomeChoice(t *testing.T) {
+	// An encrypting C: is never a choice and never gives space.
 	reads := 0
 	result, err := observeNativeStorageWith(context.Background(), func() error { return nil }, func(context.Context) ([]nativeStorageRow, error) {
-		return []nativeStorageRow{{DriveLetter: "C", VolumeStatus: "FullyEncrypted", ProtectionStatus: "On", EncryptionPercentage: 100}}, nil
+		return []nativeStorageRow{{DriveLetter: "C", VolumeStatus: "EncryptionInProgress", ProtectionStatus: "On", EncryptionPercentage: 40}}, nil
 	}, func(string) (string, error) { reads++; return "", nil }, func(string) (uint64, uint64, error) { reads++; return 0, 0, nil })
 	if err != nil || len(result) != 0 || reads != 0 {
 		t.Fatal("protected volume reached eligibility/identity work")
+	}
+	// A fully encrypted C: without the room for a new volume offers nothing.
+	result, err = observeNativeStorageWith(context.Background(), func() error { return nil }, func(context.Context) ([]nativeStorageRow, error) {
+		return []nativeStorageRow{{DriveLetter: "C", DiskGUID: "{11111111-1111-1111-1111-111111111111}", PartitionGUID: "{22222222-2222-2222-2222-222222222222}", VolumeStatus: "FullyEncrypted", ProtectionStatus: "On", EncryptionPercentage: 100}}, nil
+	}, func(string) (string, error) { return "0123456789abcdef", nil }, func(string) (uint64, uint64, error) { return 30 << 30, 100 << 30, nil })
+	if err != nil || len(result) != 0 {
+		t.Fatalf("protected volume became a choice: %v %+v", err, result)
+	}
+}
+
+func TestNativeConfigurationStorageBitLockerCOffersNewVolumeOnly(t *testing.T) {
+	c := nativeStorageRow{DriveLetter: "C", DiskGUID: "11111111-1111-1111-1111-111111111111", PartitionGUID: "22222222-2222-2222-2222-222222222222", VolumeStatus: "FullyEncrypted", ProtectionStatus: "Off", EncryptionPercentage: 100}
+	f := nativeStorageRow{DriveLetter: "F", DiskGUID: c.DiskGUID, PartitionGUID: "33333333-3333-3333-3333-333333333333", VolumeStatus: "FullyDecrypted", ProtectionStatus: "Off"}
+	observe := func(rows ...nativeStorageRow) []NativeConfigurationStorage {
+		t.Helper()
+		result, err := observeNativeStorageWith(context.Background(), func() error { return nil }, func(context.Context) ([]nativeStorageRow, error) {
+			return rows, nil
+		}, func(string) (string, error) { return "0123456789abcdef", nil }, func(string) (uint64, uint64, error) { return 120 << 30, 200 << 30, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	only := observe(c)
+	if len(only) != 1 || !only[0].NewVolume || only[0].DriveLetter != "C" || only[0].MaximumRootDiskSizeGB != 120-newVolumeKeepForWindowsGiB-minimumInstallReserveGiB-newVolumeHeadroomGiB {
+		t.Fatalf("a BitLocker C: alone must offer one new volume: %+v", only)
+	}
+	both := observe(c, f)
+	if len(both) != 1 || both[0].NewVolume || both[0].DriveLetter != "F" {
+		t.Fatalf("an unencrypted volume must be the only choice: %+v", both)
 	}
 }
 

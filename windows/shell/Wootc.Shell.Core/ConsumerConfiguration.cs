@@ -9,8 +9,10 @@ public sealed record ConfigurationImage(string Id, string Name, string ImageRef,
     bool Admitted, string AdmissionBlockedReason, bool RequiresMokEnrollment, string MokEnrollment, bool ContentVerified,
     string DesktopName = "", string Base = "", string Distinguisher = "");
 public sealed record ConfigurationDefaults(int DiskSizeGb, string Encryption, string Bootloader, bool ComposeFs, bool WindowsLook);
+// NewVolume: the install makes a new, unencrypted drive for Linux from free
+// space on the BitLocker drive C: (the engine's new-volume offer).
 public sealed record ConfigurationStorage(string Id, string DriveLetter, string DiskGuid, string PartitionGuid,
-    string NtfsSerial, long FreeBytes, int MaximumRootDiskSizeGb);
+    string NtfsSerial, long FreeBytes, int MaximumRootDiskSizeGb, bool NewVolume = false);
 // One Windows program the engine detected with a Flathub counterpart: Name is
 // the Linux app installed, DisplayName the Windows program it was found as.
 public sealed record ConfigurationApp(string Flatpak, string Name, string DisplayName);

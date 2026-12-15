@@ -25,15 +25,6 @@ import (
 //go:embed native_storage_query.ps1
 var nativeStorageQuery string
 
-type nativeStorageRow struct {
-	DriveLetter          string `json:"driveLetter"`
-	DiskGUID             string `json:"diskGuid"`
-	PartitionGUID        string `json:"partitionGuid"`
-	VolumeStatus         string `json:"volumeStatus"`
-	ProtectionStatus     string `json:"protectionStatus"`
-	EncryptionPercentage int    `json:"encryptionPercentage"`
-}
-
 type boundedNativeOutput struct{ buffer bytes.Buffer }
 
 func (b *boundedNativeOutput) Len() int      { return b.buffer.Len() }
@@ -304,6 +295,7 @@ func observeNativeStorageWithTiming(ctx context.Context, between func() error, q
 		mark("storage-capacity")
 	}
 	results := make([]NativeConfigurationStorage, 0, len(before))
+	var encryptedC *nativeStorageRow
 	for _, row := range before {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -311,6 +303,10 @@ func observeNativeStorageWithTiming(ctx context.Context, between func() error, q
 		// Encrypted, paused and in-progress volumes are never offered as an
 		// unencrypted host for root.disk. This observation grants no operation.
 		if row.VolumeStatus != "FullyDecrypted" || row.ProtectionStatus != "Off" || row.EncryptionPercentage != 0 {
+			if row.DriveLetter == "C" && bitLockerFullyEncrypted(row) {
+				encrypted := row
+				encryptedC = &encrypted
+			}
 			continue
 		}
 		serial, err := serialRead(row.DriveLetter)
@@ -333,6 +329,24 @@ func observeNativeStorageWithTiming(ctx context.Context, between func() error, q
 		}
 		binding := sha256.Sum256([]byte(row.DiskGUID + "\n" + row.PartitionGUID + "\n" + serial))
 		results = append(results, NativeConfigurationStorage{ID: hex.EncodeToString(binding[:]), DriveLetter: row.DriveLetter, DiskGUID: row.DiskGUID, PartitionGUID: row.PartitionGUID, NtfsSerial: serial, FreeBytes: int64(available), MaximumRootDiskSizeGB: int(size)})
+	}
+	// Only a BitLocker C: and no volume for Linux: offer a new, unencrypted
+	// volume made from free space on C: (native_storage_offer.go).
+	if encryptedC != nil && offerNewVolume(results) {
+		serial, err := serialRead("C")
+		if err != nil {
+			return nil, err
+		}
+		available, total, err := capacityRead("C")
+		if err != nil {
+			return nil, err
+		}
+		if available > total || total > uint64(^uint64(0)>>1) {
+			return nil, fmt.Errorf("storage capacity refused")
+		}
+		if offer, ok := newVolumeOffer(*encryptedC, serial, available); ok {
+			results = append(results, offer)
+		}
 	}
 	if mark != nil {
 		mark("metadata-read")

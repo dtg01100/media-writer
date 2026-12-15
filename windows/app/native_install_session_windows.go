@@ -45,6 +45,7 @@ func newWindowsNativeInstallPrepare(ctx context.Context, app *App, user *nativeO
 		if err != nil {
 			return nil, NativeInstallGrant{}, err
 		}
+		validated = binding.apply(validated)
 		revalidate := func() error {
 			readCtx, cancel := context.WithTimeout(ctx, nativeConfigurationBudget)
 			defer cancel()

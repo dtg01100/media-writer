@@ -427,7 +427,8 @@
       "partitionGuid": "22222222-2222-2222-2222-222222222222",
       "ntfsSerial": "0123456789abcdef",
       "freeBytes": 137438953472,
-      "maximumRootDiskSizeGB": 100
+      "maximumRootDiskSizeGB": 100,
+      "newVolume": false
     }
   ],
   "detectedApps": [
