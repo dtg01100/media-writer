@@ -568,6 +568,14 @@ jobs:
           MSI_VERSION: ${{ steps.msi.outputs.version }}
           MSI_NAME: ${{ steps.msi.outputs.name }}
         run: ./shell/packaging/msi/test-msi.ps1 -BrandId $env:BRAND -Msi "out/msi/$env:MSI_NAME" -Version $env:MSI_VERSION -LogDirectory out/msi/logs
+      # A person opens the MSI and clicks through it. The finish page must
+      # offer "Launch <product>", ticked, and open the app on Finish.
+      - name: Install the MSI through its screens and launch from the finish page
+        shell: powershell
+        env:
+          BRAND: ${{ matrix.brand }}
+          MSI_NAME: ${{ steps.msi.outputs.name }}
+        run: ./shell/packaging/msi/test-msi-finish-launch.ps1 -BrandId $env:BRAND -Msi "out/msi/$env:MSI_NAME" -LogDirectory out/msi/logs
       # Release contract (helper/PROTOCOL.md "Release assets"): what this job
       # did, read from the MSI itself.
       - name: Record the MSI signing state

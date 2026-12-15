@@ -18,6 +18,18 @@ The package is per-machine. It always installs into Program Files and ignores
 an `INSTALLFOLDER` value on the command line. The engine runs with
 administrator rights from this folder, so only administrators may write to it.
 
+## Install by hand
+
+When a person opens the MSI, the installer shows three screens: a welcome
+screen, a "Ready to install" screen and a finish page. The finish page shows
+the check box "Launch <product name>", ticked by default. When the person
+clicks **Finish** with the box ticked, the app opens. The app runs as the
+person, not as an administrator. The installer has no license page and no
+folder choice.
+
+A silent install (`/qn`) or a basic one (`/qb`) shows no finish page. It
+never opens the app.
+
 ## Silent install and removal
 
 Open an administrator command prompt. To install with no user interface and
@@ -66,8 +78,8 @@ administrative template.
 
 ## What the MSI does not do
 
-- It does not start the app or the engine, and it does not move a computer
-  to Linux. No MSI property starts or changes a migration. To migrate
+- It does not start the engine, and it does not move a computer to Linux.
+  It opens the app only from the finish page of an install by hand. No MSI property starts or changes a migration. To migrate
   without a person, use the `ManagedInstall` policy and the engine command
   `install --managed`.
 - It does not set a policy. The templates in `PolicyDefinitions\` are only
@@ -86,7 +98,14 @@ The scripts are in `shell/packaging/msi/`:
 - `build-msi.ps1` builds the MSI from the published bundle with the WiX
   Toolset 5 SDK and `dotnet build`. It calls `packaging/admx.py` for the
   templates.
-- `test-msi.ps1` installs the MSI silently, checks the files, the link
-  scheme and the "Installed apps" entry, and removes the MSI again.
+- `test-msi.ps1` reads the installer tables. The finish page must have
+  the "Launch" check box, ticked by default. Only its **Finish** button
+  can start the app. It then installs the MSI silently and checks that no app
+  starts. It checks the files, the link scheme and the "Installed apps"
+  entry, and removes the MSI again.
+- `test-msi-finish-launch.ps1` installs the MSI through its screens with
+  UI Automation: **Next**, **Install**, then **Finish** with the box
+  ticked. It checks that the app opens only after **Finish**, then removes
+  the MSI.
 
 WiX runs only on Windows. A Linux computer cannot build the MSI.

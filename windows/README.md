@@ -50,9 +50,9 @@ has the newest set from `main`.
 
 **[⬇ Download Bluefin-Media-Writer-Windows-x64.msi](https://github.com/projectbluefin/media-writer/releases/latest/download/Bluefin-Media-Writer-Windows-x64.msi)**
 from the latest [release](https://github.com/projectbluefin/media-writer/releases/latest) of Bluefin Media Writer.
-The MSI installs the WinUI shell and its engine. The engine downloads the
-boot files during the install, so this one file is enough. The native shell
-does not need WebView2.
+The MSI installs the WinUI shell and its engine. This one file is enough:
+the app downloads the other files that it needs when you start the move.
+The native shell does not need WebView2.
 
 Before you start:
 
@@ -68,9 +68,12 @@ Steps:
 1. Before you run `Bluefin-Media-Writer-Windows-x64.msi`, check it against the
    SHA-256 checksum on the Releases page. It is not code-signed yet. If Windows
    shows "Windows protected your PC", select **More info**, then **Run anyway**.
-2. Select **Yes** when Windows asks to allow changes. The installer needs
+2. On the welcome screen, select **Next**, then **Install**.
+3. Select **Yes** when Windows asks to allow changes. The installer needs
    administrator rights.
-3. Choose an image, type a password, and restart when the installer asks.
+4. On the last screen, keep **Launch** ticked and select **Finish**. The app
+   opens.
+5. Choose an image, type a password, and restart when the app asks.
 
 To remove it, uninstall wootc in Windows **Settings › Apps**. The alpha's
 uninstaller can leave files or a start-up entry behind; see the

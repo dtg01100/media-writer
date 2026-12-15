@@ -1,84 +1,88 @@
-# Getting started — downloading and opening wootc
+# Getting started: downloading and opening Bluefin Media Writer
 
-This page walks you from "I found wootc" to the installer's first screen,
-including Windows prompts that you **may** see on the way.
-Their appearance and available choices depend on your Windows settings.
+This page takes you from the download to the first screen of the app. It
+shows each Windows warning that you can see on the way, and what to click.
+
+The Windows files have no publisher signature yet. Because of this, Windows
+shows more warnings than for a signed app. The warnings are normal for this
+download. Before you click through them, make sure that you got the file
+from the
+[release page](https://github.com/projectbluefin/media-writer/releases/latest).
 
 ## 1. Download
 
-**[⬇ Download Bluefin-Media-Writer-Windows-x64.msi](https://github.com/projectbluefin/media-writer/releases/latest/download/Bluefin-Media-Writer-Windows-x64.msi)**
-from the latest [release](https://github.com/projectbluefin/media-writer/releases/latest) of Bluefin Media Writer.
-The MSI installs the WinUI shell and its protected engine. The engine downloads
-the boot files during the install, so this one file is enough. The native
-shell does not need WebView2.
-
-The last release in the old wootc repository, `v0.1.0-alpha.2`, also has
-`wootc-Installer-Setup.exe`, `Bazzite-Installer-Setup.exe`,
-`Bluefin-Installer-Setup.exe` and `Aurora-Installer-Setup.exe`, with
-`native-SHA256SUMS`. Each setup is also there under the name that earlier
-releases used, for example `TunaOS-Installer.exe` and `wootc.exe`.
-`wootc-legacy.exe`, the Wails build, shipped in that release only and is gone from source ([#346](https://github.com/tuna-os/wootc/issues/346)).
-**Older tags such as `v0.1.0-alpha.1` have only the Wails executables.**
+**[Download Bluefin-Media-Writer-Windows-x64.msi](https://github.com/projectbluefin/media-writer/releases/latest/download/Bluefin-Media-Writer-Windows-x64.msi)**
+from the latest release. This one file is enough: the app gets the other
+files that it needs during the move. Older releases use other file names.
 See the [native shell status](winui-shell.md) and [verification matrix](status.md)
 before you test a preview or source build.
 
-Save the chosen installer anywhere — Downloads is fine. Verify it before
-you run it, then use only the instructions for that tag and frontend.
-Distribution-specific builds select their own image. Check offline/preloaded
-behavior for the particular package; do not assume it from the brand name.
-The planned winget command is `winget install TunaOS.wootc`.
-It is not an installation route until Microsoft's package review is complete.
+Edge can say that the file "isn't commonly downloaded" and keep it back.
+To keep the file:
 
-To check the current MSI, compare the release's `SHA256SUMS` entry with
-PowerShell's output for the file you downloaded:
+1. Click **...** next to the file in the download list.
+2. Click **Keep**.
+3. Click **Show more**, then click **Keep anyway**.
+
+To check the file (you can skip this step): the release page gives a
+SHA-256 checksum for each file. In PowerShell, run this command, then
+compare the result with the line for the `.msi` file in `SHA256SUMS`:
 
 ```powershell
 Get-FileHash .\Bluefin-Media-Writer-Windows-x64.msi -Algorithm SHA256
 ```
 
-For an older published download, use that package's actual filename and its
-release's checksum file. A checksum match does not identify the publisher.
-Current engine source also authenticates a signed manifest for boot artifacts;
-that is separate from a Windows executable's publisher signature.
-
-Your browser may say something like *"wootc.exe isn't commonly
-downloaded"* and hide the file behind a menu. SmartScreen checks file and
-publisher reputation. A warning can reflect an unknown or negative reputation.
-If you trust the source and want to continue, choose **Keep** in Edge: `…` →
-*Keep* → *Keep anyway*.
+A correct checksum shows that the file is complete. It does not identify
+the publisher.
 
 ## 2. The blue "Windows protected your PC" screen
 
-When you run the selected executable, SmartScreen can show **Windows protected
-your PC**. Check the actual artifact's signature. Main's package definition
-does not prove that a publisher signed a published Windows binary.
-A signature identifies a publisher; it does not guarantee that SmartScreen will accept a new file.
+Open your Downloads folder, then double-click the `.msi` file.
+
+Windows SmartScreen can show a blue screen: **Windows protected your PC**.
+It shows because the file has no signature and few people have it yet.
 [Microsoft describes the checks for file and publisher reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 
-First check the download against the published SHA-256 checksum: each file has
-one on the Releases page. In PowerShell,
-`Get-FileHash .\wootc.exe -Algorithm SHA256` prints the older generic download's
-hash; substitute your actual filename. Do this before you run the file.
+1. Click **More info**.
+2. Click **Run anyway**.
 
-If the checksum matches, and you trust the source, and Windows offers the
-choice, click **More info**, then **Run anyway**.
-Windows policy can prevent continuation.
+If you see no **Run anyway** button, a setting or a policy on this PC
+stops the file. On a work PC, ask your IT department.
 
-## 3. The administrator prompt
+If Windows says that **Smart App Control** blocked the file, stop. Smart
+App Control is on some new Windows 11 PCs. It stops all files that have no
+signature, and it gives no **Run anyway** button. Do not turn off Smart App
+Control: you cannot turn it on again without a new install of Windows. Ask
+for help in the [issues](https://github.com/projectbluefin/media-writer/issues).
 
-Windows can ask: *"Do you want to allow this app to make changes to your device?"*
-The publisher text depends on the artifact's signature.
+## 3. The installer and the administrator prompt
 
-wootc needs administrator rights to create the Linux disk file and change the boot setup.
-It also reads the system information that it shows you.
-An unsigned executable has no verified publisher identity. Choose **Yes** only
-if you trust this exact download and intend to allow those changes. The native
-shell normally remains unelevated and requests elevation for its protected
-engine; the older Wails app uses a different launch path.
+The installer shows a welcome screen. Click **Next**, then click
+**Install**. Older releases show no welcome screen: they go to the next
+step.
 
-## 4. You're in
+Next, Windows shows the administrator prompt. It asks if the app can make
+changes to your device. The publisher line says **Unknown**, because the
+file has no signature. Click **Yes** to install the app.
 
-From here, the matching installer takes over. Current source uses the tagline:
+The app shows this prompt again when you start a move. The move needs
+administrator rights to make the Linux disk file and to change the start
+settings of the computer. Click **Yes** only when you want to start that
+change.
+
+## 4. Open the app
+
+At the end, the installer shows the **Launch** check box for Bluefin Media Writer, ticked.
+Keep it ticked and click **Finish**. The app opens.
+
+Older releases close at the end and do not open the app. If no app opens,
+do these steps:
+
+1. Open the **Start** menu.
+2. Type `Bluefin Media Writer`.
+3. Press **Enter**.
+
+From here, the app takes over. Current source uses the tagline:
 
 > Bring Windows to Linux — keep everything.
 

@@ -7,8 +7,9 @@
     [ProgramFiles64Folder]wootc Native\<brand>\bundle\             shell, engine, helper
     [ProgramFiles64Folder]wootc Native\<brand>\PolicyDefinitions\  ADMX/ADML for admins to copy
 
-  The package never runs the shell or the engine, and it has no property
-  that starts or changes a migration. Removal deletes only the files and
+  The package never runs the engine, and it has no property that starts or
+  changes a migration. It starts the shell only from the finish page of the
+  full user interface, when the person leaves "Launch" ticked (UI.wxs). Removal deletes only the files and
   registry values listed here. Linux state in C:\wootc belongs to the
   shell's own uninstall flow.
 -->
@@ -27,6 +28,18 @@
     <Icon Id="ShellIcon.exe" SourceFile="$(var.BundleDir)\Wootc.Shell.exe" />
     <Property Id="ARPPRODUCTICON" Value="ShellIcon.exe" />
     <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!--
+      The screens a person sees (UI.wxs). The finish page offers to open
+      the app, ticked by default: the shell starts from the user's own
+      setup process, not from the elevated install. A silent install shows
+      no finish page, so it starts nothing.
+    -->
+    <UIRef Id="MediaWriterUI" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch $(var.ProductName)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[BundleFolder]Wootc.Shell.exe" />
+    <CustomAction Id="LaunchApplication" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
 
     <!--
       The engine runs elevated from the bundle, so the bundle must stay in

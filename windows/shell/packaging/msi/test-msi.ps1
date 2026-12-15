@@ -39,6 +39,49 @@ function Get-ArpEntries {
         Where-Object { $_.WindowsInstaller -eq 1 -and $_.DisplayName -ceq $brand.productName })
 }
 
+# The installer tables: the finish page offers "Launch <product>", ticked
+# by default, and only its Finish button can start the shell. The execute
+# sequence, the only part that a silent install runs, has no launch.
+$installer=New-Object -ComObject WindowsInstaller.Installer
+$database=$installer.GetType().InvokeMember('OpenDatabase','InvokeMethod',$null,$installer,@($msiPath,0))
+function Get-MsiRows {
+    param([string]$Query,[int]$Columns)
+    $view=$database.GetType().InvokeMember('OpenView','InvokeMethod',$null,$database,@($Query))
+    $view.GetType().InvokeMember('Execute','InvokeMethod',$null,$view,$null) | Out-Null
+    $rows=@()
+    while ($true) {
+        $record=$view.GetType().InvokeMember('Fetch','InvokeMethod',$null,$view,$null)
+        if ($null -eq $record) { break }
+        $rows+=,@(foreach ($i in 1..$Columns) { $record.GetType().InvokeMember('StringData','GetProperty',$null,$record,[object[]]@([int]$i)) })
+    }
+    $view.GetType().InvokeMember('Close','InvokeMethod',$null,$view,$null) | Out-Null
+    ,$rows
+}
+function Get-MsiProperty {
+    param([string]$Name)
+    $rows=Get-MsiRows "SELECT ``Value`` FROM ``Property`` WHERE ``Property``='$Name'" 1
+    if ($rows.Count -ne 1) { return $null }
+    $rows[0][0]
+}
+$launchText="Launch $($brand.productName)"
+if ((Get-MsiProperty 'WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT') -cne $launchText) { throw "The finish page check box does not say '$launchText'" }
+if ((Get-MsiProperty 'WIXUI_EXITDIALOGOPTIONALCHECKBOX') -cne '1') { throw 'The finish page check box is not ticked by default' }
+if ((Get-MsiProperty 'WixShellExecTarget') -cne '[BundleFolder]Wootc.Shell.exe') { throw 'The finish page launches something other than the bundle shell' }
+$box=Get-MsiRows "SELECT ``Type``,``Property`` FROM ``Control`` WHERE ``Dialog_``='ExitDialog' AND ``Control``='OptionalCheckBox'" 2
+if ($box.Count -ne 1 -or $box[0][0] -cne 'CheckBox' -or $box[0][1] -cne 'WIXUI_EXITDIALOGOPTIONALCHECKBOX') { throw 'The finish page has no launch check box' }
+$finish=Get-MsiRows "SELECT ``Event``,``Argument``,``Ordering`` FROM ``ControlEvent`` WHERE ``Dialog_``='ExitDialog' AND ``Control_``='Finish'" 3
+$launch=@($finish | Where-Object { $_[0] -ceq 'DoAction' -and $_[1] -ceq 'LaunchApplication' })
+$end=@($finish | Where-Object { $_[0] -ceq 'EndDialog' })
+if ($launch.Count -ne 1 -or $end.Count -ne 1) { throw 'The Finish button does not run LaunchApplication and then close' }
+if ([int]$launch[0][2] -ge [int]$end[0][2]) { throw 'The Finish button closes the setup before it launches the app' }
+$action=Get-MsiRows "SELECT ``Target`` FROM ``CustomAction`` WHERE ``Action``='LaunchApplication'" 1
+if ($action.Count -ne 1 -or $action[0][0] -cne 'WixShellExec') { throw 'LaunchApplication is not the WixShellExec action' }
+if ((Get-MsiRows "SELECT ``Action`` FROM ``InstallUISequence`` WHERE ``Action``='ExitDialog'" 1).Count -ne 1) { throw 'The setup shows no finish page' }
+if ((Get-MsiRows "SELECT ``Action`` FROM ``InstallExecuteSequence`` WHERE ``Action``='LaunchApplication'" 1).Count -ne 0) { throw 'A silent install can run LaunchApplication' }
+[Runtime.InteropServices.Marshal]::ReleaseComObject($database) | Out-Null
+$database=$null
+[GC]::Collect(); [GC]::WaitForPendingFinalizers()
+
 # Removal must keep Linux state: a file in C:\wootc stands in for it.
 $state=Join-Path $env:SystemDrive 'wootc'
 $stateCreated=-not (Test-Path -LiteralPath $state)
@@ -52,7 +95,9 @@ try {
     }
     if (@(Get-ChildItem -LiteralPath (Join-Path $installRoot 'PolicyDefinitions') -Filter '*.admx' -File).Count -ne 1) { throw 'The MSI did not install one ADMX file' }
     if (@(Get-ChildItem -LiteralPath (Join-Path $installRoot 'PolicyDefinitions\en-US') -Filter '*.adml' -File).Count -ne 1) { throw 'The MSI did not install one en-US ADML file' }
-    # The package installs files only: no shell or engine may run from it.
+    # A silent install shows no finish page: no shell or engine may run
+    # from it. The wait gives a late launch the time to show.
+    Start-Sleep -Seconds 5
     $running=@(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installRoot,[StringComparison]::OrdinalIgnoreCase) })
     if ($running.Count -ne 0) { throw "The MSI started $($running[0].Path)" }
     if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw "The MSI created no Start menu shortcut at $shortcut" }
@@ -82,4 +127,4 @@ try {
     if (Test-Path -LiteralPath $sentinel) { Remove-Item -LiteralPath $sentinel -Force }
     if ($stateCreated -and [IO.Directory]::Exists($state) -and @(Get-ChildItem -LiteralPath $state -Force).Count -eq 0) { [IO.Directory]::Delete($state) }
 }
-Write-Output "PASS $BrandId MSI silent install, link scheme, Apps entry and removal; Linux state kept"
+Write-Output "PASS $BrandId MSI finish page offers '$launchText' (ticked); silent install launched nothing; link scheme, Apps entry and removal; Linux state kept"

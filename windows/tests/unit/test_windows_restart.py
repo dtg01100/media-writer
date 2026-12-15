@@ -185,7 +185,8 @@ echo COMPLETED
 
     def windows_wait(self):
         source=(ROOT/'tests/e2e/run-e2e.sh').read_text()
-        return 'qga_wait_windows() {'+source.split('qga_wait_windows() {',1)[1].split('\n# Cached Windows accounts',1)[0]
+        # The periodic guest screenshot needs a container; these tests stub it.
+        return 'qga_wait_screen() { :; }\nqga_wait_windows() {'+source.split('qga_wait_windows() {',1)[1].split('\n# Cached Windows accounts',1)[0]
 
     def test_actual_uninstall_consumer_does_not_publish_return_without_new_boot(self):
         source=(ROOT/'tests/e2e/run-e2e.sh').read_text()

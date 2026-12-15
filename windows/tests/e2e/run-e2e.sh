@@ -658,6 +658,15 @@ source "$SCRIPT_DIR/lib/qga-transport.sh"
 wootc_qga_configure "$DOCKER" "$CONTAINER_NAME" /tmp/qga.py
 wootc_qga_boot_configure "$SCRIPT_DIR/windows-boot-receipt.py" || exit 1
 
+qga_wait_screen() {
+    local elapsed="$1"
+    mkdir -p "$ARTIFACT_DIR" 2>/dev/null || return 0
+    $DOCKER cp "$SCRIPT_DIR/screenshot.py" "$CONTAINER_NAME:/tmp/screenshot.py" 2>/dev/null || return 0
+    timeout 30 $DOCKER exec "$CONTAINER_NAME" python3 /tmp/screenshot.py 2>/dev/null || return 0
+    $DOCKER cp "$CONTAINER_NAME:/tmp/wootc-screen.png" \
+        "$ARTIFACT_DIR/identity-wait-$(printf '%05d' "$elapsed")s.png" 2>/dev/null || true
+}
+
 qga_wait_windows() {
     local budget="$1" started deadline remaining pause now cpu idle_hits=0 next_idle_check
     wootc_qga_valid_timeout "$budget" || { infra_fail "Invalid Windows identity deadline"; return 2; }
@@ -677,6 +686,10 @@ qga_wait_windows() {
         now=$(date +%s)
         if [ "$now" -ge "$next_idle_check" ]; then
             next_idle_check=$((now + 300))
+            # Keep a screen of the guest every 5 minutes. Nightlies 49525877375
+            # and 49543778450 hung in a fresh install with only a black end
+            # screenshot, so nothing showed where Windows stopped (#232).
+            qga_wait_screen "$((now - started))"
             [ "$remaining" -le 5 ] || remaining=5
             # Failed process queries cannot contribute plausible CPU stdout.
             if cpu=$(timeout "$remaining" "$DOCKER" exec "$CONTAINER_NAME" sh -c \
